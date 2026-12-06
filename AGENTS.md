@@ -89,6 +89,16 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-06 — v2 #3: self-explanatory module folders ✅
+- Backend: split fat files into one-concern-per-file layout —
+  `macros/` (+service/resolver/types), `routing/` (+module/service/resolver/
+  types), `users/` (+resolver/types). New `test/routing/routing.service.spec.ts`
+  (5 tests) covers the previously untested RoutingService; vitest excludes
+  updated for `*.types.ts` + resolvers. Frontend: `ChangelogView` moved to
+  `components/changelog/`.
+- Verified: `tsc --noEmit` clean; backend **114/114** (coverage gate met,
+  94.98% stmts); frontend build clean + **94/94**.
+
 ### 2026-12-06 — v2 #1 + #2: tests moved to mirrored test/ folders ✅
 - Frontend: all 6 spec files moved from `src/**` to `frontend/test/` mirroring
   the source hierarchy (`test/api/`, `test/store/`, `test/config/`); shared

@@ -8,7 +8,7 @@ import TicketKanbanBoard from './components/tickets/TicketKanbanBoard';
 import TicketDetailDrawer from './components/tickets/TicketDetailDrawer';
 import CreateTicketModal from './components/tickets/CreateTicketModal';
 import SettingsAndMacrosView from './components/admin/SettingsAndMacrosView';
-import ChangelogView from './components/admin/ChangelogView';
+import ChangelogView from './components/changelog/ChangelogView';
 import ToastContainer from './components/common/ToastContainer';
 
 const VIEW_TITLES: Record<string, string> = {
@@ -37,7 +37,7 @@ export default function App() {
     void bootstrap();
   }, [bootstrap]);
 
-  // ⌘K / Ctrl+K focuses global search
+  // 遶壼ｩ・/ Ctrl+K focuses global search
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {

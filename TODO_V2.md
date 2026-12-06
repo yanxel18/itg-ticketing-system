@@ -31,13 +31,13 @@ For each todo item below, in order:
 | 5 | Security audit | Write `SECURITY_AUDIT.md`, resolve findings one by one (security-and-hardening skill) | ⬜ Pending |
 | 6 | Subpath deployment | Frontend serves at `/ticketing`, backend at `/ticketing-api/v1` (Traefik-ready) | ⬜ Pending |
 | 7 | Data persistence | FE data must persist across refresh (database-backed, not lost) | ⬜ Pending |
-| 8 | Env-driven variables | All changeable variables moved to `.env` per project | ⬜ Pending |
+| 8 | Env-driven variables | All changeable variables moved to `.env` per project | ✅ Done (frontend; BE already env-driven) |
 | 9 | Email notification system | Email server settings + template manager; notifications for ticket workflow up to Resolved | ⬜ Pending |
 | 10 | User management system | Users: username (GID format like `jt0191340`, not enforced), password, base (JTY/CGTY/KKTY/MSTY/CCTY), email, fullname | ⬜ Pending |
 | 11 | User profile view | Normal users can view their profile and change their password | ⬜ Pending |
 | 12 | Lucide icons everywhere | Replace all icons with lucide | ⬜ Pending |
 | 13 | Skeleton + page loaders | Skeleton loaders; top progress line on refresh/route change/loading | ⬜ Pending |
-| 14 | Env-configurable title | System title changeable via env | ⬜ Pending |
+| 14 | Env-configurable title | System title changeable via env | ✅ Done (VITE_APP_TITLE, with #8) |
 | 15 | Mantine UI migration | Migrate all UI to Mantine framework for flexibility and responsiveness | ⬜ Pending |
 
 ## Suggested execution order (dependency-aware)

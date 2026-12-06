@@ -5,6 +5,7 @@ import {
   from,
 } from '@apollo/client';
 import { setContext } from '@apollo/client/link/context';
+import { API_URL } from '../config/env';
 
 const TOKEN_KEY = 'itsm.token';
 
@@ -18,7 +19,7 @@ export const setToken = (token: string | null) => {
 };
 
 const httpLink = createHttpLink({
-  uri: import.meta.env.VITE_GRAPHQL_URL ?? '/graphql',
+  uri: API_URL,
 });
 
 const authLink = setContext((_, { headers }) => {

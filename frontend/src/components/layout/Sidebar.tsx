@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
 import type { ViewKey } from '../../types/ticketing';
+import { APP_TITLE, APP_SUBTITLE } from '../../config/env';
 
 const NAV_ITEMS: { key: ViewKey; label: string; icon: typeof Inbox }[] = [
   { key: 'all', label: 'All Tickets', icon: LayoutDashboard },
@@ -80,8 +81,8 @@ export default function Sidebar() {
       <div className="flex items-center justify-between border-b border-slate-200 px-3 py-3">
         {!collapsed && (
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-slate-900">AcmeCorp ITSM</div>
-            <div className="truncate text-[11px] text-slate-500">Enterprise Workspace</div>
+            <div className="truncate text-sm font-semibold text-slate-900">{APP_TITLE}</div>
+            <div className="truncate text-[11px] text-slate-500">{APP_SUBTITLE}</div>
           </div>
         )}
         {/* Mobile: close the drawer. Desktop: collapse / expand. */}

@@ -23,7 +23,9 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     items: [
       { type: 'added', text: 'Changelog page so users can see each change with its date and release.' },
       { type: 'added', text: 'Per-project CHANGELOG.md files for frontend and backend.' },
+      { type: 'added', text: 'Env-driven config: title, subtitle, API URL, and sign-in email are set per deployment via VITE_* variables.' },
       { type: 'changed', text: 'Documented the mandatory per-task workflow (test → document → changelog → branch → PR → self-review → merge) in AGENTS.md.' },
+      { type: 'fixed', text: 'Browser tab title no longer contains garbled characters.' },
     ],
   },
   {

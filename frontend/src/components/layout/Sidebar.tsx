@@ -3,6 +3,7 @@ import { clsx } from 'clsx';
 import {
   AlertTriangle,
   Columns3,
+  History,
   Inbox,
   LayoutDashboard,
   PanelLeftClose,
@@ -22,6 +23,7 @@ const NAV_ITEMS: { key: ViewKey; label: string; icon: typeof Inbox }[] = [
   { key: 'sla_risk', label: 'Critical & SLA Breach Risk', icon: AlertTriangle },
   { key: 'kanban', label: 'Kanban Board View', icon: Columns3 },
   { key: 'admin', label: 'Macros & Admin Config', icon: Settings2 },
+  { key: 'changelog', label: 'Changelog', icon: History },
 ];
 
 export default function Sidebar() {
@@ -50,6 +52,7 @@ export default function Sidebar() {
     sla_risk: tickets.filter((t) => t.slaRemainingMinutes <= slaThreshold && t.status !== 'resolved' && t.status !== 'closed').length,
     kanban: tickets.filter((t) => t.status !== 'closed').length,
     admin: 0,
+    changelog: 0,
   };
 
   const visibleNav = NAV_ITEMS.filter((item) => item.label.toLowerCase().includes(navFilter.toLowerCase()));

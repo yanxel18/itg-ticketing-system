@@ -86,7 +86,7 @@ export interface RoutingRule {
   slaTargetMinutes: number;
 }
 
-export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'admin';
+export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'admin' | 'changelog';
 
 export interface Toast {
   id: string;

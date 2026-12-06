@@ -1,0 +1,37 @@
+# Changelog — Frontend
+
+All notable changes to the frontend are documented in this file.
+This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/data/changelog.ts`).
+
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
+
+## [Unreleased]
+
+## [2.0.0-dev] - 2026-12-06
+
+### Added
+- In-app **Changelog page** (Sidebar → Changelog) showing every change with date and release.
+- `CHANGELOG.md` for the frontend and backend (this file and `backend/CHANGELOG.md`).
+- `TODO_V2.md` — version 2 backlog with the mandatory per-item workflow.
+
+### Changed
+- `AGENTS.md` now codifies the mandatory per-task workflow: develop → test → document → changelog → branch → commit → push → PR → self-review → merge.
+
+## [1.1.0] - 2026-12-06
+
+### Fixed
+- UI no longer breaks on mobile and small screens; all layouts are dynamic for any size.
+
+### Added
+- Off-canvas mobile sidebar drawer with hamburger control and backdrop.
+- Mobile ticket card list with its own filter card; unified horizontal filter bar above the desktop table.
+
+### Changed
+- Ticket detail drawer, Kanban board, and create-ticket modal stack single-column on narrow viewports.
+
+## [1.0.0] - 2026-12-06
+
+### Added
+- Initial release: React 19 + TypeScript + Vite SPA (Apollo Client, Zustand, Tailwind).
+- Ticket queue table, Kanban board, detail drawer, create modal, KPI dashboard, macros & admin views.
+- JWT sign-in wired to the GraphQL API; Dockerized via nginx container.

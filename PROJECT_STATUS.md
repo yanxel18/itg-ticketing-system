@@ -1,6 +1,8 @@
 # 📋 Project Status — Enterprise ITSM Ticketing System
 
-**Overall progress: 22 / 22 tasks done = 100%**
+**Overall progress: 22 / 22 tasks done = 100%** (Phase 1–2 complete)
+
+**➡️ Version 2 in progress — see [TODO_V2.md](./TODO_V2.md) for the v2 backlog and the mandatory per-item workflow (test → document → changelog → branch → PR → self-review → merge).**
 
 _Last updated: 2026-12-06_
 

@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
+import { resolveJwtSecret } from './auth/jwt-secret';
 import { APP_GUARD } from '@nestjs/core';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
@@ -25,7 +26,9 @@ import { PermissionsGuard } from './permissions/guards/permissions.guard';
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService): JwtModuleOptions => ({
-        secret: config.get<string>('JWT_SECRET', 'dev-secret-change-me'),
+        // Fail fast when the secret is missing or a well-known weak value —
+        // a default secret would let anyone forge ADMIN tokens.
+        secret: resolveJwtSecret(config.get<string>('JWT_SECRET')),
         signOptions: { expiresIn: config.get<string>('JWT_EXPIRES_IN', '12h') as any },
       }),
       global: true,

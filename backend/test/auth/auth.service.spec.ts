@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { UnauthorizedException, ConflictException } from '@nestjs/common';
-import { AuthService } from '../../src/auth/auth.service';
+import {
+  UnauthorizedException,
+  ConflictException,
+  BadRequestException,
+  HttpException,
+} from '@nestjs/common';
+import { AuthService, MAX_LOGIN_FAILURES } from '../../src/auth/auth.service';
 import { createPrismaMock } from '../helpers';
 import * as bcrypt from 'bcryptjs';
 
@@ -57,6 +62,41 @@ describe('AuthService', () => {
         UnauthorizedException,
       );
     });
+
+    it('blocks the IP after repeated failed logins', async () => {
+      prisma.user.findUnique.mockResolvedValue(user);
+      for (let i = 0; i < MAX_LOGIN_FAILURES; i++) {
+        await expect(
+          service.login('a@b.com', 'wrong', '10.0.0.1'),
+        ).rejects.toThrow(UnauthorizedException);
+      }
+      // Even correct credentials are rejected while blocked (HTTP 429).
+      const err = await service
+        .login('a@b.com', 'secret', '10.0.0.1')
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(HttpException);
+      expect((err as HttpException).getStatus()).toBe(429);
+    });
+
+    it('does not block other IPs when one IP is throttled', async () => {
+      prisma.user.findUnique.mockResolvedValue(user);
+      for (let i = 0; i < MAX_LOGIN_FAILURES; i++) {
+        await service.login('a@b.com', 'wrong', '10.0.0.2').catch(() => {});
+      }
+      await expect(
+        service.login('a@b.com', 'secret', '10.0.0.3'),
+      ).resolves.toBeDefined();
+    });
+
+    it('resets the failure counter after a successful login', async () => {
+      prisma.user.findUnique.mockResolvedValue(user);
+      await service.login('a@b.com', 'wrong', '10.0.0.4').catch(() => {});
+      await service.login('a@b.com', 'secret', '10.0.0.4');
+      // One more failure must not immediately trigger a block.
+      await expect(
+        service.login('a@b.com', 'wrong', '10.0.0.4'),
+      ).rejects.toThrow(UnauthorizedException);
+    });
   });
 
   describe('register', () => {
@@ -65,17 +105,46 @@ describe('AuthService', () => {
       prisma.user.create.mockImplementation(({ data }: any) =>
         Promise.resolve({ id: 'u2', ...data }),
       );
-      const result = await service.register('new@b.com', 'New', 'pw');
+      const result = await service.register('new@b.com', 'New', 'password123');
       expect(result.email).toBe('new@b.com');
       expect(prisma.user.create).toHaveBeenCalledOnce();
       const created = prisma.user.create.mock.calls[0][0].data;
-      expect(created.passwordHash).not.toBe('pw');
+      expect(created.passwordHash).not.toBe('password123');
+    });
+
+    it('normalizes email and trims the name', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'u3', ...data }),
+      );
+      await service.register('  New@B.com ', '  New User  ', 'password123');
+      const created = prisma.user.create.mock.calls[0][0].data;
+      expect(created.email).toBe('new@b.com');
+      expect(created.name).toBe('New User');
+    });
+
+    it('rejects invalid email addresses', async () => {
+      await expect(
+        service.register('not-an-email', 'N', 'password123'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects short passwords', async () => {
+      await expect(
+        service.register('new@b.com', 'New', 'pw'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects empty names', async () => {
+      await expect(
+        service.register('new@b.com', '   ', 'password123'),
+      ).rejects.toThrow(BadRequestException);
     });
 
     it('throws ConflictException on duplicate email', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
       await expect(
-        service.register('a@b.com', 'A', 'pw'),
+        service.register('a@b.com', 'A', 'password123'),
       ).rejects.toThrow(ConflictException);
     });
   });

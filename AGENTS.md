@@ -61,7 +61,7 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access is the top priority and is DONE** — run `start-dev.cmd` (repo root) or `npm run dev` in `backend/` + `frontend/`; app reachable at `http://<tailscale-ip>:5173`. Next item: **#5 Security audit**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
+**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root) or `npm run dev` in `backend/` + `frontend/`; app reachable at `http://<tailscale-ip>:5173`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md` (7 findings fixed, 5 documented/accepted). Next item: **#6 Subpath deployment**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
 
 - ✅ Phase 1 — Frontend UI: complete (10/10)
 - ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
@@ -88,6 +88,34 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-07 — v2 #5: Security audit ✅
+- Wrote **`SECURITY_AUDIT.md`** (12 findings: 7 fixed, 5 documented/accepted) and resolved the fixable ones:
+  - **F1 JWT secret (High):** new `backend/src/auth/jwt-secret.ts` — API fails
+    fast on missing/weak/<32-char secrets; `backend/.env` rotated to a strong
+    random secret (gitignored); `.env.example` documents generation.
+  - **F2 Public register (High):** `register` mutation no longer `@Public()` —
+    requires an authenticated session (frontend never used it).
+  - **F3 CORS (Medium):** reflect-any-origin replaced with allowlist
+    (localhost/127.0.0.1 any port + `CORS_ORIGINS` env) in `main.ts`.
+  - **F4 Brute force (Medium):** per-IP login throttling in `AuthService` —
+    10 failures → 15-min block (HTTP 429; Nest 12 dropped
+    TooManyRequestsException); counter resets on success; no account
+    enumeration (identical errors).
+  - **F5 Deps (High):** `@graphql-tools/utils` prototype pollution fixed via
+    npm override `^12.1.0` (5→4 audit highs; remainder is the dev-only
+    Prisma CLI chain — accepted, needs breaking Prisma 7 upgrade).
+  - **F6/F7 (Low/Med):** bcrypt 10→12 (`BCRYPT_ROUNDS`); email/name/password
+    (≥8 chars) validation on register, createUser, password updates.
+- Tests: new `test/auth/jwt-secret.spec.ts`; auth/users/resolver specs updated
+  (throttle, validation, IP forwarding). **129/129 passing**, `tsc --noEmit`
+  clean, coverage gate met (95.6% stmts / 96.9% lines / 87.3% branches).
+- Runtime verified: `/health` ok; login via Tailscale-IP Vite proxy returns
+  ADMIN token (new secret); foreign-origin CORS preflight rejected while
+  localhost allowed; unauthenticated `register` → UNAUTHENTICATED. Accidental
+  test user created against the pre-fix process was deleted.
+- `.gitignore`: `certs/`, `*.crt`, `*.key` added (Tailscale cert output must
+  never be committed). Backend CHANGELOG `2.0.0-dev.3`; TODO_V2 #5 → done.
 
 ### 2026-12-06 — v2 #18: Tailscale access + CLI-only run (TOP PRIORITY) ✅
 - **Why:** user directive — the system must always be viewable over Tailscale,

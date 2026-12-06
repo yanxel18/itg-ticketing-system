@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  NotFoundException,
+  ConflictException,
+  BadRequestException,
+} from '@nestjs/common';
 import { UsersService } from '../../src/users/users.service';
 import { createPrismaMock } from '../helpers';
 
@@ -34,16 +38,34 @@ describe('UsersService', () => {
       prisma.user.create.mockImplementation(({ data }: any) =>
         Promise.resolve({ id: 'u1', ...data }),
       );
-      const user = await service.create('a@b.com', 'A', 'pw', 'AGENT', 'Eng');
+      const user = await service.create(
+        'a@b.com',
+        'A',
+        'password123',
+        'AGENT',
+        'Eng',
+      );
       expect(user.email).toBe('a@b.com');
-      expect(user.passwordHash).not.toBe('pw');
+      expect(user.passwordHash).not.toBe('password123');
     });
 
     it('throws ConflictException on duplicate email', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
       await expect(
-        service.create('a@b.com', 'A', 'pw', 'AGENT'),
+        service.create('a@b.com', 'A', 'password123', 'AGENT'),
       ).rejects.toThrow(ConflictException);
+    });
+
+    it('rejects invalid email addresses', async () => {
+      await expect(
+        service.create('nope', 'A', 'password123', 'AGENT'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects short passwords', async () => {
+      await expect(
+        service.create('a@b.com', 'A', 'pw', 'AGENT'),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 
@@ -60,9 +82,18 @@ describe('UsersService', () => {
       prisma.user.update.mockImplementation(({ data }: any) =>
         Promise.resolve({ id: 'u1', ...data }),
       );
-      const user: any = await service.update('u1', { password: 'newpw' });
+      const user: any = await service.update('u1', {
+        password: 'newpassword',
+      });
       expect(user.passwordHash).toBeDefined();
       expect(user.password).toBeUndefined();
+    });
+
+    it('rejects short passwords on update', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
+      await expect(service.update('u1', { password: 'short' })).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 

@@ -4,9 +4,11 @@
 
 **➡️ Version 2 in progress — see [TODO_V2.md](./TODO_V2.md) for the v2 backlog and the mandatory per-item workflow (test → document → changelog → branch → PR → self-review → merge).**
 
-**⭐ v2 #18 — Tailscale access + CLI-only run: DONE (2026-12-06).** The app runs without docker compose via `start-dev.cmd` (repo root) or `npm run dev` in `backend/` + `frontend/`. Reachable from any tailnet device at `http://<tailscale-ip>:5173` (Vite binds all interfaces; API binds `0.0.0.0:4000`; Vite proxies `/graphql`). Database: PostgreSQL on `localhost:5432` (`docker compose up -d postgres` provides only the DB). Verified at runtime: health ok, HTTP 200 via Tailscale IP, GraphQL login returns ADMIN token through the proxy. Next v2 item: **#5 Security audit**.
+**⭐ v2 #18 — Tailscale access + CLI-only run: DONE (2026-12-06).** The app runs without docker compose via `start-dev.cmd` (repo root) or `npm run dev` in `backend/` + `frontend/`. Reachable from any tailnet device at `http://<tailscale-ip>:5173` (Vite binds all interfaces; API binds `0.0.0.0:4000`; Vite proxies `/graphql`). Database: PostgreSQL on `localhost:5432` (`docker compose up -d postgres` provides only the DB). Verified at runtime: health ok, HTTP 200 via Tailscale IP, GraphQL login returns ADMIN token through the proxy.
 
-_Last updated: 2026-12-06_
+**🔒 v2 #5 — Security audit: DONE (2026-12-07).** See [SECURITY_AUDIT.md](./SECURITY_AUDIT.md): 12 findings triaged — 7 fixed (fail-fast strong JWT secret + rotation, non-public `register`, CORS allowlist, per-IP login throttling with 429 lockout, `@graphql-tools/utils` override, bcrypt 12, password/email validation) and 5 documented as accepted risks/recommendations. Backend: 129/129 tests, coverage gate met (95.6% stmts / 96.9% lines), runtime-verified (CORS, auth-required register, login via Tailscale proxy). Next v2 item: **#6 Subpath deployment**.
+
+_Last updated: 2026-12-07_
 
 ## ✅ Phase 1 — Frontend (10/10 done, 100%)
 

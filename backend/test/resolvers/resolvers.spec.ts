@@ -20,11 +20,18 @@ describe('AuthResolver', () => {
     resolver = new AuthResolver(authService as any);
   });
 
-  it('login delegates to service', async () => {
+  it('login delegates to service and forwards the client IP', async () => {
     authService.login.mockResolvedValue({ accessToken: 't' });
-    await expect(resolver.login('a@b.com', 'p')).resolves.toEqual({
-      accessToken: 't',
-    });
+    await expect(
+      resolver.login('a@b.com', 'p', { ip: '9.9.9.9' }),
+    ).resolves.toEqual({ accessToken: 't' });
+    expect(authService.login).toHaveBeenCalledWith('a@b.com', 'p', '9.9.9.9');
+  });
+
+  it('login falls back to unknown IP when no request context', async () => {
+    authService.login.mockResolvedValue({ accessToken: 't' });
+    await resolver.login('a@b.com', 'p');
+    expect(authService.login).toHaveBeenCalledWith('a@b.com', 'p', 'unknown');
   });
 
   it('register delegates to service', async () => {

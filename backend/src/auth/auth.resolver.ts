@@ -34,12 +34,15 @@ export class AuthResolver {
   async login(
     @Args('email', { type: () => String }) email: string,
     @Args('password', { type: () => String }) password: string,
+    @Context('req') req?: any,
   ): Promise<LoginResult> {
-    return this.authService.login(email, password);
+    // Per-IP brute-force throttling (security audit v2 #5).
+    return this.authService.login(email, password, req?.ip ?? 'unknown');
   }
 
+  // Security audit v2 #5: registration is no longer public — an authenticated
+  // session is required. Admins manage accounts via createUser (USER_MANAGE).
   @Mutation(() => AuthUser)
-  @Public()
   async register(
     @Args('email', { type: () => String }) email: string,
     @Args('name', { type: () => String }) name: string,

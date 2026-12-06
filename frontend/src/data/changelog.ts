@@ -1,0 +1,50 @@
+/**
+ * Frontend changelog — surfaced in-app via the "Changelog" view and mirrored
+ * in `frontend/CHANGELOG.md`. Every user-facing change is recorded here with a
+ * date and release tag so users can see what changed and when.
+ *
+ * Agents: append a new entry at the TOP of CHANGELOG_ENTRIES for every change.
+ */
+export interface ChangelogEntry {
+  /** Release tag, e.g. "v1.1.0" or "v2.0.0". */
+  release: string;
+  /** ISO date (YYYY-MM-DD) of the release. */
+  date: string;
+  title: string;
+  /** Change categories: added / changed / fixed / security. */
+  items: { type: 'added' | 'changed' | 'fixed' | 'security'; text: string }[];
+}
+
+export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    release: 'v2.0.0-dev',
+    date: '2026-12-06',
+    title: 'Version 2 development kickoff',
+    items: [
+      { type: 'added', text: 'Changelog page so users can see each change with its date and release.' },
+      { type: 'added', text: 'Per-project CHANGELOG.md files for frontend and backend.' },
+      { type: 'changed', text: 'Documented the mandatory per-task workflow (test → document → changelog → branch → PR → self-review → merge) in AGENTS.md.' },
+    ],
+  },
+  {
+    release: 'v1.1.0',
+    date: '2026-12-06',
+    title: 'Mobile responsiveness & queue polish',
+    items: [
+      { type: 'fixed', text: 'UI no longer breaks on mobile and small screens; layouts are fully dynamic.' },
+      { type: 'added', text: 'Off-canvas mobile sidebar drawer with hamburger control and backdrop.' },
+      { type: 'added', text: 'Mobile ticket card list with a unified filter bar above the desktop table.' },
+      { type: 'changed', text: 'Stacked detail drawer, Kanban, and create-ticket modal adapt to narrow viewports.' },
+    ],
+  },
+  {
+    release: 'v1.0.0',
+    date: '2026-12-06',
+    title: 'Initial release',
+    items: [
+      { type: 'added', text: 'Full-stack ticketing system: React + Vite frontend, Node.js GraphQL backend, Prisma/PostgreSQL.' },
+      { type: 'added', text: 'JWT auth, RBAC with 18 permission keys, macros, and routing rules.' },
+      { type: 'added', text: 'Docker Compose stack (Postgres + API + nginx) with end-to-end verification.' },
+    ],
+  },
+];

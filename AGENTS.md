@@ -4,11 +4,43 @@
 > "Task Log" section (append a dated entry) and refresh the "Current Status"
 > section before finishing the task.
 
+> **🚫 NO SUB-AGENTS:** Do all work directly in the current process. Do not
+> spawn agents or delegate to sub-agents. Use Skills to improve development
+> quality instead.
+
+## MANDATORY PER-TASK WORKFLOW (v2 — follow strictly, every time)
+
+> Backlog of record: `TODO_V2.md`. Every v2 item goes through this exact loop.
+> Steps may NOT be skipped, reordered, or merged.
+
+1. **Branch** — create `v2/<item-slug>` from `main` before touching code.
+2. **Develop** — apply the highest coding standards; use relevant Skills
+   (spec-driven-development, incremental-implementation, test-driven-development,
+   api-and-interface-design, frontend-ui-engineering, security-and-hardening…).
+3. **Test** — run builds + full test suites (frontend & backend as affected);
+   coverage gates must pass; verify behavior at runtime (browser/API) when the
+   change is user-facing. "Seems right" is never sufficient.
+4. **Document** — update `AGENTS.md` (Task Log + Current Status),
+   `PROJECT_STATUS.md`, and any affected docs.
+5. **Changelog** — append to `frontend/CHANGELOG.md` and/or `backend/CHANGELOG.md`
+   (date + release + Added/Changed/Fixed/Security items). Frontend user-facing
+   changes MUST also update `frontend/src/data/changelog.ts` (in-app Changelog
+   page: Sidebar → Changelog).
+6. **Commit** — full detailed message: what, why, how, files touched, test
+   evidence. Include the Co-authored-by trailer.
+7. **Push** the branch to `origin` (github.com/yanxel18/itg-ticketing-system).
+8. **Pull Request** — open a detailed PR (summary, changes per file area, test
+   evidence, changelog reference, checklist).
+9. **Self review** — review the full diff against the PR checklist and coding
+   standards; fix findings and push again; re-verify tests.
+10. **Merge** to `main` only when everything is green; delete the branch.
+11. **Update `TODO_V2.md`** status for the item, then proceed to the next item.
+
 ## Project Overview
 
 Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
-- **Frontend:** Vite + React + TypeScript + Tailwind + Zustand (`src/`)
+- **Frontend:** Vite + React + TypeScript + Tailwind + Zustand (`frontend/`)
 - **Backend:** NestJS + GraphQL (Apollo) + Prisma + PostgreSQL (`backend/`)
 - **Auth:** JWT (HTTP + GraphQL guards), RBAC with 18 permission keys and per-user grants
 - **Infra:** Docker (nginx web container on :8080; full compose stack pending)
@@ -17,8 +49,9 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 | What | Command | Where |
 |------|---------|-------|
-| Frontend dev | `npm run dev` | repo root |
-| Frontend build | `npm run build` | repo root |
+| Frontend dev | `npm run dev` | `frontend/` |
+| Frontend build | `npm run build` | `frontend/` |
+| Frontend tests | `npm test` (vitest) | `frontend/` |
 | Backend type-check | `npx tsc --noEmit` | `backend/` |
 | Backend tests | `npm test` (vitest) | `backend/` |
 | Backend coverage | `npm run test:cov` (90% gate) | `backend/` |
@@ -27,6 +60,8 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 ## Current Status
 
 **Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
+
+**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (16 items, #0 foundation first). Every item follows the MANDATORY PER-TASK WORKFLOW above.
 
 - ✅ Phase 1 — Frontend UI: complete (10/10)
 - ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
@@ -49,6 +84,30 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-06 — v2 #0: workflow protocol, changelogs, TODO_V2 backlog ✅
+- Codified the **MANDATORY PER-TASK WORKFLOW** in this file (branch → develop →
+  test → document → changelog → commit → push → PR → self-review → merge →
+  update TODO_V2.md) and the **no sub-agents** rule.
+- Created `TODO_V2.md` — the 16-item v2 backlog with statuses and
+  dependency-aware execution order.
+- Created `frontend/CHANGELOG.md` and `backend/CHANGELOG.md` (Keep-a-Changelog
+  format, semver tags).
+- Added the in-app **Changelog page**: `frontend/src/data/changelog.ts`
+  (entries), `frontend/src/components/admin/ChangelogView.tsx` (view),
+  `ViewKey` extended with `'changelog'`, wired into `App.tsx` and the Sidebar
+  nav (History icon).
+- Verified: `npm run build` clean and full vitest suite green from `frontend/`.
+
+### 2026-12-06 — Repo restructure: separated frontend/ and backend/ ✅
+
+### 2026-12-06 — Repo restructure: separated frontend/ and backend/ ✅
+- Moved all frontend files into `frontend/`; top level now holds
+  `frontend/`, `backend/`, `docker-compose.yml`, docs, and a root `.gitignore`.
+- `docker-compose.yml`: `web.build: ./frontend`. README rewritten for the
+  two-package layout. Verified frontend build from the new location.
+- Pushed to GitHub: `yanxel18/itg-ticketing-system` (public, branch `main`);
+  secret scan confirmed no `.env`/`node_modules` committed.
 
 ### 2026-12-06 — Ticket queue: mobile card list + unified filter bar ✅
 - Follow-up fix: the 860px-min-width table still looked broken below `md`

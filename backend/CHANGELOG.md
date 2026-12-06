@@ -1,0 +1,29 @@
+# Changelog — Backend (ticketing-api)
+
+All notable changes to the backend are documented in this file.
+
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
+
+## [Unreleased]
+
+## [2.0.0-dev] - 2026-12-06
+
+### Added
+- `CHANGELOG.md` for the backend (this file). Frontend has its own `frontend/CHANGELOG.md`.
+
+### Changed
+- Repository restructured: frontend moved into `frontend/`, backend stays in `backend/`; `docker-compose.yml` updated accordingly.
+
+## [1.1.0] - 2026-12-06
+
+### Fixed
+- `PermissionsGuard`: `getClass()` now works for GraphQL contexts; guard resolves `user.sub ?? user.id` from the JWT payload.
+- `prisma/seed.ts`: routing-rule upsert uses the `assigneeId` relation.
+
+### Added
+- Regression tests for the PermissionsGuard fixes (109 backend tests passing).
+
+## [1.0.0] - 2026-12-06
+
+### Added
+- Initial release: Node.js GraphQL API (Apollo Server), Prisma ORM with PostgreSQL, JWT auth (HTTP + GraphQL guards), RBAC with 18 permission keys, macros, routing rules, health endpoint, seed script, Docker image.

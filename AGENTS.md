@@ -85,6 +85,19 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-06 — v2 #8 + #14: env-driven config and configurable title ✅
+- New `frontend/src/config/env.ts` (`APP_TITLE`, `APP_SUBTITLE`, `API_URL`,
+  `DEFAULT_LOGIN_EMAIL`) reading `VITE_*` vars with safe defaults; typed in
+  `frontend/src/vite-env.d.ts`. Added `frontend/.env.example` (+ local `.env`,
+  gitignored) and `.dockerignore` entries so env files never enter images.
+- Wired: Sidebar title/subtitle, `main.tsx` sets `document.title` from
+  `VITE_APP_TITLE` (fixes mojibake tab title), Apollo endpoint from `API_URL`,
+  sign-in placeholder from `DEFAULT_LOGIN_EMAIL`.
+- Added `src/config/env.spec.ts` (3 tests: defaults, overrides, whitespace).
+- Verified: build clean; **94/94 tests passing**; coverage gate met
+  (96.76% stmts / 100% lines). Backend was already env-driven (`.env` +
+  NestJS ConfigModule), no changes needed there.
+
 ### 2026-12-06 — v2 #0: workflow protocol, changelogs, TODO_V2 backlog ✅
 - Codified the **MANDATORY PER-TASK WORKFLOW** in this file (branch → develop →
   test → document → changelog → commit → push → PR → self-review → merge →

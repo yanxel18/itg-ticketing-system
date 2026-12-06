@@ -7,6 +7,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.1] - 2026-12-06
+
+### Added
+- **Env-driven configuration** (`src/config/env.ts`, `.env.example`): app title, sidebar subtitle, GraphQL endpoint, and sign-in placeholder email are now set via `VITE_*` variables per deployment — no code changes needed.
+- `src/config/env.spec.ts` unit tests (defaults, overrides, whitespace handling).
+
+### Changed
+- Sidebar title/subtitle, browser tab title, Apollo endpoint, and sign-in placeholder now read from the env config module instead of hard-coded strings.
+- `.dockerignore` excludes `.env*` files so local secrets never enter images.
+
+### Fixed
+- Browser tab title had mojibake characters; it is now set cleanly at runtime from `VITE_APP_TITLE`.
+
 ## [2.0.0-dev] - 2026-12-06
 
 ### Added

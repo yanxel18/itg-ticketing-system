@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { LogIn, LogOut, X } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
+import { DEFAULT_LOGIN_EMAIL } from '../../config/env';
 
 export default function SignInControl() {
   const connected = useTicketStore((s) => s.apiConnected());
@@ -65,7 +66,7 @@ export default function SignInControl() {
                     autoComplete="username"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@acmecorp.com"
+                    placeholder={DEFAULT_LOGIN_EMAIL}
                     className="input-base"
                   />
                 </div>

@@ -11,6 +11,9 @@ coverage/
 .env.*
 !.env.example
 
+# Root .dockerignore lives in frontend/ and backend/ now that the repo
+# is split into two packages.
+
 # Logs
 logs
 *.log

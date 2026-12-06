@@ -6,3 +6,7 @@ coverage
 **/*.spec.ts
 **/*.spec.tsx
 src/test
+# Local env files stay out of the image; set build args for real deployments.
+.env
+.env.*
+!.env.example

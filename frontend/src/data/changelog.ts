@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.3',
+    date: '2026-12-06',
+    title: 'Tailscale access & CLI-only run',
+    items: [
+      { type: 'added', text: 'The app is now reachable from any Tailscale device at http://<tailscale-ip>:5173 — the dev server listens on all interfaces.' },
+      { type: 'added', text: 'One-command launcher (start-dev.cmd) starts the API and frontend directly — no docker compose needed for the app.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev',
     date: '2026-12-06',
     title: 'Version 2 development kickoff',

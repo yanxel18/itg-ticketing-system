@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.2] - 2026-12-06
+
+### Changed
+- **CLI/Tailscale access** (v2 #18): API now binds explicitly to `0.0.0.0` so it is reachable on the machine's LAN/Tailscale IPs when run directly via `npm run dev` (no docker/nginx). Added `dev` script alias (same as `start:dev`).
+
 ## [2.0.0-dev.1] - 2026-12-06
 
 ### Changed

@@ -21,7 +21,40 @@ Enterprise ticketing system — React + TypeScript + Vite frontend with a Node.j
 | `api`      | GraphQL API + health endpoint  | http://localhost:4000/graphql, /health  |
 | `postgres` | PostgreSQL 16 database         | localhost:5432 (ticketing/ticketing)    |
 
-## Quick start (Docker)
+## Quick start (CLI — recommended, Tailscale-ready)
+
+Run the frontend and backend directly — **no docker compose needed for the app**:
+
+```cmd
+start-dev.cmd
+```
+
+This opens two windows: the backend (NestJS GraphQL on **:4000**) and the
+frontend (Vite dev server on **:5173**, bound to all interfaces).
+
+### Tailscale access
+
+Both services listen on all interfaces, so any device in your tailnet can
+open the app using this machine's Tailscale IP:
+
+```
+http://<tailscale-ip>:5173        # e.g. http://100.100.183.109:5173
+```
+
+Find your IP with `tailscale ip -4`. The Vite dev server proxies
+`/graphql` to the backend, so a single port is enough.
+
+### Database
+
+The backend expects PostgreSQL on `localhost:5432` (see `backend/.env`).
+The repo's docker-compose file can still provide just the database:
+
+```bash
+docker compose up -d postgres   # only the DB container; app runs via CLI
+npx prisma db push && npx prisma db seed   # inside backend/
+```
+
+## Quick start (full Docker)
 
 ```bash
 docker compose up --build

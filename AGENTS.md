@@ -61,7 +61,7 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (16 items, #0 foundation first). Every item follows the MANDATORY PER-TASK WORKFLOW above.
+**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access is the top priority and is DONE** — run `start-dev.cmd` (repo root) or `npm run dev` in `backend/` + `frontend/`; app reachable at `http://<tailscale-ip>:5173`. Next item: **#5 Security audit**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
 
 - ✅ Phase 1 — Frontend UI: complete (10/10)
 - ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
@@ -88,6 +88,26 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-06 — v2 #18: Tailscale access + CLI-only run (TOP PRIORITY) ✅
+- **Why:** user directive — the system must always be viewable over Tailscale,
+  with frontend + backend running directly via CLI (no docker compose for the app).
+- `frontend/vite.config.ts`: `server.host: true` — the Vite dev server now
+  binds to all interfaces, so the app is reachable at `http://<tailscale-ip>:5173`
+  from any tailnet device; `/graphql` is proxied to the API by Vite.
+- `backend/src/main.ts`: `app.listen(port, '0.0.0.0')` — explicit all-interface
+  bind for direct CLI runs. Added `dev` script alias to `backend/package.json`.
+- New root `start-dev.cmd`: one-command launcher (prereq checks, auto
+  `npm install`, opens backend + frontend in separate windows).
+- Docs: README gained a "Quick start (CLI — Tailscale-ready)" section
+  (incl. database-only `docker compose up -d postgres` note); CHANGELOGs
+  (FE `2.0.0-dev.3`, BE `2.0.0-dev.2`) + in-app `changelog.ts` updated.
+- Verified: frontend **94/94** + build clean; backend `tsc --noEmit` clean +
+  **114/114**. Runtime: both services started via CLI against the running
+  PostgreSQL; `http://localhost:4000/health` ok (DB up); HTTP 200 on
+  `localhost:5173`, `100.100.183.109:5173`, `100.100.183.109:4000/health`;
+  GraphQL `login` mutation through the Tailscale-IP proxy returned an ADMIN
+  token.
 
 ### 2026-12-06 — v2 #4: GraphQL type metadata — won't do (researched & decided) ✅
 - Researched the GraphQL spec + official Apollo Client v4 docs bundled in

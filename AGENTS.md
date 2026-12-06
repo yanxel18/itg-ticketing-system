@@ -89,6 +89,17 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-06 — v2 #4: GraphQL type metadata — won't do (researched & decided) ✅
+- Researched the GraphQL spec + official Apollo Client v4 docs bundled in
+  `node_modules/@apollo/client/skills/`: Apollo **v4 removed the
+  `addTypename` option** — "`__typename` is now always added and cannot be
+  disabled" (official v4.0.0 changelog). Project uses `@apollo/client` 4.3.9,
+  so no supported switch exists client- or server-side; a custom server
+  stripping hook was drafted and discarded (unsupported, breaks Apollo cache).
+- **Decision (user-approved): accept `__typename`** — it is non-sensitive
+  type metadata required for cache normalization. Full rationale recorded in
+  `TODO_V2.md`. No code changes.
+
 ### 2026-12-06 — v2 #3: self-explanatory module folders ✅
 - Backend: split fat files into one-concern-per-file layout —
   `macros/` (+service/resolver/types), `routing/` (+module/service/resolver/

@@ -38,11 +38,25 @@ Both services listen on all interfaces, so any device in your tailnet can
 open the app using this machine's Tailscale IP:
 
 ```
-http://<tailscale-ip>:5173        # e.g. http://100.100.183.109:5173
+http://<tailscale-ip>:5173/ticketing/        # e.g. http://100.100.183.109:5173/ticketing/
 ```
 
-Find your IP with `tailscale ip -4`. The Vite dev server proxies
-`/graphql` to the backend, so a single port is enough.
+Find your IP with `tailscale ip -4`. The Vite dev server proxies the API
+path to the backend, so a single port is enough.
+
+### Subpath deployment (v2 #6)
+
+The current CLI layout serves the app under a subpath (Traefik-ready):
+
+| Piece    | Env var         | Value                   | Result                         |
+| -------- | --------------- | ----------------------- | ------------------------------ |
+| Frontend | `VITE_BASE_PATH` | `/ticketing/`          | app at `http://host:5173/ticketing/` |
+| Frontend | `VITE_API_URL`   | `/ticketing-api/v1/graphql` | Apollo endpoint (dev proxy derives its rule from this) |
+| Backend  | `API_PREFIX`     | `/ticketing-api/v1`    | GraphQL at `/ticketing-api/v1/graphql`, health at `/ticketing-api/v1/health` |
+
+Both env vars are set in the local `.env` files (gitignored). Leaving
+`API_PREFIX` empty (the docker-compose default) restores the root layout
+(`/graphql`, `/health`) — the Docker stack is unaffected by this change.
 
 ### Database
 

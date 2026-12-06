@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.4',
+    date: '2026-12-07',
+    title: 'Subpath deployment',
+    items: [
+      { type: 'added', text: 'The app is now served under /ticketing/ and the API under /ticketing-api/v1 — configurable per deployment via environment variables (Traefik-ready).' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.3',
     date: '2026-12-06',
     title: 'Tailscale access & CLI-only run',

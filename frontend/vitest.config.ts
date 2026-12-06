@@ -4,16 +4,14 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   test: {
-    include: ['src/**/*.spec.{ts,tsx}'],
+    include: ['test/**/*.spec.{ts,tsx}'],
     environment: 'jsdom',
-    setupFiles: ['src/test/setup.ts'],
+    setupFiles: ['test/setup.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
       exclude: [
         'src/main.tsx',
-        'src/**/*.spec.{ts,tsx}',
-        'src/test/**',
         'src/data/**',
         'src/assets/**',
         // React view components: verified via e2e (task #22); unit tests

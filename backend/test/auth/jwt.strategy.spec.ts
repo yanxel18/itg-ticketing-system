@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { JwtStrategy } from '../src/auth/strategies/jwt.strategy';
+import { JwtStrategy } from '../../src/auth/strategies/jwt.strategy';
 
 describe('JwtStrategy', () => {
   it('validate maps payload fields', async () => {

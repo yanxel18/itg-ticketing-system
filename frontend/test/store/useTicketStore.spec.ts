@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { useTicketStore, selectFilteredTickets } from '../store/useTicketStore';
-import type { TicketStatus } from '../types/ticketing';
+import { useTicketStore, selectFilteredTickets } from '../../src/store/useTicketStore';
+import type { TicketStatus } from '../../src/types/ticketing';
 
 const resetStore = () => {
   useTicketStore.setState((s) => {

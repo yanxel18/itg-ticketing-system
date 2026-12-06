@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NotFoundException, ConflictException } from '@nestjs/common';
-import { UsersService } from '../src/users/users.service';
-import { createPrismaMock } from './helpers';
+import { UsersService } from '../../src/users/users.service';
+import { createPrismaMock } from '../helpers';
 
 describe('UsersService', () => {
   const prisma = createPrismaMock();

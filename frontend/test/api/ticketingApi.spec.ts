@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import * as api from './ticketingApi';
+import * as api from '../../src/api/ticketingApi';
 
 const queryMock = vi.fn();
 const mutateMock = vi.fn();
 
-vi.mock('./client', () => ({
+vi.mock('../../src/api/client', () => ({
   apolloClient: {
     query: (...args: unknown[]) => queryMock(...args),
     mutate: (...args: unknown[]) => mutateMock(...args),
@@ -28,13 +28,13 @@ describe('ticketingApi', () => {
       const user = await api.apiLogin('u@x.com', 'pw');
       expect(user.id).toBe('u1');
       expect(mutateMock).toHaveBeenCalledOnce();
-      const { setToken } = await import('./client');
+      const { setToken } = await import('../../src/api/client');
       expect(setToken).toHaveBeenCalledWith('tok');
     });
 
     it('apiLogout clears the token', async () => {
       api.apiLogout();
-      const { setToken } = await import('./client');
+      const { setToken } = await import('../../src/api/client');
       expect(setToken).toHaveBeenCalledWith(null);
     });
 

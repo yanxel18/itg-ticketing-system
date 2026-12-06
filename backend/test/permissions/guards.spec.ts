@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
-import { JwtAuthGuard } from '../src/auth/guards/jwt-auth.guard';
-import { PermissionsGuard } from '../src/permissions/guards/permissions.guard';
-import { PERMISSIONS } from '../src/permissions/permission-keys';
+import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../../src/permissions/guards/permissions.guard';
+import { PERMISSIONS } from '../../src/permissions/permission-keys';
 
 function httpContext(req: any) {
   return {

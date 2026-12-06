@@ -24,8 +24,8 @@ For each todo item below, in order:
 | # | Todo | Scope | Status |
 |---|------|-------|--------|
 | 0 | Workflow + changelog foundation | AGENTS.md workflow protocol, frontend/backend CHANGELOG.md, in-app Changelog page, TODO_V2.md | ✅ Done (PR #1) |
-| 1 | Tests in `test/` folders | All FE & BE spec files moved to a top-level `test/` folder in each project | ⬜ Pending |
-| 2 | Mirrored hierarchy inside `test/` | `test/` folder structure mirrors the source file hierarchy 1:1 for easy search | ⬜ Pending |
+| 1 | Tests in `test/` folders | All FE & BE spec files moved to a top-level `test/` folder in each project | ✅ Done |
+| 2 | Mirrored hierarchy inside `test/` | `test/` folder structure mirrors the source file hierarchy 1:1 for easy search | ✅ Done |
 | 3 | Self-explanatory module folders | Group all modules into descriptive, self-explanatory folders (FE & BE) | ⬜ Pending |
 | 4 | GraphQL responses hide types | GraphQL responses must not expose type information (`__typename` stripped) | ⬜ Pending |
 | 5 | Security audit | Write `SECURITY_AUDIT.md`, resolve findings one by one (security-and-hardening skill) | ⬜ Pending |

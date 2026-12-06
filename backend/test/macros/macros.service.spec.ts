@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NotFoundException, ConflictException } from '@nestjs/common';
-import { MacrosService } from '../src/macros/macros.module';
-import { createPrismaMock } from './helpers';
+import { MacrosService } from '../../src/macros/macros.module';
+import { createPrismaMock } from '../helpers';
 
 describe('MacrosService', () => {
   const prisma = createPrismaMock();

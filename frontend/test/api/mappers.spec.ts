@@ -9,7 +9,7 @@ import {
   toGqlCategory,
   toGqlEnvironment,
   type GqlTicket,
-} from './mappers';
+} from '../../src/api/mappers';
 
 describe('enum reverse mappers', () => {
   it('maps statuses to GraphQL enums', () => {

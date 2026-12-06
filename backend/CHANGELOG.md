@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.1] - 2026-12-06
+
+### Changed
+- **Test layout** (v2 #1/#2): specs reorganized into `test/` subfolders mirroring the `src/` hierarchy (`test/auth/`, `test/permissions/`, `test/tickets/`, `test/macros/`, `test/users/`, `test/resolvers/`). No behavior change; same 109 tests.
+
 ## [2.0.0-dev] - 2026-12-06
 
 ### Added

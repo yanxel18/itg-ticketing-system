@@ -1,0 +1,287 @@
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { PermissionsService } from '../permissions/permissions.service';
+import { PERMISSIONS } from '../permissions/permission-keys';
+
+export const TICKET_INCLUDE = {
+  requester: true,
+  assignee: true,
+  comments: { include: { author: true }, orderBy: { createdAt: 'asc' as const } },
+  subtasks: { include: { assignee: true }, orderBy: { createdAt: 'asc' as const } },
+  auditLogs: { include: { actor: true }, orderBy: { createdAt: 'desc' as const } },
+} satisfies Prisma.TicketInclude;
+
+export interface TicketFilters {
+  status?: string;
+  priority?: string;
+  category?: string;
+  environment?: string;
+  assigneeId?: string;
+  requesterId?: string;
+  search?: string;
+  tag?: string;
+}
+
+@Injectable()
+export class TicketsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly permissions: PermissionsService,
+  ) {}
+
+  private buildWhere(filters: TicketFilters): Prisma.TicketWhereInput {
+    const where: Prisma.TicketWhereInput = {};
+    if (filters.status) where.status = filters.status as any;
+    if (filters.priority) where.priority = filters.priority as any;
+    if (filters.category) where.category = filters.category as any;
+    if (filters.environment) where.environment = filters.environment as any;
+    if (filters.assigneeId) where.assigneeId = filters.assigneeId;
+    if (filters.requesterId) where.requesterId = filters.requesterId;
+    if (filters.tag) where.tags = { has: filters.tag };
+    if (filters.search) {
+      where.OR = [
+        { subject: { contains: filters.search, mode: 'insensitive' } },
+        { description: { contains: filters.search, mode: 'insensitive' } },
+        { ticketNumber: { contains: filters.search, mode: 'insensitive' } },
+      ];
+    }
+    return where;
+  }
+
+  async findAll(filters: TicketFilters, userId: string) {
+    const where = this.buildWhere(filters);
+    // Requesters only see their own tickets
+    const canSeeAll = await this.permissions.hasPermission(
+      userId,
+      PERMISSIONS.TICKET_ASSIGN,
+    );
+    if (!canSeeAll) {
+      where.requesterId = userId;
+    }
+    return this.prisma.ticket.findMany({
+      where,
+      include: TICKET_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async findOne(id: string, userId: string) {
+    const ticket = await this.prisma.ticket.findUnique({
+      where: { id },
+      include: TICKET_INCLUDE,
+    });
+    if (!ticket) throw new NotFoundException(`Ticket ${id} not found`);
+    const canSeeAll = await this.permissions.hasPermission(
+      userId,
+      PERMISSIONS.TICKET_ASSIGN,
+    );
+    if (!canSeeAll && ticket.requesterId !== userId) {
+      throw new ForbiddenException('You may only view your own tickets');
+    }
+    return ticket;
+  }
+
+  async create(
+    data: {
+      subject: string;
+      description: string;
+      category: string;
+      environment?: string;
+      priority?: string;
+      asset?: string;
+      tags?: string[];
+    },
+    requesterId: string,
+  ) {
+    // Apply routing rule defaults for category
+    const rule = await this.prisma.routingRule.findUnique({
+      where: { category: data.category as any },
+    });
+    const count = await this.prisma.ticket.count();
+    const ticket = await this.prisma.ticket.create({
+      data: {
+        ticketNumber: `INC-${4109 + count}`,
+        subject: data.subject,
+        description: data.description,
+        category: data.category as any,
+        environment: (data.environment as any) ?? 'PRODUCTION',
+        priority: (data.priority as any) ?? 'MEDIUM',
+        asset: data.asset,
+        tags: data.tags ?? [],
+        requesterId,
+        assignedTeam: rule?.team,
+        assigneeId: rule?.assigneeId ?? undefined,
+        slaTargetMinutes: rule?.slaMinutes ?? 60,
+        slaRemainingMinutes: rule?.slaMinutes ?? 60,
+      },
+      include: TICKET_INCLUDE,
+    });
+    await this.log(ticket.id, requesterId, 'Created ticket via Service Portal');
+    return ticket;
+  }
+
+  async update(
+    id: string,
+    data: Record<string, any>,
+    actorId: string,
+  ) {
+    const existing = await this.prisma.ticket.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException(`Ticket ${id} not found`);
+
+    const changes: string[] = [];
+    if (data.status && data.status !== existing.status) {
+      changes.push(`Status changed ${existing.status} → ${data.status}`);
+    }
+    if (data.priority && data.priority !== existing.priority) {
+      changes.push(`Priority set to ${data.priority}`);
+    }
+    if (data.assigneeId !== undefined && data.assigneeId !== existing.assigneeId) {
+      changes.push(`Assigned to ${data.assignedTeam ?? 'team'}`);
+    }
+
+    const ticket = await this.prisma.ticket.update({
+      where: { id },
+      data,
+      include: TICKET_INCLUDE,
+    });
+    if (changes.length > 0) {
+      await this.log(id, actorId, changes.join(', '));
+    }
+    return ticket;
+  }
+
+  async remove(id: string) {
+    const existing = await this.prisma.ticket.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException(`Ticket ${id} not found`);
+    await this.prisma.ticket.delete({ where: { id } });
+    return true;
+  }
+
+  async bulkUpdate(ids: string[], data: Record<string, any>, actorId: string) {
+    for (const id of ids) {
+      await this.update(id, data, actorId);
+    }
+    return true;
+  }
+
+  // ---- Comments ----
+
+  async addComment(
+    ticketId: string,
+    body: string,
+    visibility: string,
+    authorId: string,
+  ) {
+    const ticket = await this.prisma.ticket.findUnique({
+      where: { id: ticketId },
+    });
+    if (!ticket) throw new NotFoundException(`Ticket ${ticketId} not found`);
+    if (visibility === 'INTERNAL') {
+      const canInternal = await this.permissions.hasPermission(
+        authorId,
+        PERMISSIONS.COMMENT_READ_INTERNAL,
+      );
+      if (!canInternal) {
+        throw new ForbiddenException('Cannot post internal notes');
+      }
+    }
+    const comment = await this.prisma.comment.create({
+      data: { ticketId, body, visibility: visibility as any, authorId },
+      include: { author: true },
+    });
+    await this.log(ticketId, authorId, 'Added comment');
+    return comment;
+  }
+
+  async editComment(commentId: string, body: string, userId: string) {
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+    });
+    if (!comment) throw new NotFoundException(`Comment ${commentId} not found`);
+    const isOwner = comment.authorId === userId;
+    const canEditAny = await this.permissions.hasPermission(
+      userId,
+      PERMISSIONS.COMMENT_EDIT_ANY,
+    );
+    if (!isOwner && !canEditAny) {
+      throw new ForbiddenException('You can only edit your own comments');
+    }
+    return this.prisma.comment.update({
+      where: { id: commentId },
+      data: { body, edited: true },
+      include: { author: true },
+    });
+  }
+
+  async deleteComment(commentId: string, userId: string) {
+    const canDelete = await this.permissions.hasPermission(
+      userId,
+      PERMISSIONS.COMMENT_DELETE_ANY,
+    );
+    if (!canDelete) throw new ForbiddenException('Cannot delete comments');
+    await this.prisma.comment.delete({ where: { id: commentId } });
+    return true;
+  }
+
+  // ---- Subtasks ----
+
+  async addSubtask(ticketId: string, title: string, actorId: string) {
+    const ticket = await this.prisma.ticket.findUnique({
+      where: { id: ticketId },
+    });
+    if (!ticket) throw new NotFoundException(`Ticket ${ticketId} not found`);
+    const subtask = await this.prisma.subtask.create({
+      data: { ticketId, title, assigneeId: ticket.assigneeId ?? undefined },
+      include: { assignee: true },
+    });
+    await this.log(ticketId, actorId, `Added subtask: ${title}`);
+    return subtask;
+  }
+
+  async toggleSubtask(subtaskId: string, completed: boolean, actorId: string) {
+    const subtask = await this.prisma.subtask.findUnique({
+      where: { id: subtaskId },
+    });
+    if (!subtask) throw new NotFoundException(`Subtask ${subtaskId} not found`);
+    const updated = await this.prisma.subtask.update({
+      where: { id: subtaskId },
+      data: { completed },
+      include: { assignee: true },
+    });
+    await this.log(
+      subtask.ticketId,
+      actorId,
+      `Subtask ${completed ? 'completed' : 'reopened'}: ${subtask.title}`,
+    );
+    return updated;
+  }
+
+  async removeSubtask(subtaskId: string) {
+    await this.prisma.subtask.delete({ where: { id: subtaskId } });
+    return true;
+  }
+
+  // ---- Audit ----
+
+  private async log(ticketId: string, actorId: string, action: string) {
+    await this.prisma.auditLog.create({ data: { ticketId, actorId, action } });
+  }
+
+  async tickSla() {
+    // Decrement SLA for all non-closed tickets
+    await this.prisma.ticket.updateMany({
+      where: {
+        status: { notIn: ['RESOLVED', 'CLOSED'] },
+        slaRemainingMinutes: { gt: -1440 },
+      },
+      data: { slaRemainingMinutes: { decrement: 1 } },
+    });
+    return true;
+  }
+}

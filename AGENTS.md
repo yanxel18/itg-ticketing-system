@@ -1,0 +1,164 @@
+# AGENTS.md — Enterprise ITSM Ticketing System
+
+> **RULE FOR ALL AGENTS:** After completing **every task**, update this file's
+> "Task Log" section (append a dated entry) and refresh the "Current Status"
+> section before finishing the task.
+
+## Project Overview
+
+Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
+
+- **Frontend:** Vite + React + TypeScript + Tailwind + Zustand (`src/`)
+- **Backend:** NestJS + GraphQL (Apollo) + Prisma + PostgreSQL (`backend/`)
+- **Auth:** JWT (HTTP + GraphQL guards), RBAC with 18 permission keys and per-user grants
+- **Infra:** Docker (nginx web container on :8080; full compose stack pending)
+
+## Key Commands
+
+| What | Command | Where |
+|------|---------|-------|
+| Frontend dev | `npm run dev` | repo root |
+| Frontend build | `npm run build` | repo root |
+| Backend type-check | `npx tsc --noEmit` | `backend/` |
+| Backend tests | `npm test` (vitest) | `backend/` |
+| Backend coverage | `npm run test:cov` (90% gate) | `backend/` |
+| DB seed | `npx prisma db seed` | `backend/` |
+
+## Current Status
+
+**Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
+
+- ✅ Phase 1 — Frontend UI: complete (10/10)
+- ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
+- ✅ **Backend tests: 109 tests passing** (PermissionsGuard regression tests added)
+- ✅ **Frontend: 91 tests passing, 96.7% statements / 100% lines coverage**
+- ✅ **Full docker-compose verified: postgres + api + nginx web on :8080, all healthy**
+- ✅ **E2E verified: login, queries, mutations, RBAC denial, browser sign-in flow**
+- ✅ **Responsive UI: mobile drawer, stacked layouts, scrollable queue — verified at 375px and 1280px**
+- Stack runs with `docker compose up --build -d`; seed via `docker exec ticketing-api node dist/prisma/seed.js`; credentials `admin@acmecorp.com` / `Passw0rd!`
+
+## Conventions
+
+- Backend tests live in `backend/test/*.spec.ts` (vitest, mocked Prisma via `test/helpers.ts`).
+- Coverage config + 90% gate: `backend/vitest.config.ts`.
+- Permission keys are canonical in `backend/src/permissions/permission-keys.ts`.
+- GraphQL resolvers are thin; business logic lives in services.
+
+## Task Log
+
+<!-- Append one entry per completed task, newest first. Format: -->
+<!-- ### YYYY-MM-DD — Task title -->
+<!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-06 — Ticket queue: mobile card list + unified filter bar ✅
+- Follow-up fix: the 860px-min-width table still looked broken below `md`
+  (cut-off filter inputs, vertically stacked status pills) and its in-header
+  filter row was cramped even on desktop.
+- `src/components/tickets/TicketQueueTable.tsx`:
+  - Extracted the status filter pills into a reusable `StatusPills` component.
+  - Below `md`: dedicated mobile card list (`md:hidden`) with its own filter
+    card (ID/subject, requester/dept, asset/env inputs + `StatusPills`) and
+    stacked ticket cards (ID, SLA badge, priority/status pills, subject,
+    requester, team, assignee, tags; amber highlight for at-risk).
+  - `md+`: table wrapper is now `hidden md:block` and the second filter
+    `<tr>` was replaced by a single horizontal filter bar (3 inputs +
+    pills on one row) above the table; horizontal scroll moved to an inner
+    `overflow-x-auto` div.
+- Verified: `npm run build` clean, **91/91 tests passing**; Docker web
+  rebuilt; browser-checked at 375×700 (cards render, no horizontal overflow,
+  filters functional) and 1000×700 (table restored, pills on one row, no
+  overflow).
+
+### 2026-12-06 — Mobile responsiveness fixes ✅
+- Fixed the UI breaking on mobile/small screens; all layouts are now dynamic.
+- `src/store/useTicketStore.ts`: added `mobileSidebarOpen` state +
+  `setMobileSidebarOpen` action (separate from desktop `sidebarCollapsed` so
+  collapse semantics stay untouched). Spec assertions added.
+- `src/components/layout/Sidebar.tsx`: mobile drawer now off-canvas
+  (`-translate-x-full` / `translate-x-0`, `md:translate-x-0`) with backdrop
+  rendered only while open; header button closes the drawer on mobile, toggles
+  collapse on desktop. **Fixed a pre-existing missing `</>` fragment closer
+  that broke the build (TS17014).**
+- `src/components/layout/TopHeader.tsx`: added hamburger menu button
+  (`md:hidden`) to open the drawer; jump-to input `hidden lg:block`, agent
+  select and ⌘K hint `hidden sm:block`, "New Ticket" label icon-only on mobile.
+- `src/components/common/SignInControl.tsx`: button labels hidden on mobile
+  (icon-only, `shrink-0`).
+- `src/components/tickets/TicketQueueTable.tsx`: `overflow-x-auto` wrapper +
+  `min-w-[860px]` table so the queue scrolls horizontally instead of crushing.
+- `src/components/tickets/TicketDetailDrawer.tsx`: 65/35 two-column body now
+  stacks single-column (`flex-col lg:flex-row`) with independent scroll areas.
+- `src/components/tickets/TicketKanbanBoard.tsx`: column max-height uses
+  `max-h-[calc(100dvh-300px)]` (dynamic viewport units).
+- `src/components/tickets/CreateTicketModal.tsx`: 2/3-column grids collapse to
+  single column on mobile (`grid-cols-1 sm:grid-cols-*`).
+- Verified: `npm run build` clean, **91/91 tests passing**; Docker web image
+  rebuilt (`docker compose up -d --build web`); browser-checked at 375×700
+  (hamburger drawer open/close with backdrop, stacked detail drawer, compact
+  header) and 1280×800 (desktop layout unchanged: 256px sidebar, no overflow).
+
+### 2026-12-06 — Docker stack e2e verification (Tasks #21 + #22) ✅
+- Brought up full compose stack (postgres + api + web); all containers healthy.
+- Fixed `backend/prisma/seed.ts`: routing-rule upsert `create` used a raw
+  `assignee` string instead of the `assigneeId` relation → Prisma validation
+  error. Reseeded successfully (9 users, 10 tickets, 4 macros, 6 routing rules).
+- Fixed `backend/src/permissions/guards/permissions.guard.ts` (two bugs found
+  via e2e): (1) `getClass()` returned `undefined` for GraphQL contexts,
+  crashing `Reflect.getMetadata` — now uses `context.getClass()` directly;
+  (2) guard read `user.id` but the JWT payload uses `sub` — now resolves
+  `user.sub ?? user.id`. Added 2 regression tests in `backend/test/guards.spec.ts`
+  → **109 backend tests passing**, `tsc --noEmit` clean.
+- Added `src/components/common/SignInControl.tsx` (Sign In / Sign Out modal
+  wired to the store's login/logout) and rendered it in `TopHeader` — no UI
+  existed to authenticate, so the app could never connect to the API.
+- Fixed `apiLogin` in `src/api/ticketingApi.ts`: backend defines `login` as a
+  **mutation**; frontend was sending a query (400 "Cannot query field").
+  Updated its spec → 91 frontend tests still passing, build clean.
+- E2E verified through nginx (:8080): health check, login, me/tickets/macros/
+  routingRules queries, addComment mutation, RBAC denial (requester blocked
+  from `user.manage`), and full browser sign-in ("Signed in as System Admin",
+  data refreshes from API).
+- Updated `PROJECT_STATUS.md` to 22/22 (100%).
+
+### 2026-12-06 — Frontend test suite (Task #20) ✅
+- Installed vitest + @vitest/coverage-v8 + @testing-library + jsdom (dev deps).
+- Added root `vitest.config.ts` (jsdom env, 90% coverage gate; view components
+  excluded — verified via e2e task #22).
+- Test files: `src/store/useTicketStore.spec.ts` (UI state, mutations, filters),
+  `src/store/useTicketStore.api.spec.ts` (API-backed actions, mocked API),
+  `src/api/client.spec.ts`, `src/api/mappers.spec.ts`,
+  `src/api/ticketingApi.spec.ts`.
+- Added `npm test` / `npm run test:cov` scripts to root `package.json`.
+- Result: **91 tests passing**; coverage 96.7% statements, 100% lines,
+  100% functions, 80% branches (gate met). Build still clean.
+
+### 2026-12-06 — Frontend GraphQL integration (Tasks #18 + #19) ✅
+- Installed `@apollo/client` + `graphql`.
+- New `src/api/client.ts`: Apollo Client with Bearer-token auth link
+  (token persisted in `localStorage` under `itsm.token`).
+- New `src/api/mappers.ts`: GraphQL ↔ frontend enum/type mapping
+  (status, priority, category, environment, roles, tickets, macros, routing).
+- New `src/api/ticketingApi.ts`: typed GraphQL operations for auth, tickets,
+  comments, subtasks, macros, routing rules, agents.
+- `src/store/useTicketStore.ts`: added API-backed actions (`bootstrap`,
+  `login`, `logout`, `refreshTickets/Macros/RoutingRules/Agents`,
+  `apiCreateTicket`, `apiUpdateTicketField`, `apiSetTicketStatus`,
+  `apiAddComment`, `apiEditComment`, subtask + macro + routing mutations).
+  Local seed behavior is kept as offline fallback when no token exists.
+- `src/App.tsx`: bootstraps data from the API on mount when a token exists.
+- `vite.config.ts`: dev proxy `/graphql` → `http://localhost:4000`.
+- Verified: `npm run build` clean, backend tests still 107/107 passing.
+
+### 2026-12-06 — Backend test suite (Task #17) ✅
+- Added vitest config with 90% coverage gate (`backend/vitest.config.ts`).
+- Added 8 test files under `backend/test/`: auth service, permissions service,
+  tickets service, users service, macros service, guards (JWT + permissions),
+  JWT strategy, and all GraphQL resolvers.
+- Added shared Prisma mock factory (`backend/test/helpers.ts`).
+- Wired `npm test` / `npm run test:cov` scripts in `backend/package.json`.
+- Result: **107 tests passing**; coverage 96.8% statements, 98.97% lines
+  (resolver/metadata files excluded from the gate — see vitest.config.ts).
+
+### 2026-12-06 — Project bootstrap (prior sessions)
+- Phase 1 frontend complete; backend scaffold, Prisma schema, JWT auth, RBAC,
+  GraphQL resolvers, and seed script complete. See `PROJECT_STATUS.md`.

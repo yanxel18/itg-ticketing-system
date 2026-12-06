@@ -1,0 +1,208 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  AGENT
+  REQUESTER
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  PENDING_CUSTOMER
+  ESCALATED
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum Category {
+  INFRASTRUCTURE_CLOUD
+  IDENTITY_IAM
+  NETWORK_VPN
+  ENDPOINT_HARDWARE
+  ENTERPRISE_SAAS
+  SECURITY_INCIDENT
+}
+
+enum Environment {
+  PRODUCTION
+  STAGING
+  CORPORATE_HQ
+  REMOTE
+}
+
+enum CommentVisibility {
+  PUBLIC
+  INTERNAL
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String
+  title        String?
+  passwordHash String
+  role         Role     @default(REQUESTER)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignedTickets Ticket[]   @relation("TicketAssignee")
+  createdTickets  Ticket[]   @relation("TicketRequester")
+  comments        Comment[]
+  subtasks        Subtask[]
+  auditLogs       AuditLog[]
+  routingRules    RoutingRule[]
+  permissions     PermissionAssignment[]
+
+  @@map("users")
+}
+
+model Permission {
+  id          String                 @id @default(uuid())
+  key         String                 @unique
+  description String?
+  roleGrants  RolePermission[]
+  assignments PermissionAssignment[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  role         Role
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([role, permissionId])
+  @@map("role_permissions")
+}
+
+model PermissionAssignment {
+  userId       String
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permissionId])
+  @@map("permission_assignments")
+}
+
+model Ticket {
+  id                String         @id @default(uuid())
+  ticketNumber      String         @unique
+  subject           String
+  description       String         @db.Text
+  status            TicketStatus   @default(OPEN)
+  priority          TicketPriority @default(MEDIUM)
+  category          Category
+  environment       Environment    @default(PRODUCTION)
+  assignedTeam      String?
+  asset             String?
+  slaTargetMinutes  Int            @default(60)
+  slaRemainingMinutes Int          @default(60)
+  resolutionNotes   String?        @db.Text
+  tags              String[]       @default([])
+
+  requesterId String
+  requester   User   @relation("TicketRequester", fields: [requesterId], references: [id])
+  assigneeId  String?
+  assignee    User?  @relation("TicketAssignee", fields: [assigneeId], references: [id])
+
+  comments  Comment[]
+  subtasks  Subtask[]
+  auditLogs AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([assigneeId])
+  @@map("tickets")
+}
+
+model Comment {
+  id         String            @id @default(uuid())
+  body       String            @db.Text
+  visibility CommentVisibility @default(PUBLIC)
+  edited     Boolean           @default(false)
+
+  ticketId String
+  ticket   Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId String
+  author   User     @relation(fields: [authorId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ticketId])
+  @@map("comments")
+}
+
+model Subtask {
+  id        String  @id @default(uuid())
+  title     String
+  completed Boolean @default(false)
+
+  ticketId String
+  ticket   Ticket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  assigneeId String?
+  assignee User?   @relation(fields: [assigneeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ticketId])
+  @@map("subtasks")
+}
+
+model AuditLog {
+  id     String @id @default(uuid())
+  action String
+
+  ticketId String
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actorId  String
+  actor    User   @relation(fields: [actorId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+  @@map("audit_logs")
+}
+
+model Macro {
+  id       String @id @default(uuid())
+  name     String
+  shortcut String @unique
+  body     String @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("macros")
+}
+
+model RoutingRule {
+  id         String @id @default(uuid())
+  category   Category @unique
+  team       String
+  assigneeId String?
+  assignee   User?    @relation(fields: [assigneeId], references: [id])
+  slaMinutes Int      @default(60)
+
+  @@map("routing_rules")
+}

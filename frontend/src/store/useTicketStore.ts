@@ -1,0 +1,636 @@
+import { create } from 'zustand';
+import { immer } from 'zustand/middleware/immer';
+import type {
+  AuditLogEntry,
+  EnterpriseTicket,
+  Environment,
+  ResponseMacro,
+  RoutingRule,
+  SubtaskItem,
+  TicketCategory,
+  TicketPriority,
+  TicketStatus,
+  Toast,
+  UserProfile,
+  ViewKey,
+} from '../types/ticketing';
+import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seedData';
+import * as api from '../api/ticketingApi';
+import { getToken } from '../api/client';
+
+let idCounter = 1000;
+const nextId = (prefix: string) => `${prefix}-${++idCounter}`;
+
+const nowIso = () => new Date().toISOString();
+
+interface TicketFilters {
+  globalSearch: string;
+  idSubject: string;
+  requesterDept: string;
+  assetEnv: string;
+  statusPills: TicketStatus[] | 'all';
+  tagFilters: string[];
+}
+
+interface TicketState {
+  tickets: EnterpriseTicket[];
+  agents: UserProfile[];
+  currentUser: UserProfile;
+  macros: ResponseMacro[];
+  routingRules: RoutingRule[];
+  toasts: Toast[];
+  activeView: ViewKey;
+  selectedTicketId: string | null;
+  createModalOpen: boolean;
+  slaAtRiskThresholdMinutes: number;
+  pinnedTags: string[];
+  sidebarCollapsed: boolean;
+  mobileSidebarOpen: boolean;
+  filters: TicketFilters;
+  bulkSelection: string[];
+
+  setActiveView: (view: ViewKey) => void;
+  selectTicket: (id: string | null) => void;
+  setCreateModalOpen: (open: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  setMobileSidebarOpen: (open: boolean) => void;
+  setCurrentUser: (user: UserProfile) => void;
+
+  setGlobalSearch: (value: string) => void;
+  setColumnFilter: (key: 'idSubject' | 'requesterDept' | 'assetEnv', value: string) => void;
+  setStatusPills: (value: TicketStatus[] | 'all') => void;
+  toggleTagFilter: (tag: string) => void;
+  addPinnedTag: (tag: string) => void;
+  removePinnedTag: (tag: string) => void;
+
+  toggleBulkSelection: (id: string) => void;
+  setBulkSelection: (ids: string[]) => void;
+  clearBulkSelection: () => void;
+  bulkApplyTag: (tag: string) => void;
+  bulkAddNote: (note: string) => void;
+
+  setSlaThreshold: (minutes: number) => void;
+  tickSla: () => void;
+
+  createTicket: (input: {
+    subject: string;
+    description: string;
+    requesterName: string;
+    requesterEmail: string;
+    category: TicketCategory;
+    priority: TicketPriority;
+    environment: Environment;
+    affectedAssetId: string;
+    tags: string[];
+    status?: TicketStatus;
+  }) => string;
+  quickCreateTicket: (subject: string, status: TicketStatus) => void;
+
+  updateTicketField: <K extends keyof EnterpriseTicket>(id: string, key: K, value: EnterpriseTicket[K], auditNote?: string) => void;
+  setTicketStatus: (id: string, status: TicketStatus) => void;
+  moveTicketStatus: (id: string, direction: -1 | 1, orderedStatuses: TicketStatus[]) => void;
+
+  addComment: (ticketId: string, body: string, isInternalNote: boolean) => void;
+  editComment: (ticketId: string, commentId: string, body: string) => void;
+
+  addSubtask: (ticketId: string, title: string) => void;
+  toggleSubtask: (ticketId: string, subtaskId: string) => void;
+  removeSubtask: (ticketId: string, subtaskId: string) => void;
+
+  addTagToTicket: (ticketId: string, tag: string) => void;
+  removeTagFromTicket: (ticketId: string, tag: string) => void;
+
+  upsertMacro: (macro: Omit<ResponseMacro, 'id'> & { id?: string }) => void;
+  deleteMacro: (id: string) => void;
+  renderMacro: (macro: ResponseMacro, ticket: EnterpriseTicket | null) => string;
+
+  updateRoutingRule: (id: string, patch: Partial<RoutingRule>) => void;
+
+  pushToast: (message: string, tone?: Toast['tone']) => void;
+  dismissToast: (id: string) => void;
+
+  // ---- API-backed actions (no-op locally when no API token is present) ----
+  apiConnected: () => boolean;
+  bootstrap: () => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  logout: () => void;
+  refreshTickets: () => Promise<void>;
+  refreshMacros: () => Promise<void>;
+  refreshRoutingRules: () => Promise<void>;
+  refreshAgents: () => Promise<void>;
+  apiCreateTicket: (input: Parameters<TicketState['createTicket']>[0]) => Promise<string>;
+  apiUpdateTicketField: (id: string, key: keyof EnterpriseTicket, value: unknown, auditNote?: string) => Promise<void>;
+  apiSetTicketStatus: (id: string, status: TicketStatus) => Promise<void>;
+  apiAddComment: (ticketId: string, body: string, isInternalNote: boolean) => Promise<void>;
+  apiEditComment: (ticketId: string, commentId: string, body: string) => Promise<void>;
+  apiAddSubtask: (ticketId: string, title: string) => Promise<void>;
+  apiToggleSubtask: (ticketId: string, subtaskId: string) => Promise<void>;
+  apiRemoveSubtask: (ticketId: string, subtaskId: string) => Promise<void>;
+  apiUpsertMacro: (macro: Omit<ResponseMacro, 'id'> & { id?: string }) => Promise<void>;
+  apiDeleteMacro: (id: string) => Promise<void>;
+  apiUpdateRoutingRule: (id: string, patch: Partial<RoutingRule>) => Promise<void>;
+}
+
+const STATUS_ORDER: TicketStatus[] = ['open', 'in_progress', 'pending_customer', 'escalated', 'resolved', 'closed'];
+
+const audit = (ticket: EnterpriseTicket, actorName: string, actionSummary: string) => {
+  const entry: AuditLogEntry = { id: nextId('al'), timestamp: nowIso(), actorName, actionSummary };
+  ticket.auditLogs.push(entry);
+  ticket.updatedAt = nowIso();
+};
+
+export const useTicketStore = create<TicketState>()(
+  immer((set, get) => ({
+    tickets: SEED_TICKETS,
+    agents: AGENTS,
+    currentUser: CURRENT_USER,
+    macros: SEED_MACROS,
+    routingRules: SEED_ROUTING_RULES,
+    toasts: [],
+    activeView: 'all',
+    selectedTicketId: null,
+    createModalOpen: false,
+    slaAtRiskThresholdMinutes: 30,
+    pinnedTags: ['p1', 'outage', 'sla-breach'],
+    sidebarCollapsed: false,
+    mobileSidebarOpen: false,
+    filters: {
+      globalSearch: '',
+      idSubject: '',
+      requesterDept: '',
+      assetEnv: '',
+      statusPills: 'all',
+      tagFilters: [],
+    },
+    bulkSelection: [],
+
+    setActiveView: (view) => set((s) => { s.activeView = view; }),
+    selectTicket: (id) => set((s) => { s.selectedTicketId = id; }),
+    setCreateModalOpen: (open) => set((s) => { s.createModalOpen = open; }),
+    setSidebarCollapsed: (collapsed) => set((s) => { s.sidebarCollapsed = collapsed; }),
+    setMobileSidebarOpen: (open) => set((s) => { s.mobileSidebarOpen = open; }),
+    setCurrentUser: (user) => set((s) => { s.currentUser = user; }),
+
+    setGlobalSearch: (value) => set((s) => { s.filters.globalSearch = value; }),
+    setColumnFilter: (key, value) => set((s) => { s.filters[key] = value; }),
+    setStatusPills: (value) => set((s) => { s.filters.statusPills = value; }),
+    toggleTagFilter: (tag) =>
+      set((s) => {
+        const idx = s.filters.tagFilters.indexOf(tag);
+        if (idx >= 0) s.filters.tagFilters.splice(idx, 1);
+        else s.filters.tagFilters.push(tag);
+      }),
+    addPinnedTag: (tag) =>
+      set((s) => {
+        const clean = tag.trim().toLowerCase();
+        if (clean && !s.pinnedTags.includes(clean)) s.pinnedTags.push(clean);
+      }),
+    removePinnedTag: (tag) =>
+      set((s) => {
+        s.pinnedTags = s.pinnedTags.filter((t) => t !== tag);
+        s.filters.tagFilters = s.filters.tagFilters.filter((t) => t !== tag);
+      }),
+
+    toggleBulkSelection: (id) =>
+      set((s) => {
+        const idx = s.bulkSelection.indexOf(id);
+        if (idx >= 0) s.bulkSelection.splice(idx, 1);
+        else s.bulkSelection.push(id);
+      }),
+    setBulkSelection: (ids) => set((s) => { s.bulkSelection = ids; }),
+    clearBulkSelection: () => set((s) => { s.bulkSelection = []; }),
+    bulkApplyTag: (tag) =>
+      set((s) => {
+        const clean = tag.trim().toLowerCase();
+        if (!clean) return;
+        s.tickets.forEach((t) => {
+          if (s.bulkSelection.includes(t.id) && !t.tags.includes(clean)) {
+            t.tags.push(clean);
+            audit(t, s.currentUser.name, `Bulk tag "${clean}" applied`);
+          }
+        });
+        get().pushToast(`Tag "${clean}" applied to ${s.bulkSelection.length} ticket(s)`, 'success');
+      }),
+    bulkAddNote: (note) =>
+      set((s) => {
+        const clean = note.trim();
+        if (!clean) return;
+        s.tickets.forEach((t) => {
+          if (s.bulkSelection.includes(t.id)) {
+            t.comments.push({
+              id: nextId('cm'),
+              ticketId: t.id,
+              authorId: s.currentUser.id,
+              authorName: s.currentUser.name,
+              authorRole: 'Agent',
+              isInternalNote: true,
+              body: clean,
+              createdAt: nowIso(),
+            });
+            audit(t, s.currentUser.name, 'Bulk internal note added');
+          }
+        });
+        get().pushToast(`Internal note added to ${s.bulkSelection.length} ticket(s)`, 'success');
+      }),
+
+    setSlaThreshold: (minutes) =>
+      set((s) => {
+        s.slaAtRiskThresholdMinutes = Number.isFinite(minutes) ? Math.max(0, Math.round(minutes)) : 30;
+      }),
+    tickSla: () =>
+      set((s) => {
+        s.tickets.forEach((t) => {
+          if (t.status !== 'resolved' && t.status !== 'closed') {
+            t.slaRemainingMinutes -= 1;
+          }
+        });
+      }),
+
+    createTicket: (input) => {
+      const maxNum = get().tickets.reduce((max, t) => {
+        const n = parseInt(t.id.replace(/\D/g, ''), 10);
+        return Number.isFinite(n) ? Math.max(max, n) : max;
+      }, 4100);
+      const id = `INC-${maxNum + 1}`;
+      const rule = get().routingRules.find((r) => r.category === input.category);
+      const initials = input.requesterName
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+      const requester: UserProfile = {
+        id: nextId('usr'),
+        name: input.requesterName,
+        email: input.requesterEmail,
+        role: 'requester',
+        department: 'Unspecified',
+        avatarInitials: initials || '??',
+        onlineStatus: 'online',
+      };
+      const ticket: EnterpriseTicket = {
+        id,
+        subject: input.subject,
+        description: input.description,
+        status: input.status ?? 'open',
+        priority: input.priority,
+        category: input.category,
+        requester,
+        assigneeId: rule?.assigneeId ?? null,
+        assignedTeam: rule?.team ?? 'Platform SRE',
+        environment: input.environment,
+        affectedAssetId: input.affectedAssetId,
+        slaTargetMinutes: rule?.slaTargetMinutes ?? 240,
+        slaRemainingMinutes: rule?.slaTargetMinutes ?? 240,
+        tags: input.tags,
+        subtasks: [],
+        comments: [],
+        auditLogs: [],
+        resolutionNotes: '',
+        createdAt: nowIso(),
+        updatedAt: nowIso(),
+      };
+      ticket.auditLogs.push({ id: nextId('al'), timestamp: nowIso(), actorName: get().currentUser.name, actionSummary: 'Ticket created' });
+      set((s) => { s.tickets.unshift(ticket); });
+      get().pushToast(`${id} created`, 'success');
+      return id;
+    },
+    quickCreateTicket: (subject, status) => {
+      const id = get().createTicket({
+        subject,
+        description: 'Quick-created from Kanban board.',
+        requesterName: get().currentUser.name,
+        requesterEmail: get().currentUser.email,
+        category: 'Infrastructure & Cloud',
+        priority: 'medium',
+        environment: 'Production',
+        affectedAssetId: 'UNASSIGNED',
+        tags: [],
+        status,
+      });
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === id);
+        if (t) t.status = status;
+      });
+    },
+
+    updateTicketField: (id, key, value, auditNote) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === id);
+        if (!t) return;
+        (t as Record<string, unknown>)[key as string] = value;
+        audit(t, s.currentUser.name, auditNote ?? `Updated ${String(key)}`);
+      }),
+    setTicketStatus: (id, status) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === id);
+        if (!t || t.status === status) return;
+        const from = t.status;
+        t.status = status;
+        audit(t, s.currentUser.name, `Status changed ${from} → ${status}`);
+      }),
+    moveTicketStatus: (id, direction, orderedStatuses) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === id);
+        if (!t) return;
+        const order = orderedStatuses.length ? orderedStatuses : STATUS_ORDER;
+        const idx = order.indexOf(t.status);
+        const nextIdx = idx + direction;
+        if (idx < 0 || nextIdx < 0 || nextIdx >= order.length) return;
+        const from = t.status;
+        t.status = order[nextIdx];
+        audit(t, s.currentUser.name, `Status changed ${from} → ${t.status}`);
+      }),
+
+    addComment: (ticketId, body, isInternalNote) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === ticketId);
+        if (!t || !body.trim()) return;
+        t.comments.push({
+          id: nextId('cm'),
+          ticketId,
+          authorId: s.currentUser.id,
+          authorName: s.currentUser.name,
+          authorRole: s.currentUser.role === 'agent' ? 'Agent' : s.currentUser.role,
+          isInternalNote,
+          body: body.trim(),
+          createdAt: nowIso(),
+        });
+        audit(t, s.currentUser.name, isInternalNote ? 'Internal note added' : 'Public reply sent');
+      }),
+    editComment: (ticketId, commentId, body) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === ticketId);
+        if (!t) return;
+        const c = t.comments.find((x) => x.id === commentId);
+        if (!c) return;
+        c.body = body;
+        c.editedAt = nowIso();
+        audit(t, s.currentUser.name, 'Comment edited');
+      }),
+
+    addSubtask: (ticketId, title) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === ticketId);
+        if (!t || !title.trim()) return;
+        const item: SubtaskItem = { id: nextId('st'), title: title.trim(), completed: false, assigneeName: s.currentUser.name };
+        t.subtasks.push(item);
+        audit(t, s.currentUser.name, `Subtask added: ${title.trim()}`);
+      }),
+    toggleSubtask: (ticketId, subtaskId) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === ticketId);
+        if (!t) return;
+        const st = t.subtasks.find((x) => x.id === subtaskId);
+        if (!st) return;
+        st.completed = !st.completed;
+        audit(t, s.currentUser.name, `Subtask ${st.completed ? 'completed' : 'reopened'}: ${st.title}`);
+      }),
+    removeSubtask: (ticketId, subtaskId) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === ticketId);
+        if (!t) return;
+        t.subtasks = t.subtasks.filter((x) => x.id !== subtaskId);
+        audit(t, s.currentUser.name, 'Subtask removed');
+      }),
+
+    addTagToTicket: (ticketId, tag) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === ticketId);
+        const clean = tag.trim().toLowerCase();
+        if (!t || !clean || t.tags.includes(clean)) return;
+        t.tags.push(clean);
+        audit(t, s.currentUser.name, `Tag "${clean}" added`);
+      }),
+    removeTagFromTicket: (ticketId, tag) =>
+      set((s) => {
+        const t = s.tickets.find((x) => x.id === ticketId);
+        if (!t) return;
+        t.tags = t.tags.filter((x) => x !== tag);
+        audit(t, s.currentUser.name, `Tag "${tag}" removed`);
+      }),
+
+    upsertMacro: (macro) =>
+      set((s) => {
+        if (macro.id) {
+          const existing = s.macros.find((m) => m.id === macro.id);
+          if (existing) {
+            Object.assign(existing, macro);
+            return;
+          }
+        }
+        s.macros.push({ ...macro, id: macro.id ?? nextId('mac') });
+      }),
+    deleteMacro: (id) =>
+      set((s) => {
+        s.macros = s.macros.filter((m) => m.id !== id);
+      }),
+    renderMacro: (macro, ticket) => {
+      const user = get().currentUser;
+      return macro.bodyTemplate
+        .replaceAll('{{ticket.id}}', ticket?.id ?? 'INC-0000')
+        .replaceAll('{{ticket.subject}}', ticket?.subject ?? 'Ticket subject')
+        .replaceAll('{{ticket.asset}}', ticket?.affectedAssetId ?? 'ASSET-000')
+        .replaceAll('{{ticket.environment}}', ticket?.environment ?? 'Production')
+        .replaceAll('{{ticket.priority}}', ticket?.priority ?? 'high')
+        .replaceAll('{{requester.name}}', ticket?.requester.name ?? 'Requester')
+        .replaceAll('{{agent.name}}', user.name)
+        .replaceAll('{{agent.team}}', user.department);
+    },
+
+    updateRoutingRule: (id, patch) =>
+      set((s) => {
+        const rule = s.routingRules.find((r) => r.id === id);
+        if (!rule) return;
+        Object.assign(rule, patch);
+      }),
+
+    pushToast: (message, tone = 'info') =>
+      set((s) => {
+        s.toasts.push({ id: nextId('toast'), message, tone });
+        if (s.toasts.length > 4) s.toasts.shift();
+      }),
+    dismissToast: (id) =>
+      set((s) => {
+        s.toasts = s.toasts.filter((t) => t.id !== id);
+      }),
+
+    // ---- API-backed actions ----
+
+    apiConnected: () => getToken() !== null,
+
+    bootstrap: async () => {
+      if (!get().apiConnected()) return;
+      try {
+        const me = await api.apiMe();
+        if (me) get().setCurrentUser(me);
+        await Promise.all([
+          get().refreshTickets(),
+          get().refreshMacros(),
+          get().refreshRoutingRules(),
+          get().refreshAgents(),
+        ]);
+      } catch (err) {
+        get().pushToast(
+          `API bootstrap failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+      }
+    },
+
+    login: async (email, password) => {
+      try {
+        const user = await api.apiLogin(email, password);
+        set((s) => { s.currentUser = user; });
+        get().pushToast(`Signed in as ${user.name}`, 'success');
+        await get().bootstrap();
+      } catch (err) {
+        get().pushToast(
+          `Login failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+
+    logout: () => {
+      api.apiLogout();
+      get().pushToast('Signed out', 'info');
+    },
+
+    refreshTickets: async () => {
+      if (!get().apiConnected()) return;
+      const tickets = await api.apiFetchTickets();
+      set((s) => { s.tickets = tickets; });
+    },
+    refreshMacros: async () => {
+      if (!get().apiConnected()) return;
+      const macros = await api.apiFetchMacros();
+      set((s) => { s.macros = macros; });
+    },
+    refreshRoutingRules: async () => {
+      if (!get().apiConnected()) return;
+      const rules = await api.apiFetchRoutingRules();
+      set((s) => { s.routingRules = rules; });
+    },
+    refreshAgents: async () => {
+      if (!get().apiConnected()) return;
+      const agents = await api.apiFetchAgents();
+      set((s) => { s.agents = agents; });
+    },
+
+    apiCreateTicket: async (input) => {
+      const created = await api.apiCreateTicket({
+        subject: input.subject,
+        description: input.description,
+        category: input.category,
+        priority: input.priority,
+        environment: input.environment,
+        asset: input.affectedAssetId,
+        tags: input.tags,
+      });
+      await get().refreshTickets();
+      get().pushToast(`${created.id} created`, 'success');
+      return created.id;
+    },
+
+    apiUpdateTicketField: async (id, key, value) => {
+      const patch: Record<string, unknown> = {};
+      if (key === 'status') patch.status = value as TicketStatus;
+      else if (key === 'priority') patch.priority = value as TicketPriority;
+      else if (key === 'assigneeId') patch.assigneeId = value as string | null;
+      else if (key === 'subject') patch.subject = value as string;
+      else if (key === 'description') patch.description = value as string;
+      else if (key === 'tags') patch.tags = value as string[];
+      else if (key === 'resolutionNotes') patch.resolutionNotes = value as string;
+      else return; // field not supported by the API
+      await api.apiUpdateTicket(id, patch);
+      await get().refreshTickets();
+    },
+
+    apiSetTicketStatus: async (id, status) => {
+      await api.apiUpdateTicket(id, { status });
+      await get().refreshTickets();
+    },
+
+    apiAddComment: async (ticketId, body, isInternalNote) => {
+      await api.apiAddComment(ticketId, body, isInternalNote);
+      await get().refreshTickets();
+    },
+
+    apiEditComment: async (_ticketId, commentId, body) => {
+      await api.apiEditComment(commentId, body);
+      await get().refreshTickets();
+    },
+
+    apiAddSubtask: async (ticketId, title) => {
+      await api.apiAddSubtask(ticketId, title);
+      await get().refreshTickets();
+    },
+
+    apiToggleSubtask: async (_ticketId, subtaskId) => {
+      const t = get().tickets.find((x) => x.id === _ticketId);
+      const st = t?.subtasks.find((x) => x.id === subtaskId);
+      await api.apiToggleSubtask(subtaskId, !(st?.completed ?? false));
+      await get().refreshTickets();
+    },
+
+    apiRemoveSubtask: async (_ticketId, subtaskId) => {
+      await api.apiRemoveSubtask(subtaskId);
+      await get().refreshTickets();
+    },
+
+    apiUpsertMacro: async (macro) => {
+      if (macro.id) {
+        await api.apiUpdateMacro(macro.id, {
+          name: macro.title,
+          shortcut: macro.shortcut,
+          body: macro.bodyTemplate,
+        });
+      } else {
+        await api.apiCreateMacro(macro.title, macro.shortcut, macro.bodyTemplate);
+      }
+      await get().refreshMacros();
+    },
+
+    apiDeleteMacro: async (id) => {
+      await api.apiDeleteMacro(id);
+      await get().refreshMacros();
+    },
+
+    apiUpdateRoutingRule: async (id, patch) => {
+      const rule = get().routingRules.find((r) => r.id === id);
+      if (!rule) return;
+      await api.apiUpsertRoutingRule({
+        category: patch.category ?? rule.category,
+        team: patch.team ?? rule.team,
+        slaMinutes: patch.slaTargetMinutes ?? rule.slaTargetMinutes,
+        assigneeId: patch.assigneeId !== undefined ? patch.assigneeId : rule.assigneeId,
+      });
+      await get().refreshRoutingRules();
+    },
+  })),
+);
+
+export function selectFilteredTickets(state: TicketState): EnterpriseTicket[] {
+  const { tickets, filters, currentUser, activeView } = state;
+  const q = filters.globalSearch.trim().toLowerCase();
+  const idQ = filters.idSubject.trim().toLowerCase();
+  const reqQ = filters.requesterDept.trim().toLowerCase();
+  const assetQ = filters.assetEnv.trim().toLowerCase();
+
+  return tickets.filter((t) => {
+    if (activeView === 'my_queue' && t.assigneeId !== currentUser.id) return false;
+    if (activeView === 'sla_risk' && !(t.slaRemainingMinutes <= state.slaAtRiskThresholdMinutes && t.status !== 'resolved' && t.status !== 'closed')) return false;
+    if (q) {
+      const hay = [t.id, t.subject, t.requester.email, t.affectedAssetId, ...t.tags].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (idQ && !`${t.id} ${t.subject}`.toLowerCase().includes(idQ)) return false;
+    if (reqQ && !`${t.requester.name} ${t.requester.department} ${t.requester.email}`.toLowerCase().includes(reqQ)) return false;
+    if (assetQ && !`${t.affectedAssetId} ${t.environment}`.toLowerCase().includes(assetQ)) return false;
+    if (filters.statusPills !== 'all' && !filters.statusPills.includes(t.status)) return false;
+    if (filters.tagFilters.length > 0 && !filters.tagFilters.every((tag) => t.tags.includes(tag))) return false;
+    return true;
+  });
+}

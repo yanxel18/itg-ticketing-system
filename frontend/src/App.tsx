@@ -1,0 +1,78 @@
+import { useEffect } from 'react';
+import { useTicketStore } from './store/useTicketStore';
+import Sidebar from './components/layout/Sidebar';
+import TopHeader from './components/layout/TopHeader';
+import KpiOverviewBar from './components/dashboard/KpiOverviewBar';
+import TicketQueueTable from './components/tickets/TicketQueueTable';
+import TicketKanbanBoard from './components/tickets/TicketKanbanBoard';
+import TicketDetailDrawer from './components/tickets/TicketDetailDrawer';
+import CreateTicketModal from './components/tickets/CreateTicketModal';
+import SettingsAndMacrosView from './components/admin/SettingsAndMacrosView';
+import ToastContainer from './components/common/ToastContainer';
+
+const VIEW_TITLES: Record<string, string> = {
+  all: 'All Tickets',
+  my_queue: 'My Assigned Queue',
+  sla_risk: 'Critical & SLA Breach Risk',
+  kanban: 'Kanban Board',
+  admin: 'Macros & Automation Settings',
+};
+
+export default function App() {
+  const activeView = useTicketStore((s) => s.activeView);
+  const tickSla = useTicketStore((s) => s.tickSla);
+  const setCreateModalOpen = useTicketStore((s) => s.setCreateModalOpen);
+  const bootstrap = useTicketStore((s) => s.bootstrap);
+
+  // Live SLA countdown: tick every 60s
+  useEffect(() => {
+    const timer = setInterval(() => tickSla(), 60_000);
+    return () => clearInterval(timer);
+  }, [tickSla]);
+
+  // Pull data from the GraphQL API when a session token exists
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
+
+  // ⌘K / Ctrl+K focuses global search
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const input = document.querySelector<HTMLInputElement>('header input[type="text"]');
+        input?.focus();
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-slate-50">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopHeader />
+        <main className="flex-1 overflow-y-auto">
+          <div className="flex items-center justify-between px-4 pt-4">
+            <h1 className="text-base font-semibold text-slate-900">{VIEW_TITLES[activeView]}</h1>
+            {activeView !== 'admin' && (
+              <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setCreateModalOpen(true)}>
+                + Log Incident
+              </button>
+            )}
+          </div>
+          {activeView !== 'admin' && <KpiOverviewBar />}
+          <div className="pt-3">
+            {activeView === 'kanban' ? <TicketKanbanBoard /> : null}
+            {activeView === 'admin' ? <SettingsAndMacrosView /> : null}
+            {activeView !== 'kanban' && activeView !== 'admin' && <TicketQueueTable />}
+          </div>
+        </main>
+      </div>
+      <TicketDetailDrawer />
+      <CreateTicketModal />
+      <ToastContainer />
+    </div>
+  );
+}

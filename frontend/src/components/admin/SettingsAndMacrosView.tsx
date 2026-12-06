@@ -1,0 +1,197 @@
+import { useState } from 'react';
+import { Pencil, Plus, Trash2, Workflow } from 'lucide-react';
+import { useTicketStore } from '../../store/useTicketStore';
+import { CATEGORIES, type ResponseMacro } from '../../types/ticketing';
+
+const EMPTY_MACRO: Omit<ResponseMacro, 'id'> = {
+  title: '',
+  shortcut: '',
+  bodyTemplate: 'Hi {{requester.name}},\n\nRegarding {{ticket.id}}…\n\n— {{agent.name}}',
+};
+
+export default function SettingsAndMacrosView() {
+  const macros = useTicketStore((s) => s.macros);
+  const upsertMacro = useTicketStore((s) => s.upsertMacro);
+  const deleteMacro = useTicketStore((s) => s.deleteMacro);
+  const renderMacro = useTicketStore((s) => s.renderMacro);
+  const routingRules = useTicketStore((s) => s.routingRules);
+  const updateRoutingRule = useTicketStore((s) => s.updateRoutingRule);
+  const agents = useTicketStore((s) => s.agents);
+  const tickets = useTicketStore((s) => s.tickets);
+  const pushToast = useTicketStore((s) => s.pushToast);
+
+  const [draft, setDraft] = useState<Omit<ResponseMacro, 'id'> & { id?: string }>(EMPTY_MACRO);
+  const [isEditing, setIsEditing] = useState(false);
+
+  const sampleTicket = tickets[0];
+  const preview = renderMacro({ ...draft, id: draft.id ?? 'preview' }, sampleTicket);
+
+  const startNew = () => {
+    setDraft(EMPTY_MACRO);
+    setIsEditing(false);
+  };
+
+  const startEdit = (macro: ResponseMacro) => {
+    setDraft({ ...macro });
+    setIsEditing(true);
+  };
+
+  const save = () => {
+    if (!draft.title.trim() || !draft.shortcut.trim()) {
+      pushToast('Macro title and shortcut are required', 'error');
+      return;
+    }
+    upsertMacro(draft);
+    pushToast(isEditing ? 'Macro updated' : 'Macro created', 'success');
+    startNew();
+  };
+
+  return (
+    <div className="grid gap-4 px-4 pb-6 lg:grid-cols-2">
+      {/* Macro editor */}
+      <section className="rounded-lg border border-slate-200 bg-white">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Workflow size={15} className="text-indigo-600" />
+            <h2 className="text-sm font-semibold text-slate-900">Response Macros</h2>
+          </div>
+          <button type="button" className="btn-secondary !py-1 text-xs" onClick={startNew}>
+            <Plus size={12} /> New Macro
+          </button>
+        </div>
+
+        <div className="space-y-3 p-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Macro Title</label>
+              <input
+                type="text"
+                value={draft.title}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                placeholder="e.g. VPN Session Reset"
+                className="input-base text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Trigger Shortcut</label>
+              <input
+                type="text"
+                value={draft.shortcut}
+                onChange={(e) => setDraft({ ...draft, shortcut: e.target.value })}
+                placeholder="/db-failover"
+                className="input-base font-mono text-xs"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">
+              Body Template <span className="font-normal text-slate-400">(supports {'{{ticket.id}}'}, {'{{requester.name}}'}, {'{{agent.name}}'})</span>
+            </label>
+            <textarea
+              value={draft.bodyTemplate}
+              onChange={(e) => setDraft({ ...draft, bodyTemplate: e.target.value })}
+              rows={6}
+              className="input-base resize-y font-mono text-xs"
+            />
+          </div>
+          <div>
+            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Live Preview (sample ticket)</div>
+            <pre className="whitespace-pre-wrap rounded-md border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] leading-relaxed text-slate-600">
+              {preview}
+            </pre>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary" onClick={save}>
+              {isEditing ? 'Update Macro' : 'Create Macro'}
+            </button>
+            {isEditing && (
+              <button type="button" className="btn-secondary" onClick={startNew}>
+                Cancel Edit
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="border-t border-slate-200">
+          {macros.map((macro) => (
+            <div key={macro.id} className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5 last:border-0">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-medium text-slate-800">{macro.title}</div>
+                <div className="font-mono text-[11px] text-indigo-600">{macro.shortcut}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => startEdit(macro)}
+                className="rounded p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                aria-label={`Edit ${macro.title}`}
+              >
+                <Pencil size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteMacro(macro.id);
+                  pushToast(`Macro "${macro.title}" deleted`, 'info');
+                }}
+                className="rounded p-1.5 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                aria-label={`Delete ${macro.title}`}
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Routing rules */}
+      <section className="rounded-lg border border-slate-200 bg-white">
+        <div className="border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-semibold text-slate-900">Team Routing & SLA Policies</h2>
+          <p className="text-[11px] text-slate-400">Default routing applied when new tickets are created per category.</p>
+        </div>
+        <div className="divide-y divide-slate-100">
+          {routingRules.map((rule) => (
+            <div key={rule.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <div className="truncate text-xs font-medium text-slate-800">{rule.category}</div>
+                <div className="text-[11px] text-slate-400">SLA target: {rule.slaTargetMinutes}m</div>
+              </div>
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  value={rule.team}
+                  onChange={(e) => updateRoutingRule(rule.id, { team: e.target.value })}
+                  className="input-base !w-40 !py-1 text-xs"
+                  placeholder="Team"
+                />
+                <select
+                  value={rule.assigneeId ?? ''}
+                  onChange={(e) => updateRoutingRule(rule.id, { assigneeId: e.target.value || null })}
+                  className="input-base !w-40 !py-1 text-xs"
+                >
+                  <option value="">Unassigned</option>
+                  {agents.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="number"
+                min={5}
+                value={rule.slaTargetMinutes}
+                onChange={(e) => updateRoutingRule(rule.id, { slaTargetMinutes: Number(e.target.value) })}
+                className="input-base !w-20 !py-1 font-mono text-xs tabular-nums"
+                title="SLA target minutes"
+              />
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-[11px] text-slate-400">
+          Categories covered: {routingRules.map((r) => r.category).length} / {CATEGORIES.length}
+        </div>
+      </section>
+    </div>
+  );
+}

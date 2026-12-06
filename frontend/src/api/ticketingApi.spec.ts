@@ -1,0 +1,178 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as api from './ticketingApi';
+
+const queryMock = vi.fn();
+const mutateMock = vi.fn();
+
+vi.mock('./client', () => ({
+  apolloClient: {
+    query: (...args: unknown[]) => queryMock(...args),
+    mutate: (...args: unknown[]) => mutateMock(...args),
+  },
+  setToken: vi.fn(),
+  getToken: vi.fn(() => null),
+}));
+
+const gqlUser = { id: 'u1', name: 'U', email: 'u@x.com', role: 'AGENT', title: 'Eng' };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('ticketingApi', () => {
+  describe('auth', () => {
+    it('apiLogin stores the token and maps the user', async () => {
+      mutateMock.mockResolvedValue({
+        data: { login: { accessToken: 'tok', user: gqlUser } },
+      });
+      const user = await api.apiLogin('u@x.com', 'pw');
+      expect(user.id).toBe('u1');
+      expect(mutateMock).toHaveBeenCalledOnce();
+      const { setToken } = await import('./client');
+      expect(setToken).toHaveBeenCalledWith('tok');
+    });
+
+    it('apiLogout clears the token', async () => {
+      api.apiLogout();
+      const { setToken } = await import('./client');
+      expect(setToken).toHaveBeenCalledWith(null);
+    });
+
+    it('apiMe maps the current user', async () => {
+      queryMock.mockResolvedValue({ data: { me: gqlUser } });
+      const user = await api.apiMe();
+      expect(user?.name).toBe('U');
+    });
+
+    it('apiMe returns null when unauthenticated', async () => {
+      queryMock.mockResolvedValue({ data: { me: null } });
+      await expect(api.apiMe()).resolves.toBeNull();
+    });
+  });
+
+  describe('tickets', () => {
+    it('apiFetchTickets maps results', async () => {
+      queryMock.mockResolvedValue({ data: { tickets: [] } });
+      await expect(api.apiFetchTickets()).resolves.toEqual([]);
+    });
+
+    it('apiCreateTicket sends mapped enums', async () => {
+      mutateMock.mockResolvedValue({ data: { createTicket: {} } });
+      await api.apiCreateTicket({
+        subject: 'S',
+        description: 'D',
+        category: 'Network & VPN',
+        priority: 'high',
+        environment: 'Production',
+        asset: 'A1',
+        tags: ['x'],
+      });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.input.category).toBe('NETWORK_VPN');
+      expect(vars.input.priority).toBe('HIGH');
+      expect(vars.input.environment).toBe('PRODUCTION');
+    });
+
+    it('apiUpdateTicket only sends provided fields', async () => {
+      mutateMock.mockResolvedValue({ data: { updateTicket: {} } });
+      await api.apiUpdateTicket('srv-1', {
+        status: 'closed',
+        subject: 'New',
+        priority: 'low',
+        assigneeId: null,
+        assignedTeam: 'NET',
+        description: 'd2',
+        resolutionNotes: 'done',
+        tags: ['t'],
+        slaRemainingMinutes: 5,
+      });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.input).toEqual({
+        status: 'CLOSED',
+        subject: 'New',
+        priority: 'LOW',
+        assigneeId: null,
+        assignedTeam: 'NET',
+        description: 'd2',
+        resolutionNotes: 'done',
+        tags: ['t'],
+        slaRemainingMinutes: 5,
+      });
+    });
+
+    it('apiBulkUpdateTickets maps enums', async () => {
+      mutateMock.mockResolvedValue({ data: { bulkUpdateTickets: true } });
+      await api.apiBulkUpdateTickets(['a', 'b'], { status: 'resolved' });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.ids).toEqual(['a', 'b']);
+      expect(vars.input.status).toBe('RESOLVED');
+    });
+  });
+
+  describe('comments and subtasks', () => {
+    it('apiAddComment maps visibility', async () => {
+      mutateMock.mockResolvedValue({ data: {} });
+      await api.apiAddComment('srv-1', 'body', true);
+      expect(mutateMock.mock.calls[0][0].variables.visibility).toBe('INTERNAL');
+      await api.apiAddComment('srv-1', 'body', false);
+      expect(mutateMock.mock.calls[1][0].variables.visibility).toBe('PUBLIC');
+    });
+
+    it('apiEditComment delegates', async () => {
+      mutateMock.mockResolvedValue({ data: {} });
+      await api.apiEditComment('c1', 'new');
+      expect(mutateMock).toHaveBeenCalledOnce();
+    });
+
+    it('subtask operations delegate', async () => {
+      mutateMock.mockResolvedValue({ data: {} });
+      await api.apiAddSubtask('srv-1', 'task');
+      await api.apiToggleSubtask('s1', true);
+      await api.apiRemoveSubtask('s1');
+      expect(mutateMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe('macros', () => {
+    it('apiFetchMacros maps results', async () => {
+      queryMock.mockResolvedValue({
+        data: { macros: [{ id: 'm1', name: 'N', shortcut: '/n', body: 'B' }] },
+      });
+      const macros = await api.apiFetchMacros();
+      expect(macros[0].title).toBe('N');
+    });
+
+    it('macro mutations delegate', async () => {
+      mutateMock.mockResolvedValue({ data: {} });
+      await api.apiCreateMacro('N', '/n', 'B');
+      await api.apiUpdateMacro('m1', { body: 'B2' });
+      await api.apiDeleteMacro('m1');
+      expect(mutateMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  describe('routing and agents', () => {
+    it('apiFetchRoutingRules maps results', async () => {
+      queryMock.mockResolvedValue({ data: { routingRules: [] } });
+      await expect(api.apiFetchRoutingRules()).resolves.toEqual([]);
+    });
+
+    it('apiUpsertRoutingRule maps category', async () => {
+      mutateMock.mockResolvedValue({ data: {} });
+      await api.apiUpsertRoutingRule({
+        category: 'Identity & IAM',
+        team: 'IAM',
+        slaMinutes: 45,
+      });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.category).toBe('IDENTITY_IAM');
+      expect(vars.assigneeId).toBeNull();
+    });
+
+    it('apiFetchAgents maps users', async () => {
+      queryMock.mockResolvedValue({ data: { agents: [gqlUser] } });
+      const agents = await api.apiFetchAgents();
+      expect(agents[0].role).toBe('agent');
+    });
+  });
+});

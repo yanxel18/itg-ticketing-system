@@ -1,0 +1,58 @@
+# 📋 Project Status — Enterprise ITSM Ticketing System
+
+**Overall progress: 22 / 22 tasks done = 100%**
+
+_Last updated: 2026-12-06_
+
+## ✅ Phase 1 — Frontend (10/10 done, 100%)
+
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 1 | Scaffold Vite React-TS project (Tailwind, Zustand, etc.) | ✅ Done | |
+| 2 | Types + seed data (10 tickets, 5 agents, 4 macros) | ✅ Done | |
+| 3 | Zustand store (CRUD, SLA, comments, subtasks, audit) | ✅ Done | |
+| 4 | Common components (InlineEditableText, Toasts) | ✅ Done | |
+| 5 | Layout (Sidebar, TopHeader) | ✅ Done | |
+| 6 | KPI dashboard bar | ✅ Done | |
+| 7 | Ticket views (queue table, kanban, drawer, create modal) | ✅ Done | |
+| 8 | Admin view (macros & settings) | ✅ Done | |
+| 9 | App assembly + clean build | ✅ Done | |
+| 10 | Dockerized (nginx container on :8080, verified in browser) | ✅ Done | |
+
+## 🔧 Phase 2 — Backend & Integration (9/12 done)
+
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 11 | NestJS backend scaffold | ✅ Done | Modules, guards, config all in place |
+| 12 | Prisma schema | ✅ Done | 9 models, enums, Prisma 6 client generated |
+| 13 | JWT auth | ✅ Done | Login/register/me, dual HTTP+GraphQL guard |
+| 14 | RBAC permissions | ✅ Done | 18 permission keys, role baselines, per-user grants |
+| 15 | GraphQL resolvers | ✅ Done | Tickets, comments, subtasks, macros, routing, users, permissions |
+| 16 | Seed script | ✅ Done | `backend/prisma/seed.ts` — 9 users, 10 tickets, macros, routing rules |
+| 17 | **Backend tests (90% coverage)** | ✅ Done | 107 vitest tests, 96.8% stmts / 99% lines coverage, gate enforced in `vitest.config.ts` |
+| 18 | Frontend GraphQL client (Apollo) | ✅ Done | `src/api/` — client, mappers, typed operations |
+| 19 | Rewire frontend store to API | ✅ Done | API-backed store actions + bootstrap on mount |
+| 20 | Frontend tests (90% coverage) | ✅ Done | 91 vitest tests, 96.7% stmts / 100% lines coverage |
+| 21 | Full docker-compose (postgres + api + web) | ✅ Done | 3 containers, healthchecks, verified via `docker compose up --build -d` |
+| 22 | End-to-end verification | ✅ Done | Login, queries, mutations, RBAC denial, and browser sign-in verified through nginx :8080 |
+| 23 | Mobile responsiveness | ✅ Done | Off-canvas drawer + hamburger, stacked detail view, mobile ticket card list + unified filter bar; verified at 375px and 1000–1280px |
+
+## 📊 Progress by area
+
+```
+Frontend app        ████████████████████ 100%
+Backend code        ████████████████████ 100% (tsc --noEmit clean)
+Backend tests       ████████████████████ 100% (109 tests, PermissionsGuard regressions added)
+Frontend API wiring ████████████████████ 100% (Apollo + JWT + mappers, login fixed to mutation)
+Frontend tests      ████████████████████ 100% (91 tests, 96.7% coverage)
+Docker full stack   ████████████████████ 100% (postgres + api + nginx, e2e verified)
+─────────────────────────────────────────────
+TOTAL               ████████████████████  100%
+```
+
+## 🎯 Next steps
+
+All planned tasks are complete (22 + the mobile responsiveness follow-up). The full stack runs with `docker compose up --build -d` and is reachable at `http://localhost:8080` (seed credentials: `admin@acmecorp.com` / `Passw0rd!`). Possible future work:
+
+1. CI pipeline running backend + frontend test suites
+2. Automated seed step in the api container startup (currently manual `docker exec`)

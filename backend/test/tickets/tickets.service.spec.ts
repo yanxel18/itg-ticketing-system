@@ -3,8 +3,8 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { TicketsService } from '../src/tickets/tickets.service';
-import { createPrismaMock } from './helpers';
+import { TicketsService } from '../../src/tickets/tickets.service';
+import { createPrismaMock } from '../helpers';
 
 describe('TicketsService', () => {
   const prisma = createPrismaMock();

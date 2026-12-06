@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { UnauthorizedException, ConflictException } from '@nestjs/common';
-import { AuthService } from '../src/auth/auth.service';
-import { createPrismaMock } from './helpers';
+import { AuthService } from '../../src/auth/auth.service';
+import { createPrismaMock } from '../helpers';
 import * as bcrypt from 'bcryptjs';
 
 describe('AuthService', () => {

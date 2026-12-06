@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.2] - 2026-12-06
+
+### Changed
+- **Test layout** (v2 #1/#2): all test files moved from `src/` to a top-level `test/` folder that mirrors the source hierarchy (e.g. `test/api/client.spec.ts` ↔ `src/api/client.ts`), so tests are trivial to find. No behavior change; same 94 tests.
+
 ## [2.0.0-dev.1] - 2026-12-06
 
 ### Added

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { PermissionsService } from '../src/permissions/permissions.service';
-import { PERMISSIONS, ROLE_PERMISSIONS } from '../src/permissions/permission-keys';
-import { createPrismaMock } from './helpers';
+import { PermissionsService } from '../../src/permissions/permissions.service';
+import { PERMISSIONS, ROLE_PERMISSIONS } from '../../src/permissions/permission-keys';
+import { createPrismaMock } from '../helpers';
 
 describe('PermissionsService', () => {
   const prisma = createPrismaMock();

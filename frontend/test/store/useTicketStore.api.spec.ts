@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { useTicketStore } from '../store/useTicketStore';
-import * as api from '../api/ticketingApi';
+import { useTicketStore } from '../../src/store/useTicketStore';
+import * as api from '../../src/api/ticketingApi';
 
-vi.mock('../api/ticketingApi');
-vi.mock('../api/client', async () => {
+vi.mock('../../src/api/ticketingApi');
+vi.mock('../../src/api/client', async () => {
   const { vi } = await import('vitest');
   let token: string | null = null;
   return {
@@ -42,7 +42,7 @@ const ticketFixture = {
 beforeEach(async () => {
   vi.clearAllMocks();
   // ensure every test starts disconnected
-  const { setToken } = await import('../api/client');
+  const { setToken } = await import('../../src/api/client');
   setToken(null);
 });
 
@@ -53,7 +53,7 @@ describe('store API actions', () => {
   });
 
   it('bootstrap loads me + data when connected', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiMe).mockResolvedValue({
       id: 'me1',
@@ -76,7 +76,7 @@ describe('store API actions', () => {
   });
 
   it('bootstrap surfaces errors as toasts', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiMe).mockRejectedValue(new Error('boom'));
     await useTicketStore.getState().bootstrap();
@@ -117,13 +117,13 @@ describe('store API actions', () => {
   });
 
   it('logout clears the token', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     useTicketStore.getState().logout();
     expect(setToken).toHaveBeenCalledWith(null);
   });
 
   it('refreshTickets replaces the ticket list', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiFetchTickets).mockResolvedValue([
       {
@@ -156,7 +156,7 @@ describe('store API actions', () => {
   });
 
   it('apiCreateTicket calls the API and refreshes', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiCreateTicket).mockResolvedValue(ticketFixture as never);
     vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
@@ -179,7 +179,7 @@ describe('store API actions', () => {
   });
 
   it('apiSetTicketStatus maps and refreshes', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture as never);
     vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
@@ -194,7 +194,7 @@ describe('store API actions', () => {
   });
 
   it('apiUpdateTicketField maps every supported field', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiUpdateTicket).mockResolvedValue({} as never);
     vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
@@ -213,7 +213,7 @@ describe('store API actions', () => {
   });
 
   it('apiUpdateTicketField maps supported fields', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture as never);
     vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
@@ -223,7 +223,7 @@ describe('store API actions', () => {
   });
 
   it('comment and subtask actions delegate to the API', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiAddComment).mockResolvedValue();
     vi.mocked(api.apiEditComment).mockResolvedValue();
@@ -235,7 +235,7 @@ describe('store API actions', () => {
     await st.apiAddComment('srv-1', 'hi', true);
     await st.apiEditComment('srv-1', 'cm-1', 'edited');
     await st.apiAddSubtask('srv-1', 'task');
-    // unknown subtask id → defaults to marking completed
+    // unknown subtask id ↁEdefaults to marking completed
     await st.apiToggleSubtask('srv-1', 'st-unknown');
     await st.apiRemoveSubtask('srv-1', 'st-1');
     expect(api.apiAddComment).toHaveBeenCalledWith('srv-1', 'hi', true);
@@ -247,7 +247,7 @@ describe('store API actions', () => {
   });
 
   it('macro actions create, update, and delete via API', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiCreateMacro).mockResolvedValue();
     vi.mocked(api.apiUpdateMacro).mockResolvedValue();
@@ -268,7 +268,7 @@ describe('store API actions', () => {
   });
 
   it('routing rule update upserts with merged values', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiUpsertRoutingRule).mockResolvedValue();
     vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
@@ -291,7 +291,7 @@ describe('store API actions', () => {
   });
 
   it('apiToggleSubtask flips a known subtask state', async () => {
-    const { setToken } = await import('../api/client');
+    const { setToken } = await import('../../src/api/client');
     setToken('tok');
     vi.mocked(api.apiToggleSubtask).mockResolvedValue();
     vi.mocked(api.apiFetchTickets).mockResolvedValue([]);

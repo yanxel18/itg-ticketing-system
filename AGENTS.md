@@ -74,8 +74,12 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 ## Conventions
 
-- Backend tests live in `backend/test/*.spec.ts` (vitest, mocked Prisma via `test/helpers.ts`).
-- Coverage config + 90% gate: `backend/vitest.config.ts`.
+- **Tests live in a top-level `test/` folder in each project, mirroring the
+  source hierarchy** (v2 #1/#2): `frontend/test/api/client.spec.ts` tests
+  `frontend/src/api/client.ts`; `backend/test/auth/auth.service.spec.ts` tests
+  `backend/src/auth/auth.service.ts`. Shared helpers live at
+  `backend/test/helpers.ts`, frontend setup at `frontend/test/setup.ts`.
+- Coverage config + 90% gate: `frontend/vitest.config.ts`, `backend/vitest.config.ts`.
 - Permission keys are canonical in `backend/src/permissions/permission-keys.ts`.
 - GraphQL resolvers are thin; business logic lives in services.
 
@@ -84,6 +88,19 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-06 — v2 #1 + #2: tests moved to mirrored test/ folders ✅
+- Frontend: all 6 spec files moved from `src/**` to `frontend/test/` mirroring
+  the source hierarchy (`test/api/`, `test/store/`, `test/config/`); shared
+  setup moved to `frontend/test/setup.ts`; `vitest.config.ts` include/setup
+  updated; all relative imports (incl. `vi.mock` and dynamic `import()`)
+  rewritten to `../../src/...`.
+- Backend: specs reorganized into mirrored subfolders (`test/auth/`,
+  `test/permissions/`, `test/tickets/`, `test/macros/`, `test/users/`,
+  `test/resolvers/`); `../src` imports rewritten to `../../src`; `helpers.ts`
+  import depth fixed.
+- Verified: frontend **94/94** + build clean; backend **109/109** +
+  `tsc --noEmit` clean + coverage gate met (93.8% stmts / 91.11% lines).
 
 ### 2026-12-06 — v2 #8 + #14: env-driven config and configurable title ✅
 - New `frontend/src/config/env.ts` (`APP_TITLE`, `APP_SUBTITLE`, `API_URL`,

@@ -11,7 +11,7 @@ describe('config/env', () => {
     vi.stubEnv('VITE_APP_SUBTITLE', '');
     vi.stubEnv('VITE_API_URL', '');
     vi.stubEnv('VITE_DEFAULT_LOGIN_EMAIL', '');
-    const { APP_TITLE, APP_SUBTITLE, API_URL, DEFAULT_LOGIN_EMAIL } = await import('../config/env');
+    const { APP_TITLE, APP_SUBTITLE, API_URL, DEFAULT_LOGIN_EMAIL } = await import('../../src/config/env');
     expect(APP_TITLE).toBe('AcmeCorp ITSM');
     expect(APP_SUBTITLE).toBe('Enterprise Workspace');
     expect(API_URL).toBe('/graphql');
@@ -23,7 +23,7 @@ describe('config/env', () => {
     vi.stubEnv('VITE_APP_SUBTITLE', 'Support Portal');
     vi.stubEnv('VITE_API_URL', '/ticketing-api/v1/graphql');
     vi.stubEnv('VITE_DEFAULT_LOGIN_EMAIL', 'help@itg.example');
-    const { APP_TITLE, APP_SUBTITLE, API_URL, DEFAULT_LOGIN_EMAIL } = await import('../config/env');
+    const { APP_TITLE, APP_SUBTITLE, API_URL, DEFAULT_LOGIN_EMAIL } = await import('../../src/config/env');
     expect(APP_TITLE).toBe('ITG Ticketing');
     expect(APP_SUBTITLE).toBe('Support Portal');
     expect(API_URL).toBe('/ticketing-api/v1/graphql');
@@ -32,7 +32,7 @@ describe('config/env', () => {
 
   it('treats whitespace-only values as unset', async () => {
     vi.stubEnv('VITE_APP_TITLE', '   ');
-    const { APP_TITLE } = await import('../config/env');
+    const { APP_TITLE } = await import('../../src/config/env');
     expect(APP_TITLE).toBe('AcmeCorp ITSM');
   });
 });

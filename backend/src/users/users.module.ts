@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
-import { UsersService, UsersResolver } from './users.service';
+import { UsersService } from './users.service';
+import { UsersResolver } from './users.resolver';
 
 @Module({
   providers: [UsersService, UsersResolver],

@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AuthResolver } from '../../src/auth/auth.resolver';
 import { TicketsResolver } from '../../src/tickets/tickets.resolver';
 import { PermissionsResolver } from '../../src/permissions/permissions.resolver';
-import { UsersResolver } from '../../src/users/users.service';
-import { MacrosResolver } from '../../src/macros/macros.module';
+import { UsersResolver } from '../../src/users/users.resolver';
+import { MacrosResolver } from '../../src/macros/macros.resolver';
 
 const req = { user: { sub: 'u1', email: 'a@b.com', role: 'ADMIN' } };
 

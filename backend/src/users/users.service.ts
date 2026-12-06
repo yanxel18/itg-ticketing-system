@@ -2,9 +2,20 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  BadRequestException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
+import { BCRYPT_ROUNDS } from '../auth/auth.service';
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Shared password policy (security audit v2 #5): minimum 8 characters. */
+export function assertStrongPassword(password: string | undefined): void {
+  if ((password ?? '').length < 8) {
+    throw new BadRequestException('Password must be at least 8 characters');
+  }
+}
 
 @Injectable()
 export class UsersService {
@@ -22,11 +33,16 @@ export class UsersService {
   }
 
   async create(email: string, name: string, password: string, role: string, title?: string) {
-    const existing = await this.prisma.user.findUnique({ where: { email } });
+    const cleanEmail = (email ?? '').trim().toLowerCase();
+    if (!EMAIL_RE.test(cleanEmail)) {
+      throw new BadRequestException('A valid email address is required');
+    }
+    assertStrongPassword(password);
+    const existing = await this.prisma.user.findUnique({ where: { email: cleanEmail } });
     if (existing) throw new ConflictException('Email already registered');
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     return this.prisma.user.create({
-      data: { email, name, passwordHash, role: role as any, title },
+      data: { email: cleanEmail, name, passwordHash, role: role as any, title },
     });
   }
 
@@ -35,7 +51,8 @@ export class UsersService {
     if (!existing) throw new NotFoundException(`User ${id} not found`);
     const payload: any = { ...data };
     if (data.password) {
-      payload.passwordHash = await bcrypt.hash(data.password, 10);
+      assertStrongPassword(data.password);
+      payload.passwordHash = await bcrypt.hash(data.password, BCRYPT_ROUNDS);
       delete payload.password;
     }
     return this.prisma.user.update({ where: { id }, data: payload });

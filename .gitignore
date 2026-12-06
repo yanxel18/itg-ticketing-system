@@ -11,6 +11,11 @@ coverage/
 .env.*
 !.env.example
 
+# TLS certificates (tailscale cert output) — never commit
+certs/
+*.crt
+*.key
+
 # Root .dockerignore lives in frontend/ and backend/ now that the repo
 # is split into two packages.
 

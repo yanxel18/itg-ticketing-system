@@ -6,6 +6,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.3] - 2026-12-07
+
+### Security
+- **Security audit (v2 #5)** — full findings in `SECURITY_AUDIT.md`:
+  - **JWT secret:** API now fails fast when `JWT_SECRET` is missing, well-known/weak, or < 32 chars (`src/auth/jwt-secret.ts`); local `.env` rotated to a strong random secret (gitignored, never committed).
+  - **Registration:** `register` mutation is no longer public — requires an authenticated session.
+  - **CORS:** replaced reflect-any-origin with an allowlist (localhost + `CORS_ORIGINS` env var).
+  - **Brute force:** per-IP login throttling — 10 failed attempts trigger a 15-minute block (HTTP 429); identical error messages prevent account enumeration.
+  - **Passwords:** bcrypt work factor raised 10 → 12; minimum-8-char password policy + email/name validation on `register`, `createUser`, and password updates.
+  - **Dependencies:** `@graphql-tools/utils` prototype pollution (GHSA-c4qx-w738-7hr3) fixed via npm override `^12.1.0`; remaining advisories are the dev-only Prisma CLI chain (accepted, see audit).
+
 ## [2.0.0-dev.2] - 2026-12-06
 
 ### Changed

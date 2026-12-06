@@ -27,7 +27,7 @@ For each todo item below, in order:
 | 1 | Tests in `test/` folders | All FE & BE spec files moved to a top-level `test/` folder in each project | ✅ Done |
 | 2 | Mirrored hierarchy inside `test/` | `test/` folder structure mirrors the source file hierarchy 1:1 for easy search | ✅ Done |
 | 3 | Self-explanatory module folders | Group all modules into descriptive, self-explanatory folders (FE & BE) | ✅ Done |
-| 4 | GraphQL responses hide types | GraphQL responses must not expose type information (`__typename` stripped) | ⬜ Pending |
+| 4 | GraphQL responses hide types | GraphQL responses must not expose type information | ❌ Won't do (see note) |
 | 5 | Security audit | Write `SECURITY_AUDIT.md`, resolve findings one by one (security-and-hardening skill) | ⬜ Pending |
 | 6 | Subpath deployment | Frontend serves at `/ticketing`, backend at `/ticketing-api/v1` (Traefik-ready) | ⬜ Pending |
 | 7 | Data persistence | FE data must persist across refresh (database-backed, not lost) | ⬜ Pending |
@@ -52,6 +52,27 @@ For each todo item below, in order:
 8. **#7** Data persistence
 9. **#10** User management → then **#11** profile → then **#9** email
 10. **#12** Lucide icons → **#15** Mantine migration → **#13** loaders → **#14** env title
+
+### Todo #4 — GraphQL type metadata: won't do (verified 2026-12-06)
+
+Researched against the GraphQL spec and the official Apollo Client v4 docs
+bundled in `node_modules/@apollo/client/skills/`. Findings:
+
+1. Per the GraphQL spec, `__typename` is a meta-field returned only when
+   requested; the frontend's operations request it implicitly.
+2. **Apollo Client v4 removed the `addTypename` option entirely** (official
+   v4.0.0 changelog: "`__typename` is now always added and cannot be
+   disabled"). This project uses `@apollo/client` 4.3.9, so no supported
+   client-side switch exists.
+3. Server-side stripping hooks are unsupported and Apollo warns they break
+   cache/fragment matching. A custom hook was drafted and discarded.
+4. `__typename` is internal GraphQL metadata (a type name string), not
+   sensitive data; it is required for Apollo cache normalization.
+
+**Decision (user-approved): accept `__typename` as required.** Revisit only
+if a concrete requirement (e.g., a consumer that rejects unknown fields)
+emerges; options then are downgrading to Apollo v3 or a documented
+best-effort server hook.
 
 ## Changelog locations
 

@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import { resolveJwtSecret } from './auth/jwt-secret';
+import { normalizeApiPrefix, graphQlPath } from './api-prefix';
 import { APP_GUARD } from '@nestjs/core';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
@@ -33,12 +34,17 @@ import { PermissionsGuard } from './permissions/guards/permissions.guard';
       }),
       global: true,
     }),
-    GraphQLModule.forRoot<ApolloDriverConfig>({
+    GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      autoSchemaFile: true,
-      sortSchema: true,
-      context: ({ req }: { req: any }) => ({ req }),
-      buildSchemaOptions: { dateScalarMode: 'isoDate' },
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): ApolloDriverConfig => ({
+        autoSchemaFile: true,
+        sortSchema: true,
+        // Subpath deployment (v2 #6): GraphQL lives under API_PREFIX when set.
+        path: graphQlPath(normalizeApiPrefix(config.get<string>('API_PREFIX'))),
+        context: ({ req }: { req: any }) => ({ req }),
+        buildSchemaOptions: { dateScalarMode: 'isoDate' },
+      }),
     }),
     TerminusModule,
     PrismaModule,

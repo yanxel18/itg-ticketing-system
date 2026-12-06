@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.4] - 2026-12-07
+
+### Added
+- **Subpath deployment** (v2 #6): `VITE_BASE_PATH` env var serves the app under a subpath (currently `/ticketing/`), and `vite.config.ts` derives the dev proxy from `VITE_API_URL` so the GraphQL endpoint follows the backend's `API_PREFIX`. Default values keep the root layout.
+
 ## [2.0.0-dev.3] - 2026-12-06
 
 ### Added

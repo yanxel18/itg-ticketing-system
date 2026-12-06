@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.4] - 2026-12-07
+
+### Added
+- **Subpath deployment** (v2 #6): new `API_PREFIX` env var relocates the HTTP
+  surface — GraphQL moves to `${API_PREFIX}/graphql` and health routes under
+  the prefix (Nest `setGlobalPrefix`). Helpers in `src/api-prefix.ts`
+  (100% covered); CORS logic extracted to `src/cors.ts` with unit tests.
+  Empty `API_PREFIX` (docker-compose default) keeps the root layout.
+
 ## [2.0.0-dev.3] - 2026-12-07
 
 ### Security

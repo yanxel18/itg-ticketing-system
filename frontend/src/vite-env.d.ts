@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_API_URL?: string;
   /** Email pre-filled in the sign-in modal placeholder. */
   readonly VITE_DEFAULT_LOGIN_EMAIL?: string;
+  /** Base path the app is served under (default '/', e.g. '/ticketing/'). */
+  readonly VITE_BASE_PATH?: string;
 }
 
 interface ImportMeta {

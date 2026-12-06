@@ -61,7 +61,7 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root) or `npm run dev` in `backend/` + `frontend/`; app reachable at `http://<tailscale-ip>:5173`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md` (7 findings fixed, 5 documented/accepted). Next item: **#6 Subpath deployment**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
+**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. Next item: **#7 Data persistence**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
 
 - ✅ Phase 1 — Frontend UI: complete (10/10)
 - ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
@@ -88,6 +88,30 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-07 — v2 #6: Subpath deployment (Traefik-ready) ✅
+- **Backend:** new `API_PREFIX` env var (`src/api-prefix.ts`:
+  `normalizeApiPrefix` + `graphQlPath`, 100% covered, 6 tests). `main.ts`
+  applies `setGlobalPrefix` for HTTP routes; `app.module.ts` moved GraphQL to
+  `forRootAsync` so its path resolves from `ConfigService`
+  (`${prefix}/graphql`). CORS logic extracted from `main.ts` to testable
+  `src/cors.ts` (6 tests). Empty `API_PREFIX` = root layout → docker-compose
+  unaffected.
+- **Frontend:** `vite.config.ts` now a function config: `base` from
+  `VITE_BASE_PATH`, dev proxy derived from `VITE_API_URL` (subpath API URLs
+  proxy automatically). `vite-env.d.ts` + `.env.example` document
+  `VITE_BASE_PATH`. Local `.env` files switched to the subpath layout:
+  frontend `/ticketing/`, API `/ticketing-api/v1/graphql`, backend
+  `API_PREFIX=/ticketing-api/v1`.
+- **Launcher:** `start-dev.cmd` parses `VITE_BASE_PATH` and prints real URLs.
+- **Docs:** README "Subpath deployment" section + updated Tailscale URLs;
+  CHANGELOGs (FE/BE `2.0.0-dev.4`) + in-app `changelog.ts`; TODO_V2 #6 done;
+  PROJECT_STATUS updated.
+- Verified: backend `tsc --noEmit` clean, **141/141 tests**, coverage gate met
+  (95.8% stmts / 97% lines); frontend **94/94** + build clean. Runtime:
+  `/ticketing-api/v1/health` 200, root `/health` 404, `/ticketing/` 200
+  (localhost + Tailscale), assets resolve under `/ticketing/`, login through
+  the subpath proxy returns ADMIN.
 
 ### 2026-12-07 — v2 #5: Security audit ✅
 - Wrote **`SECURITY_AUDIT.md`** (12 findings: 7 fixed, 5 documented/accepted) and resolved the fixable ones:

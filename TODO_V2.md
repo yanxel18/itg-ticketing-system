@@ -29,7 +29,7 @@ For each todo item below, in order:
 | 3 | Self-explanatory module folders | Group all modules into descriptive, self-explanatory folders (FE & BE) | ✅ Done |
 | 4 | GraphQL responses hide types | GraphQL responses must not expose type information | ❌ Won't do (see note) |
 | 5 | Security audit | Write `SECURITY_AUDIT.md`, resolve findings one by one (security-and-hardening skill) | ✅ Done (2026-12-07) — 7 findings fixed, 5 documented/accepted |
-| 6 | Subpath deployment | Frontend serves at `/ticketing`, backend at `/ticketing-api/v1` (Traefik-ready) | ⬜ Pending |
+| 6 | Subpath deployment | Frontend serves at `/ticketing`, backend at `/ticketing-api/v1` (Traefik-ready) | ✅ Done (2026-12-07) — `VITE_BASE_PATH` + `API_PREFIX`, env-driven |
 | 7 | Data persistence | FE data must persist across refresh (database-backed, not lost) | ⬜ Pending |
 | 8 | Env-driven variables | All changeable variables moved to `.env` per project | ✅ Done (frontend; BE already env-driven) |
 | 9 | Email notification system | Email server settings + template manager; notifications for ticket workflow up to Resolved | ⬜ Pending |

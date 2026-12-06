@@ -5,6 +5,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
+    // Listen on all interfaces (localhost, LAN, and Tailscale IPs) so the
+    // app is reachable from other tailnet devices without docker/nginx.
+    host: true,
     proxy: {
       '/graphql': {
         target: 'http://localhost:4000',

@@ -42,9 +42,13 @@ For each todo item below, in order:
 | 15b | Analytics dashboard page | Ticket analytics dashboard using chart libraries (line, pie, bar, gauge, combinations): volumes/trends, status & priority mix, category breakdown, SLA performance, agent workload, resolution times, CSAT if available. Design left to the implementer — must be informative and explain the data | ⬜ Pending |
 | 16 | Settings page | Detailed settings area managing everything: users, dropdowns/reference values, reference tables, groups, permissions, macros, routing rules, notification/email settings, system config. Detailed sub-pages; design left to the implementer | ⬜ Pending |
 | 17 | Docusaurus documentation site | Separate Docusaurus project inside the repo documenting the whole system: all menus, pages, links, databases, architecture, security, APIs, flows, diagrams, and screenshots of each UI + admin settings, starting from login with annotations | ⬜ Pending |
+| 18 | **Tailscale access + CLI-only run (TOP PRIORITY)** | System permanently reachable over Tailscale (tailnet IP); frontend + backend run directly via CLI (`npm run dev` / ts-node), **no docker compose for the app**. Single-command launcher + docs. | ✅ Done (2026-12-06) — `start-dev.cmd`; http://100.100.183.109:5173 |
+
+> **⭐ User directive (2026-12-06): item #18 is the highest priority of all items — do it first and keep it working at all times.**
 
 ## Suggested execution order (dependency-aware)
 
+0. **#18** Tailscale + CLI-only access ⭐ **do first — top priority of all items**
 1. **#0** Foundation (workflow, changelogs, this file) ✅ first
 2. **#8** Env variables → unblocks #6, #9, #14 ✅
 3. **#1 + #2** Test folder restructure → unblocks #3 ✅

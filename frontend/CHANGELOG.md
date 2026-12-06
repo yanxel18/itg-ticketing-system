@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.3] - 2026-12-06
+
+### Added
+- **Tailscale / CLI-only access** (v2 #18): the Vite dev server now binds to all interfaces (`server.host: true`), so the app is reachable from any tailnet device at `http://<tailscale-ip>:5173` without docker. Root `start-dev.cmd` launches backend + frontend in one command.
+
 ## [2.0.0-dev.2] - 2026-12-06
 
 ### Changed

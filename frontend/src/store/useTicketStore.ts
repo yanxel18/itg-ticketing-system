@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import type {
+  AnalyticsSummary,
   AuditLogEntry,
   EmailMessage,
   EmailTemplate,
@@ -151,6 +152,11 @@ interface TicketState {
   grantPermission: (userId: string, permissionKey: string) => Promise<void>;
   revokePermission: (userId: string, permissionKey: string) => Promise<void>;
 
+  // ---- Analytics dashboard (v2 #15b) ----
+  analytics: AnalyticsSummary | null;
+  analyticsLoading: boolean;
+  refreshAnalytics: (rangeDays?: number) => Promise<void>;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -209,6 +215,9 @@ function serverIdOf(id: string): string {
   return useTicketStore.getState().tickets.find((t) => t.id === id)?.serverId ?? id;
 }
 
+/** Monotonic id for analytics requests so out-of-order responses are dropped. */
+let analyticsRequestId = 0;
+
 export const useTicketStore = create<TicketState>()(
   immer((set, get) => ({
     tickets: SEED_TICKETS,
@@ -223,6 +232,8 @@ export const useTicketStore = create<TicketState>()(
     permissionKeys: [],
     roleGrants: [],
     userGrantOverview: [],
+    analytics: null,
+    analyticsLoading: false,
     toasts: [],
     activeView: 'all',
     selectedTicketId: null,
@@ -837,6 +848,31 @@ export const useTicketStore = create<TicketState>()(
       }
     },
 
+    refreshAnalytics: async (rangeDays = 30) => {
+      if (!get().apiConnected()) return;
+      // Sequencing guard: range switches can resolve out of order; only the
+      // latest request may write to the store.
+      const requestId = ++analyticsRequestId;
+      set((s) => { s.analyticsLoading = true; });
+      try {
+        const analytics = await api.apiFetchAnalytics(rangeDays);
+        if (!get().apiConnected()) return; // session ended mid-flight
+        if (requestId !== analyticsRequestId) return; // superseded by newer range
+        set((s) => { s.analytics = analytics; });
+      } catch (err) {
+        if (get().apiConnected() && requestId === analyticsRequestId) {
+          get().pushToast(
+            `Analytics load failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+            'error',
+          );
+        }
+      } finally {
+        if (get().apiConnected() && requestId === analyticsRequestId) {
+          set((s) => { s.analyticsLoading = false; });
+        }
+      }
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -902,6 +938,8 @@ export const useTicketStore = create<TicketState>()(
         s.permissionKeys = [];
         s.roleGrants = [];
         s.userGrantOverview = [];
+        s.analytics = null;
+        s.analyticsLoading = false;
         s.selectedTicketId = null;
         s.createModalOpen = false;
         s.bulkSelection = [];

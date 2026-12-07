@@ -171,7 +171,54 @@ export interface UserGrantInfo {
   grants: string[];
 }
 
-export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'users' | 'profile' | 'admin' | 'email' | 'settings' | 'changelog';
+/** v2 #15b: one day of the created-vs-resolved trend line. */
+export interface AnalyticsTrendPoint {
+  day: string;
+  created: number;
+  resolved: number;
+}
+
+/** v2 #15b: a status/priority/category slice. */
+export interface AnalyticsSlice {
+  key: string;
+  count: number;
+}
+
+/** v2 #15b: per-agent workload row. */
+export interface AnalyticsAgentWorkload {
+  agentId: string;
+  name: string;
+  open: number;
+  resolvedOrClosed: number;
+}
+
+/** v2 #15b: resolution-time statistics (minutes). */
+export interface AnalyticsResolutionStats {
+  averageMinutes: number;
+  medianMinutes: number;
+  fastestMinutes: number;
+  slowestMinutes: number;
+  samples: number;
+}
+
+/** v2 #15b: full analytics payload for the dashboard. */
+export interface AnalyticsSummary {
+  total: number;
+  open: number;
+  inProgress: number;
+  resolved: number;
+  closed: number;
+  slaMet: number;
+  slaBreached: number;
+  byStatus: AnalyticsSlice[];
+  byPriority: AnalyticsSlice[];
+  byCategory: AnalyticsSlice[];
+  trend: AnalyticsTrendPoint[];
+  agentWorkload: AnalyticsAgentWorkload[];
+  resolution: AnalyticsResolutionStats;
+}
+
+export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'analytics' | 'users' | 'profile' | 'admin' | 'email' | 'settings' | 'changelog';
 
 export interface Toast {
   id: string;

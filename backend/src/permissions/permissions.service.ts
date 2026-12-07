@@ -61,6 +61,45 @@ export class PermissionsService {
     return this.prisma.permission.findMany({ orderBy: { key: 'asc' } });
   }
 
+  /**
+   * Role baseline grants as actually stored in the DB (the Settings page
+   * shows these; ROLE_PERMISSIONS in code remains the enforced baseline).
+   */
+  async listRoleGrants() {
+    const rows = await this.prisma.rolePermission.findMany({
+      include: { permission: true },
+      orderBy: { role: 'asc' },
+    });
+    const result: Record<string, string[]> = { ADMIN: [], AGENT: [], REQUESTER: [] };
+    for (const row of rows) {
+      result[row.role]?.push(row.permission.key);
+    }
+    return result;
+  }
+
+  /** List users with their explicit grant keys (Settings → Permissions). */
+  async listUserGrantOverview() {
+    const users = await this.prisma.user.findMany({
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+        permissions: { select: { permission: { select: { key: true } } } },
+      },
+    });
+    return users.map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      active: u.active,
+      grants: u.permissions.map((p) => p.permission.key),
+    }));
+  }
+
   /** List explicit grants for a user. */
   async listUserGrants(userId: string) {
     const assignments = await this.prisma.permissionAssignment.findMany({

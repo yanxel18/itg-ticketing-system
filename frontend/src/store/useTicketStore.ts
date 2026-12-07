@@ -8,6 +8,7 @@ import type {
   Environment,
   ManagedUser,
   ResponseMacro,
+  RoleGrantEntry,
   RoutingRule,
   SmtpSettings,
   SubtaskItem,
@@ -15,6 +16,7 @@ import type {
   TicketPriority,
   TicketStatus,
   Toast,
+  UserGrantInfo,
   UserProfile,
   UserUpsertInput,
   ViewKey,
@@ -141,6 +143,14 @@ interface TicketState {
   ) => Promise<void>;
   refreshEmailOutbox: () => Promise<void>;
 
+  // ---- Settings page (v2 #16) ----
+  permissionKeys: string[];
+  roleGrants: RoleGrantEntry[];
+  userGrantOverview: UserGrantInfo[];
+  refreshPermissions: () => Promise<void>;
+  grantPermission: (userId: string, permissionKey: string) => Promise<void>;
+  revokePermission: (userId: string, permissionKey: string) => Promise<void>;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -210,6 +220,9 @@ export const useTicketStore = create<TicketState>()(
     smtpSettings: null,
     emailTemplates: [],
     emailOutbox: [],
+    permissionKeys: [],
+    roleGrants: [],
+    userGrantOverview: [],
     toasts: [],
     activeView: 'all',
     selectedTicketId: null,
@@ -779,6 +792,51 @@ export const useTicketStore = create<TicketState>()(
       set((s) => { s.emailOutbox = emailOutbox; });
     },
 
+    refreshPermissions: async () => {
+      if (!get().apiConnected()) return;
+      const [permissionKeys, roleGrants, userGrantOverview] = await Promise.all([
+        api.apiFetchPermissionKeys(),
+        api.apiFetchRoleGrants(),
+        api.apiFetchUserGrantOverview(),
+      ]);
+      if (!get().apiConnected()) return; // session ended mid-flight
+      set((s) => { s.permissionKeys = permissionKeys; s.roleGrants = roleGrants; s.userGrantOverview = userGrantOverview; });
+    },
+
+    grantPermission: async (userId, permissionKey) => {
+      if (!get().apiConnected()) {
+        throw new Error('Permission changes require an API connection');
+      }
+      try {
+        await api.apiGrantPermission(userId, permissionKey);
+        await get().refreshPermissions();
+        get().pushToast(`Granted ${permissionKey}`, 'success');
+      } catch (err) {
+        get().pushToast(
+          `Grant failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+
+    revokePermission: async (userId, permissionKey) => {
+      if (!get().apiConnected()) {
+        throw new Error('Permission changes require an API connection');
+      }
+      try {
+        await api.apiRevokePermission(userId, permissionKey);
+        await get().refreshPermissions();
+        get().pushToast(`Revoked ${permissionKey}`, 'info');
+      } catch (err) {
+        get().pushToast(
+          `Revoke failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -841,6 +899,9 @@ export const useTicketStore = create<TicketState>()(
         s.smtpSettings = null;
         s.emailTemplates = [];
         s.emailOutbox = [];
+        s.permissionKeys = [];
+        s.roleGrants = [];
+        s.userGrantOverview = [];
         s.selectedTicketId = null;
         s.createModalOpen = false;
         s.bulkSelection = [];

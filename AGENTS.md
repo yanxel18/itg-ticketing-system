@@ -124,6 +124,29 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-07 — v2 #16: Settings page ✅
+- **Backend:** `PermissionsService.listRoleGrants` (DB-read baseline grants
+  per role) + `listUserGrantOverview` (users with explicit grant keys);
+  new `roleGrants` / `userGrantOverview` GraphQL queries
+  (`permission.manage`-guarded). +2 service tests.
+- **Frontend:** new "Settings" sidebar view with sub-pages: General (system
+  info + where-to-manage guide), Users & Roles, Permissions (role baselines
+  + per-user grant/revoke UI wired to existing `grantPermission`/
+  `revokePermission` mutations), Reference Data (statuses/priorities/
+  categories/environments/bases), Routing Rules + Macros (read-only
+  mirrors), Email (embeds `EmailNotificationsView`). New API functions +
+  store actions (`refreshPermissions`, `grantPermission`,
+  `revokePermission`); logout wipes permission state.
+- **Tests:** backend 193/193 (94.33% stmts), frontend 161/161 (94.59%
+  stmts) — both coverage gates met; build OK.
+- **Runtime-verified:** GraphQL — admin sees 21 permissions + role grants
+  (ADMIN=21/AGENT=12/REQUESTER=5) + 9 user rows; grant/revoke round-trip on
+  Kenji verified and reverted; requester gets 403. Browser — Settings view
+  renders, all 7 sub-pages work, UI grant → toast "Granted email.outboxRead"
+  → row appears → revoke → toast, Email sub-page embeds the notifications
+  view.
+- Docs: CHANGELOGs + in-app `changelog.ts` (`2.0.0-dev.11`); TODO_V2 #16 ✅.
+
 ### 2026-12-07 — v2 #9: Email notification system ✅
 - **Scope (user-confirmed):** created → requester; assigned → new assignee;
   status change up to RESOLVED → requester (CLOSED excluded). **Skip entirely

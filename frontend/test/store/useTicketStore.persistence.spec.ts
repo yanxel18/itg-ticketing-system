@@ -694,3 +694,86 @@ describe('email notifications (v2 #9)', () => {
     expect(s.emailOutbox).toEqual([]);
   });
 });
+
+describe('settings page permissions (v2 #16)', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+    vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+    vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
+    vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+    vi.mocked(api.apiFetchUsers).mockResolvedValue([]);
+    useTicketStore.setState({
+      tickets: [],
+      permissionKeys: [],
+      roleGrants: [],
+      userGrantOverview: [],
+      toasts: [],
+    });
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+  });
+
+  it('refreshPermissions loads keys, role grants and user overview', async () => {
+    vi.mocked(api.apiFetchPermissionKeys).mockResolvedValue(['ticket.read', 'macro.read']);
+    vi.mocked(api.apiFetchRoleGrants).mockResolvedValue([{ role: 'ADMIN', keys: ['ticket.read'] }]);
+    vi.mocked(api.apiFetchUserGrantOverview).mockResolvedValue([
+      { id: 'u1', name: 'Ana', email: 'a@x.com', role: 'AGENT', active: true, grants: ['macro.read'] },
+    ]);
+    await useTicketStore.getState().refreshPermissions();
+    const s = useTicketStore.getState();
+    expect(s.permissionKeys).toEqual(['ticket.read', 'macro.read']);
+    expect(s.roleGrants).toHaveLength(1);
+    expect(s.userGrantOverview[0].grants).toEqual(['macro.read']);
+  });
+
+  it('refreshPermissions is a no-op when disconnected', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken(null);
+    await useTicketStore.getState().refreshPermissions();
+    expect(api.apiFetchPermissionKeys).not.toHaveBeenCalled();
+  });
+
+  it('grantPermission delegates, refreshes and toasts', async () => {
+    vi.mocked(api.apiGrantPermission).mockResolvedValue(true);
+    vi.mocked(api.apiFetchPermissionKeys).mockResolvedValue([]);
+    vi.mocked(api.apiFetchRoleGrants).mockResolvedValue([]);
+    vi.mocked(api.apiFetchUserGrantOverview).mockResolvedValue([]);
+    await useTicketStore.getState().grantPermission('u1', 'email.outboxRead');
+    expect(api.apiGrantPermission).toHaveBeenCalledWith('u1', 'email.outboxRead');
+    expect(useTicketStore.getState().toasts.map((t) => t.message)).toContain('Granted email.outboxRead');
+  });
+
+  it('grantPermission throws when disconnected', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken(null);
+    await expect(
+      useTicketStore.getState().grantPermission('u1', 'email.outboxRead'),
+    ).rejects.toThrow(/API connection/);
+  });
+
+  it('revokePermission surfaces errors as toasts and rethrows', async () => {
+    vi.mocked(api.apiRevokePermission).mockRejectedValue(new Error('forbidden'));
+    await expect(
+      useTicketStore.getState().revokePermission('u1', 'ticket.delete'),
+    ).rejects.toThrow('forbidden');
+    expect(useTicketStore.getState().toasts.map((t) => t.message)).toContain(
+      'Revoke failed: forbidden',
+    );
+  });
+
+  it('logout wipes permission overview state', async () => {
+    useTicketStore.setState({
+      permissionKeys: ['ticket.read'],
+      roleGrants: [{ role: 'ADMIN', keys: ['ticket.read'] }],
+      userGrantOverview: [
+        { id: 'u1', name: 'Ana', email: 'a@x.com', role: 'AGENT', active: true, grants: [] },
+      ],
+    });
+    useTicketStore.getState().logout();
+    const s = useTicketStore.getState();
+    expect(s.permissionKeys).toEqual([]);
+    expect(s.roleGrants).toEqual([]);
+    expect(s.userGrantOverview).toEqual([]);
+  });
+});

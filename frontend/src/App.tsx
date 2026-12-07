@@ -12,6 +12,7 @@ import UserManagementView from './components/admin/UserManagementView';
 import ProfileView from './components/admin/ProfileView';
 import ChangelogView from './components/changelog/ChangelogView';
 import ToastContainer from './components/common/ToastContainer';
+import LoginScreen from './components/common/LoginScreen';
 
 const VIEW_TITLES: Record<string, string> = {
   all: 'All Tickets',
@@ -29,6 +30,8 @@ export default function App() {
   const tickSla = useTicketStore((s) => s.tickSla);
   const setCreateModalOpen = useTicketStore((s) => s.setCreateModalOpen);
   const bootstrap = useTicketStore((s) => s.bootstrap);
+  // Auth wall (v2 #12): the workspace only renders for authenticated sessions.
+  const connected = useTicketStore((s) => s.apiConnected());
 
   // Live SLA countdown: tick every 60s
   useEffect(() => {
@@ -53,6 +56,15 @@ export default function App() {
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, []);
+
+  if (!connected) {
+    return (
+      <>
+        <LoginScreen />
+        <ToastContainer />
+      </>
+    );
+  }
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">

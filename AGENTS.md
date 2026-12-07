@@ -61,7 +61,7 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. ✅ **#7 Data persistence: DONE** — all mutations API-backed when connected (PostgreSQL), offline fallback unchanged; server-id (`serverId`) + DTO validation fixes. ✅ **#10 User management: DONE** — User Management view (username/GID, base JTY/CGTY/KKTY/MSTY/CCTY, email, fullname, role, active); admin CRUD + password reset via GraphQL. ✅ **#11 User profile view: DONE** — My Profile view (account details incl. username/base) + self-service `changeMyPassword` mutation (current-password verified, bcrypt re-hash). Next item: **#9 Email notification system**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
+**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. ✅ **#7 Data persistence: DONE** — all mutations API-backed when connected (PostgreSQL), offline fallback unchanged; server-id (`serverId`) + DTO validation fixes. ✅ **#10 User management: DONE** — User Management view (username/GID, base JTY/CGTY/KKTY/MSTY/CCTY, email, fullname, role, active); admin CRUD + password reset via GraphQL. ✅ **#11 User profile view: DONE** — My Profile view (account details incl. username/base) + self-service `changeMyPassword` mutation (current-password verified, bcrypt re-hash). ✅ **Auth wall (hardening): DONE** — frontend requires sign-in (login screen only when signed out); logout wipes session data; backend was already JWT+RBAC-guarded. Next item: **#9 Email notification system**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
 
 - ✅ Phase 1 — Frontend UI: complete (10/10)
 - ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
@@ -88,6 +88,25 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-07 — Auth wall hardening (sign-in required) ✅
+- **Why:** the backend API was already fully guarded (global `JwtAuthGuard` +
+  per-operation `PermissionsGuard`; only `login`/`health` are `@Public()`), but
+  the frontend rendered the full demo dataset (seed tickets/users) to signed-out
+  visitors and kept data on screen after sign out.
+- **Frontend:** new `LoginScreen` (full-screen email/password gate); `App.tsx`
+  renders only the login screen (+ toasts) when no token exists. Store `logout`
+  now wipes tickets/agents/users/macros/routing rules and closes any open
+  drawer/modal so nothing remains after signing out.
+- **Tests:** logout test extended to assert the data wipe — frontend
+  **137/137**, coverage gate met (96.45% stmts / 99.79% lines). No backend
+  changes needed.
+- **Runtime-verified (browser):** signed-out → only login screen (no tickets,
+  no sidebar); wrong password → error toast, stays on login; correct
+  credentials → workspace with API data; Sign Out → login screen with zero
+  ticket/user data on screen.
+- Docs: FE CHANGELOG (`2.0.0-dev.8`) + in-app `changelog.ts`; PROJECT_STATUS
+  updated.
 
 ### 2026-12-07 — v2 #11: User profile view ✅
 - **Backend:** new authenticated `changeMyPassword(currentPassword, newPassword)`

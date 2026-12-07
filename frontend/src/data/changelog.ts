@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.8',
+    date: '2026-12-07',
+    title: 'Sign-in required',
+    items: [
+      { type: 'changed', text: 'You must now sign in to use the app — the workspace (tickets, users, settings) is only shown to logged-in sessions.' },
+      { type: 'changed', text: 'Signing out clears all data from the screen; nothing from your session remains visible.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.7',
     date: '2026-12-07',
     title: 'User profile & password change',

@@ -4,6 +4,7 @@ import type {
   AuditLogEntry,
   EnterpriseTicket,
   Environment,
+  ManagedUser,
   ResponseMacro,
   RoutingRule,
   SubtaskItem,
@@ -12,6 +13,7 @@ import type {
   TicketStatus,
   Toast,
   UserProfile,
+  UserUpsertInput,
   ViewKey,
 } from '../types/ticketing';
 import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seedData';
@@ -35,6 +37,7 @@ interface TicketFilters {
 interface TicketState {
   tickets: EnterpriseTicket[];
   agents: UserProfile[];
+  users: ManagedUser[];
   currentUser: UserProfile;
   macros: ResponseMacro[];
   routingRules: RoutingRule[];
@@ -106,6 +109,12 @@ interface TicketState {
 
   updateRoutingRule: (id: string, patch: Partial<RoutingRule>) => void;
 
+  // ---- User management (v2 #10) ----
+  refreshUsers: () => Promise<void>;
+  createUser: (input: UserUpsertInput & { password: string }) => Promise<void>;
+  updateUser: (id: string, patch: UserUpsertInput) => Promise<void>;
+  deleteUser: (id: string) => Promise<void>;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -129,6 +138,9 @@ interface TicketState {
   apiUpsertMacro: (macro: Omit<ResponseMacro, 'id'> & { id?: string }) => Promise<void>;
   apiDeleteMacro: (id: string) => Promise<void>;
   apiUpdateRoutingRule: (id: string, patch: Partial<RoutingRule>) => Promise<void>;
+  apiCreateUser: (input: UserUpsertInput & { password: string }) => Promise<void>;
+  apiUpdateUser: (id: string, patch: UserUpsertInput) => Promise<void>;
+  apiDeleteUser: (id: string) => Promise<void>;
 }
 
 const STATUS_ORDER: TicketStatus[] = ['open', 'in_progress', 'pending_customer', 'escalated', 'resolved', 'closed'];
@@ -165,6 +177,7 @@ export const useTicketStore = create<TicketState>()(
   immer((set, get) => ({
     tickets: SEED_TICKETS,
     agents: AGENTS,
+    users: [],
     currentUser: CURRENT_USER,
     macros: SEED_MACROS,
     routingRules: SEED_ROUTING_RULES,
@@ -620,6 +633,51 @@ export const useTicketStore = create<TicketState>()(
       });
     },
 
+    // ---- User management (v2 #10) ----
+
+    createUser: async (input) => {
+      if (!get().apiConnected()) {
+        throw new Error('User management requires an API connection');
+      }
+      try {
+        await get().apiCreateUser(input);
+      } catch (err) {
+        get().pushToast(
+          `Create user failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+    updateUser: async (id, patch) => {
+      if (!get().apiConnected()) {
+        throw new Error('User management requires an API connection');
+      }
+      try {
+        await get().apiUpdateUser(id, patch);
+      } catch (err) {
+        get().pushToast(
+          `Update user failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+    deleteUser: async (id) => {
+      if (!get().apiConnected()) {
+        throw new Error('User management requires an API connection');
+      }
+      try {
+        await get().apiDeleteUser(id);
+      } catch (err) {
+        get().pushToast(
+          `Delete user failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -644,6 +702,7 @@ export const useTicketStore = create<TicketState>()(
           get().refreshMacros(),
           get().refreshRoutingRules(),
           get().refreshAgents(),
+          get().refreshUsers().catch(() => undefined),
         ]);
       } catch (err) {
         get().pushToast(
@@ -692,6 +751,11 @@ export const useTicketStore = create<TicketState>()(
       if (!get().apiConnected()) return;
       const agents = await api.apiFetchAgents();
       set((s) => { s.agents = agents; });
+    },
+    refreshUsers: async () => {
+      if (!get().apiConnected()) return;
+      const users = await api.apiFetchUsers();
+      set((s) => { s.users = users; });
     },
 
     apiCreateTicket: async (input) => {
@@ -796,6 +860,18 @@ export const useTicketStore = create<TicketState>()(
         assigneeId: patch.assigneeId !== undefined ? patch.assigneeId : rule.assigneeId,
       });
       await get().refreshRoutingRules();
+    },
+    apiCreateUser: async (input) => {
+      await api.apiCreateUser(input);
+      await get().refreshUsers();
+    },
+    apiUpdateUser: async (id, patch) => {
+      await api.apiUpdateUser(id, patch);
+      await get().refreshUsers();
+    },
+    apiDeleteUser: async (id) => {
+      await api.apiDeleteUser(id);
+      await get().refreshUsers();
     },
   })),
 );

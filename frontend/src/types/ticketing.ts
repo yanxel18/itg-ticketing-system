@@ -21,6 +21,36 @@ export interface UserProfile {
   onlineStatus: 'online' | 'busy' | 'offline';
 }
 
+/** Business unit bases (v2 #10 user management). */
+export const USER_BASES = ['JTY', 'CGTY', 'KKTY', 'MSTY', 'CCTY'] as const;
+export type UserBase = (typeof USER_BASES)[number];
+
+/** Full user account row (v2 #10 user management admin views). */
+export interface ManagedUser {
+  id: string;
+  email: string;
+  /** GID-format username (e.g. jt0191340). Format is not enforced. */
+  username: string | null;
+  name: string;
+  title: string | null;
+  base: UserBase;
+  role: UserRole;
+  active: boolean;
+  createdAt: string;
+}
+
+/** Fields accepted when creating or updating a managed user. */
+export interface UserUpsertInput {
+  email?: string;
+  username?: string | null;
+  name?: string;
+  title?: string | null;
+  base?: UserBase;
+  role?: UserRole;
+  active?: boolean;
+  password?: string;
+}
+
 export interface TicketComment {
   id: string;
   ticketId: string;
@@ -89,7 +119,7 @@ export interface RoutingRule {
   slaTargetMinutes: number;
 }
 
-export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'admin' | 'changelog';
+export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'users' | 'admin' | 'changelog';
 
 export interface Toast {
   id: string;

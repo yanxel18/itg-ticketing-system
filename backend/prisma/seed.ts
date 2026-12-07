@@ -10,22 +10,22 @@ async function main() {
 
   // ---- Users ----
   const usersData = [
-    { email: 'admin@acmecorp.com', name: 'System Admin', title: 'IT Operations', role: 'ADMIN' as const },
-    { email: 'kenji@acmecorp.com', name: 'Kenji Takahashi', title: 'Principal SRE', role: 'AGENT' as const },
-    { email: 'elena@acmecorp.com', name: 'Elena Rostova', title: 'IAM Lead', role: 'AGENT' as const },
-    { email: 'marcus@acmecorp.com', name: 'Marcus Vance', title: 'SOC Tier 3 Analyst', role: 'AGENT' as const },
-    { email: 'priya@acmecorp.com', name: 'Priya Nair', title: 'Network Engineer', role: 'AGENT' as const },
-    { email: 'sarah@acmecorp.com', name: 'Sarah Jenkins', title: 'Service Desk Manager', role: 'AGENT' as const },
-    { email: 'lena.fischer@acmecorp.com', name: 'Lena Fischer', title: 'Checkout Engineering', role: 'REQUESTER' as const },
-    { email: 'tom.becker@acmecorp.com', name: 'Tom Becker', title: 'Finance ERP', role: 'REQUESTER' as const },
-    { email: 'aisha.khan@acmecorp.com', name: 'Aisha Khan', title: 'People Ops', role: 'REQUESTER' as const },
+    { email: 'admin@acmecorp.com', username: 'ad0000001', name: 'System Admin', title: 'IT Operations', base: 'JTY' as const, role: 'ADMIN' as const },
+    { email: 'kenji@acmecorp.com', username: 'kt0191340', name: 'Kenji Takahashi', title: 'Principal SRE', base: 'JTY' as const, role: 'AGENT' as const },
+    { email: 'elena@acmecorp.com', username: 'er0191341', name: 'Elena Rostova', title: 'IAM Lead', base: 'CGTY' as const, role: 'AGENT' as const },
+    { email: 'marcus@acmecorp.com', username: 'mv0191342', name: 'Marcus Vance', title: 'SOC Tier 3 Analyst', base: 'KKTY' as const, role: 'AGENT' as const },
+    { email: 'priya@acmecorp.com', username: 'pn0191343', name: 'Priya Nair', title: 'Network Engineer', base: 'MSTY' as const, role: 'AGENT' as const },
+    { email: 'sarah@acmecorp.com', username: 'sj0191344', name: 'Sarah Jenkins', title: 'Service Desk Manager', base: 'CCTY' as const, role: 'AGENT' as const },
+    { email: 'lena.fischer@acmecorp.com', username: 'lf0191345', name: 'Lena Fischer', title: 'Checkout Engineering', base: 'CGTY' as const, role: 'REQUESTER' as const },
+    { email: 'tom.becker@acmecorp.com', username: 'tb0191346', name: 'Tom Becker', title: 'Finance ERP', base: 'MSTY' as const, role: 'REQUESTER' as const },
+    { email: 'aisha.khan@acmecorp.com', username: 'ak0191347', name: 'Aisha Khan', title: 'People Ops', base: 'JTY' as const, role: 'REQUESTER' as const },
   ];
 
   const users: Record<string, any> = {};
   for (const u of usersData) {
     const user = await prisma.user.upsert({
       where: { email: u.email },
-      update: {},
+      update: { username: u.username, base: u.base },
       create: { ...u, passwordHash: hash },
     });
     users[u.email] = user;

@@ -210,4 +210,56 @@ describe('ticketingApi', () => {
       expect(agents[0].role).toBe('agent');
     });
   });
+
+  describe('user management', () => {
+    const gqlManaged = {
+      id: 'u1',
+      email: 'u@x.com',
+      username: 'jt0191340',
+      name: 'U',
+      title: 'Eng',
+      base: 'CCTY',
+      role: 'AGENT',
+      active: true,
+      createdAt: '2026-12-07T00:00:00.000Z',
+    };
+
+    it('apiFetchUsers maps managed users', async () => {
+      queryMock.mockResolvedValue({ data: { users: [gqlManaged] } });
+      const users = await api.apiFetchUsers();
+      expect(users[0].base).toBe('CCTY');
+      expect(users[0].role).toBe('agent');
+      expect(users[0].username).toBe('jt0191340');
+    });
+
+    it('apiCreateUser sends the input with GQL enums and defaults', async () => {
+      mutateMock.mockResolvedValue({ data: { createUser: gqlManaged } });
+      await api.apiCreateUser({ email: 'u@x.com', name: 'U', password: 'password123', role: 'agent' });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.input.role).toBe('AGENT');
+      expect(vars.input.base).toBe('JTY');
+      expect(vars.input.username).toBeNull();
+      expect(vars.input.title).toBeNull();
+    });
+
+    it('apiUpdateUser only sends provided fields', async () => {
+      mutateMock.mockResolvedValue({ data: { updateUser: gqlManaged } });
+      await api.apiUpdateUser('u1', { active: false });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.input).toEqual({ id: 'u1', active: false });
+    });
+
+    it('apiUpdateUser maps role changes to GQL enums', async () => {
+      mutateMock.mockResolvedValue({ data: { updateUser: gqlManaged } });
+      await api.apiUpdateUser('u1', { role: 'admin', base: 'KKTY' });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.input.role).toBe('ADMIN');
+      expect(vars.input.base).toBe('KKTY');
+    });
+
+    it('apiDeleteUser delegates', async () => {
+      mutateMock.mockResolvedValue({ data: { deleteUser: true } });
+      await expect(api.apiDeleteUser('u1')).resolves.toBe(true);
+    });
+  });
 });

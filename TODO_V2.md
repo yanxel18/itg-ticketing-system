@@ -33,7 +33,7 @@ For each todo item below, in order:
 | 7 | Data persistence | FE data must persist across refresh (database-backed, not lost) | ✅ Done (2026-12-07) — all mutations API-backed when connected; UUID id fix + DTO validation fix; browser-verified |
 | 8 | Env-driven variables | All changeable variables moved to `.env` per project | ✅ Done (frontend; BE already env-driven) |
 | 9 | Email notification system | Email server settings + template manager; notifications for ticket workflow up to Resolved | ⬜ Pending |
-| 10 | User management system | Users: username (GID format like `jt0191340`, not enforced), password, base (JTY/CGTY/KKTY/MSTY/CCTY), email, fullname | ⬜ Pending |
+| 10 | User management system | Users: username (GID format like `jt0191340`, not enforced), password, base (JTY/CGTY/KKTY/MSTY/CCTY), email, fullname | ✅ Done (2026-12-07) — User Management view (admin CRUD + password reset + activate/deactivate); `username`/`base` on User model; validated GraphQL inputs; browser-verified |
 | 11 | User profile view | Normal users can view their profile and change their password | ⬜ Pending |
 | 12 | Lucide icons everywhere | Replace all icons with lucide | ⬜ Pending |
 | 13 | Skeleton + page loaders | Skeleton loaders; top progress line on refresh/route change/loading | ⬜ Pending |

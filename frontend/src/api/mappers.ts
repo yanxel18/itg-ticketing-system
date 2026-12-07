@@ -2,6 +2,7 @@ import type {
   AuditLogEntry,
   EnterpriseTicket,
   Environment,
+  ManagedUser,
   ResponseMacro,
   RoutingRule,
   SubtaskItem,
@@ -9,6 +10,7 @@ import type {
   TicketComment,
   TicketPriority,
   TicketStatus,
+  UserBase,
   UserProfile,
 } from '../types/ticketing';
 
@@ -127,6 +129,35 @@ export function mapUser(u: GqlUser | null | undefined): UserProfile {
     onlineStatus: 'online',
   };
 }
+
+export interface GqlManagedUser {
+  id: string;
+  email: string;
+  username?: string | null;
+  name: string;
+  title?: string | null;
+  base: string;
+  role: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export function mapManagedUser(u: GqlManagedUser): ManagedUser {
+  return {
+    id: u.id,
+    email: u.email,
+    username: u.username ?? null,
+    name: u.name,
+    title: u.title ?? null,
+    base: (u.base as UserBase) ?? 'JTY',
+    role: ROLE_MAP[u.role] ?? 'requester',
+    active: u.active,
+    createdAt: u.createdAt,
+  };
+}
+
+export const toGqlRole = (r: UserProfile['role']) =>
+  ({ admin: 'ADMIN', agent: 'AGENT', requester: 'REQUESTER' } as const)[r];
 
 export interface GqlComment {
   id: string;

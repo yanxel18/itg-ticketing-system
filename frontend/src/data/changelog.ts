@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.6',
+    date: '2026-12-07',
+    title: 'User management',
+    items: [
+      { type: 'added', text: 'New User Management page (sidebar): view all accounts with username (GID), base, role, and status.' },
+      { type: 'added', text: 'Admins can create users, edit accounts, reset passwords, deactivate/reactivate, and delete accounts — all saved to the database.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.5',
     date: '2026-12-07',
     title: 'Data persistence',

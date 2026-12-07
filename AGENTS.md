@@ -61,7 +61,7 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. ✅ **#7 Data persistence: DONE** — all mutations API-backed when connected (PostgreSQL), offline fallback unchanged; server-id (`serverId`) + DTO validation fixes. Next item: **#10 User management**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
+**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. ✅ **#7 Data persistence: DONE** — all mutations API-backed when connected (PostgreSQL), offline fallback unchanged; server-id (`serverId`) + DTO validation fixes. ✅ **#10 User management: DONE** — User Management view (username/GID, base JTY/CGTY/KKTY/MSTY/CCTY, email, fullname, role, active); admin CRUD + password reset via GraphQL. Next item: **#11 User profile view**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
 
 - ✅ Phase 1 — Frontend UI: complete (10/10)
 - ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
@@ -88,6 +88,36 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-07 — v2 #10: User management system ✅
+- **Backend:** Prisma `User` gains `username` (unique, GID format like
+  `jt0191340` — format not enforced) and `base` (enum `UserBase`:
+  JTY/CGTY/KKTY/MSTY/CCTY, default JTY); schema pushed + client regenerated.
+  `GqlUserAccount` exposes both. `createUser`/`updateUser` switched to single
+  validated input objects (`CreateUserInput`/`UpdateUserInput` with
+  `class-validator` decorators — the whitelist-pipe pitfall from v2 #7 hit
+  `id` first, caught via runtime API test). `UsersService` normalizes
+  email/username and rejects duplicates (`ConflictException`). Seed assigns
+  usernames/bases and backfills existing rows on upsert.
+- **Frontend:** new `UserManagementView` (Sidebar → "User Management", admin
+  only, disabled with a notice when disconnected): table of all accounts with
+  username/base/role/status + create/edit modal, password reset,
+  deactivate/reactivate, delete (with confirm). New API functions
+  (`apiFetchUsers`/`apiCreateUser`/`apiUpdateUser`/`apiDeleteUser`),
+  `mapManagedUser`/`toGqlRole` mappers, `ManagedUser`/`UserUpsertInput` types,
+  and store actions (`refreshUsers`, `createUser`, `updateUser`, `deleteUser`;
+  bootstrap refreshes users).
+- **Tests:** backend `users.service.spec.ts` rewritten for the new API
+  (21 tests) + resolver delegation tests updated — **151/151**, coverage gate
+  met (94.9% stmts / 96.7% lines). Frontend: new user-management specs in
+  `ticketingApi.spec.ts` + `useTicketStore.persistence.spec.ts` —
+  **132/132**, coverage gate met (96.3% stmts / 99.8% lines).
+- **Runtime-verified:** GraphQL CRUD cycle (create → update base/role/active →
+  duplicate-email rejection → delete) against the running API; browser e2e —
+  User Management page lists all 9 seeded users with usernames/bases, UI
+  create → row appears → UI delete (confirm dialog) → row gone.
+- Docs: FE/BE CHANGELOGs (`2.0.0-dev.6`) + in-app `changelog.ts`; TODO_V2 #10
+  done; PROJECT_STATUS updated.
 
 ### 2026-12-07 — v2 #7: Data persistence ✅
 - **Frontend store** (`useTicketStore.ts`): every mutation action (create/quick-create

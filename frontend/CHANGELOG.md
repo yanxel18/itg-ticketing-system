@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.6] - 2026-12-07
+
+### Added
+- **User management** (v2 #10): new "User Management" view (Sidebar) listing all user accounts with username (GID format, e.g. `jt0191340`), base (JTY/CGTY/KKTY/MSTY/CCTY), role, and status. Admins can create users, edit accounts, reset passwords, deactivate/reactivate, and delete accounts — all persisted through the GraphQL API. The view is disabled with a clear notice when disconnected or when the signed-in user is not an admin.
+- `apiFetchUsers` / `apiCreateUser` / `apiUpdateUser` / `apiDeleteUser` API functions and `ManagedUser` / `UserUpsertInput` types; store actions `refreshUsers`, `createUser`, `updateUser`, `deleteUser` (bootstrap now refreshes the user list).
+
 ## [2.0.0-dev.5] - 2026-12-07
 
 ### Changed

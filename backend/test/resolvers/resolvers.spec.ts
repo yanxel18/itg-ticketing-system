@@ -235,21 +235,16 @@ describe('UsersResolver', () => {
     expect(usersService.findAgents).toHaveBeenCalledOnce();
   });
 
-  it('createUser delegates', async () => {
+  it('createUser delegates with the input object', async () => {
     usersService.create.mockResolvedValue({ id: 'u1' });
-    await resolver.createUser('a@b.com', 'A', 'pw', 'AGENT' as any, 'Eng');
-    expect(usersService.create).toHaveBeenCalledWith(
-      'a@b.com',
-      'A',
-      'pw',
-      'AGENT',
-      'Eng',
-    );
+    const input = { email: 'a@b.com', name: 'A', password: 'password123', role: 'AGENT' as any };
+    await resolver.createUser(input);
+    expect(usersService.create).toHaveBeenCalledWith(input);
   });
 
-  it('updateUser strips undefined fields', async () => {
+  it('updateUser splits id from the payload', async () => {
     usersService.update.mockResolvedValue({ id: 'u1' });
-    await resolver.updateUser('u1', 'New', undefined, true);
+    await resolver.updateUser({ id: 'u1', name: 'New', active: true } as any);
     expect(usersService.update).toHaveBeenCalledWith('u1', {
       name: 'New',
       active: true,

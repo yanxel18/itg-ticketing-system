@@ -6,6 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.6] - 2026-12-07
+
+### Added
+- **User management (v2 #10):** the `User` model gains `username` (unique,
+  GID format like `jt0191340` — format not enforced) and `base` (enum
+  `JTY/CGTY/KKTY/MSTY/CCTY`, default `JTY`). `GqlUserAccount` exposes both.
+- `createUser` / `updateUser` now take a single validated input object
+  (`CreateUserInput` / `UpdateUserInput` with `class-validator` decorators —
+  same whitelist-pipe pitfall as v2 #7) supporting email, username, name,
+  title, base, role, active, and password. Service-level duplicate checks
+  for email and username; email/username are normalized (trimmed,
+  lowercased) before uniqueness checks.
+- Seed data assigns usernames and bases to all seeded accounts (upsert now
+  backfills both fields on existing rows).
+
 ## [2.0.0-dev.5] - 2026-12-07
 
 ### Fixed

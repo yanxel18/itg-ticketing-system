@@ -13,6 +13,15 @@ enum Role {
   REQUESTER
 }
 
+/// Business unit bases (v2 #10 user management).
+enum UserBase {
+  JTY
+  CGTY
+  KKTY
+  MSTY
+  CCTY
+}
+
 enum TicketStatus {
   OPEN
   IN_PROGRESS
@@ -53,8 +62,11 @@ enum CommentVisibility {
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
+  /// GID-format username (e.g. jt0191340). Format is not enforced.
+  username     String?  @unique
   name         String
   title        String?
+  base         UserBase @default(JTY)
   passwordHash String
   role         Role     @default(REQUESTER)
   active       Boolean  @default(true)

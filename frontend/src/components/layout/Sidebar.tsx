@@ -12,6 +12,7 @@ import {
   Settings2,
   Tag,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
@@ -23,6 +24,7 @@ const NAV_ITEMS: { key: ViewKey; label: string; icon: typeof Inbox }[] = [
   { key: 'my_queue', label: 'My Assigned Queue', icon: UserCheck },
   { key: 'sla_risk', label: 'Critical & SLA Breach Risk', icon: AlertTriangle },
   { key: 'kanban', label: 'Kanban Board View', icon: Columns3 },
+  { key: 'users', label: 'User Management', icon: Users },
   { key: 'admin', label: 'Macros & Admin Config', icon: Settings2 },
   { key: 'changelog', label: 'Changelog', icon: History },
 ];
@@ -52,6 +54,7 @@ export default function Sidebar() {
     my_queue: tickets.filter((t) => t.assigneeId === currentUser.id && t.status !== 'resolved' && t.status !== 'closed').length,
     sla_risk: tickets.filter((t) => t.slaRemainingMinutes <= slaThreshold && t.status !== 'resolved' && t.status !== 'closed').length,
     kanban: tickets.filter((t) => t.status !== 'closed').length,
+    users: 0,
     admin: 0,
     changelog: 0,
   };

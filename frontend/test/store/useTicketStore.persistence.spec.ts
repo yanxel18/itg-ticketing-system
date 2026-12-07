@@ -69,10 +69,12 @@ beforeEach(async () => {
   vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
   vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
   vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+  vi.mocked(api.apiFetchUsers).mockResolvedValue([]);
   useTicketStore.setState({
     tickets: [],
     macros: [],
     routingRules: [],
+    users: [],
     bulkSelection: [],
     toasts: [],
   });
@@ -437,5 +439,86 @@ describe('persistence: mutations are database-backed when connected', () => {
         .toasts.find((t) => t.tone === 'error' && t.message.includes('boom'));
       expect(toast).toBeDefined();
     });
+  });
+});
+
+describe('user management (v2 #10)', () => {
+  const managedUser = {
+    id: 'u1',
+    email: 'u@x.com',
+    username: 'jt0191340',
+    name: 'U',
+    title: 'Eng',
+    base: 'JTY' as const,
+    role: 'agent' as const,
+    active: true,
+    createdAt: iso(),
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+    vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+    vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
+    vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+    vi.mocked(api.apiFetchUsers).mockResolvedValue([]);
+    useTicketStore.setState({ tickets: [], users: [], toasts: [] });
+  });
+
+  async function setConnected(connected: boolean) {
+    const { setToken } = await import('../../src/api/client');
+    setToken(connected ? 'tok' : null);
+  }
+
+  it('refreshUsers replaces the users list', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiFetchUsers).mockResolvedValue([managedUser]);
+    await useTicketStore.getState().refreshUsers();
+    expect(useTicketStore.getState().users).toEqual([managedUser]);
+  });
+
+  it('refreshUsers is a no-op when disconnected', async () => {
+    await setConnected(false);
+    await useTicketStore.getState().refreshUsers();
+    expect(api.apiFetchUsers).not.toHaveBeenCalled();
+  });
+
+  it('createUser delegates to the API and refreshes the list', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiCreateUser).mockResolvedValue(managedUser);
+    await useTicketStore.getState().createUser({
+      email: 'u@x.com',
+      name: 'U',
+      password: 'password123',
+    });
+    expect(api.apiCreateUser).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'u@x.com', password: 'password123' }),
+    );
+    expect(api.apiFetchUsers).toHaveBeenCalled();
+  });
+
+  it('updateUser delegates with the patch and refreshes', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiUpdateUser).mockResolvedValue(managedUser);
+    await useTicketStore.getState().updateUser('u1', { active: false });
+    expect(api.apiUpdateUser).toHaveBeenCalledWith('u1', { active: false });
+    expect(api.apiFetchUsers).toHaveBeenCalled();
+  });
+
+  it('deleteUser delegates and refreshes', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiDeleteUser).mockResolvedValue(true);
+    await useTicketStore.getState().deleteUser('u1');
+    expect(api.apiDeleteUser).toHaveBeenCalledWith('u1');
+    expect(api.apiFetchUsers).toHaveBeenCalled();
+  });
+
+  it('user mutations throw when disconnected', async () => {
+    await setConnected(false);
+    await expect(
+      useTicketStore.getState().createUser({ email: 'u@x.com', name: 'U', password: 'password123' }),
+    ).rejects.toThrow(/API connection/);
+    await expect(useTicketStore.getState().updateUser('u1', {})).rejects.toThrow(/API connection/);
+    await expect(useTicketStore.getState().deleteUser('u1')).rejects.toThrow(/API connection/);
   });
 });

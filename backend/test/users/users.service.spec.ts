@@ -11,6 +11,14 @@ describe('UsersService', () => {
   const prisma = createPrismaMock();
   let service: UsersService;
 
+  const baseCreate = {
+    email: 'a@b.com',
+    name: 'A',
+    password: 'password123',
+    role: 'AGENT',
+    title: 'Eng',
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     service = new UsersService(prisma as any);
@@ -33,38 +41,73 @@ describe('UsersService', () => {
   });
 
   describe('create', () => {
-    it('hashes password and creates user', async () => {
+    it('hashes password and creates user with defaults', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.user.create.mockImplementation(({ data }: any) =>
         Promise.resolve({ id: 'u1', ...data }),
       );
-      const user = await service.create(
-        'a@b.com',
-        'A',
-        'password123',
-        'AGENT',
-        'Eng',
-      );
+      const user = await service.create(baseCreate);
       expect(user.email).toBe('a@b.com');
       expect(user.passwordHash).not.toBe('password123');
+      expect(user.base).toBe('JTY');
+      expect(user.role).toBe('AGENT');
+    });
+
+    it('persists trimmed username and base when provided', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'u1', ...data }),
+      );
+      const user = await service.create({
+        ...baseCreate,
+        username: ' jt0191340 ',
+        base: 'CCTY',
+      });
+      expect(user.username).toBe('jt0191340');
+      expect(user.base).toBe('CCTY');
+    });
+
+    it('normalizes blank usernames to null', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      prisma.user.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'u1', ...data }),
+      );
+      await service.create({ ...baseCreate, username: '   ' });
+      const data = prisma.user.create.mock.calls[0][0].data;
+      expect(data.username).toBeNull();
     });
 
     it('throws ConflictException on duplicate email', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
+      await expect(service.create(baseCreate)).rejects.toThrow(
+        ConflictException,
+      );
+    });
+
+    it('throws ConflictException on duplicate username', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce(null) // email check
+        .mockResolvedValueOnce({ id: 'u2' }); // username check
       await expect(
-        service.create('a@b.com', 'A', 'password123', 'AGENT'),
+        service.create({ ...baseCreate, username: 'jt0191340' }),
       ).rejects.toThrow(ConflictException);
     });
 
     it('rejects invalid email addresses', async () => {
       await expect(
-        service.create('nope', 'A', 'password123', 'AGENT'),
+        service.create({ ...baseCreate, email: 'nope' }),
       ).rejects.toThrow(BadRequestException);
     });
 
     it('rejects short passwords', async () => {
       await expect(
-        service.create('a@b.com', 'A', 'pw', 'AGENT'),
+        service.create({ ...baseCreate, password: 'pw' }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects blank full names', async () => {
+      await expect(
+        service.create({ ...baseCreate, name: '   ' }),
       ).rejects.toThrow(BadRequestException);
     });
   });
@@ -92,6 +135,74 @@ describe('UsersService', () => {
     it('rejects short passwords on update', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
       await expect(service.update('u1', { password: 'short' })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('only sends provided fields to prisma', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'u1',
+        email: 'a@b.com',
+        username: 'old',
+        name: 'Old Name',
+      });
+      prisma.user.update.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'u1', ...data }),
+      );
+      await service.update('u1', { active: false });
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 'u1' },
+        data: { active: false },
+      });
+    });
+
+    it('validates and normalizes a new email', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce({ id: 'u1', email: 'a@b.com' })
+        .mockResolvedValueOnce(null); // email clash check
+      prisma.user.update.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'u1', ...data }),
+      );
+      const user: any = await service.update('u1', {
+        email: ' New@X.com ',
+      });
+      expect(user.email).toBe('new@x.com');
+    });
+
+    it('rejects an email that collides with another user', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce({ id: 'u1', email: 'a@b.com' })
+        .mockResolvedValueOnce({ id: 'u2' });
+      await expect(
+        service.update('u1', { email: 'taken@x.com' }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('clears the username when blank', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'u1',
+        email: 'a@b.com',
+        username: 'jt1',
+      });
+      prisma.user.update.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'u1', ...data }),
+      );
+      const user: any = await service.update('u1', { username: '  ' });
+      expect(user.username).toBeNull();
+    });
+
+    it('rejects a username that collides with another user', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce({ id: 'u1', email: 'a@b.com', username: 'a' })
+        .mockResolvedValueOnce({ id: 'u2' });
+      await expect(
+        service.update('u1', { username: 'taken' }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('rejects blank full names on update', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
+      await expect(service.update('u1', { name: ' ' })).rejects.toThrow(
         BadRequestException,
       );
     });

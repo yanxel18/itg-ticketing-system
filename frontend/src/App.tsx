@@ -8,6 +8,7 @@ import TicketKanbanBoard from './components/tickets/TicketKanbanBoard';
 import TicketDetailDrawer from './components/tickets/TicketDetailDrawer';
 import CreateTicketModal from './components/tickets/CreateTicketModal';
 import SettingsAndMacrosView from './components/admin/SettingsAndMacrosView';
+import UserManagementView from './components/admin/UserManagementView';
 import ChangelogView from './components/changelog/ChangelogView';
 import ToastContainer from './components/common/ToastContainer';
 
@@ -16,6 +17,7 @@ const VIEW_TITLES: Record<string, string> = {
   my_queue: 'My Assigned Queue',
   sla_risk: 'Critical & SLA Breach Risk',
   kanban: 'Kanban Board',
+  users: 'User Management',
   admin: 'Macros & Automation Settings',
   changelog: 'Changelog',
 };
@@ -58,18 +60,19 @@ export default function App() {
         <main className="flex-1 overflow-y-auto">
           <div className="flex items-center justify-between px-4 pt-4">
             <h1 className="text-base font-semibold text-slate-900">{VIEW_TITLES[activeView]}</h1>
-            {activeView !== 'changelog' && (
+            {activeView !== 'changelog' && activeView !== 'users' && (
               <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setCreateModalOpen(true)}>
                 + Log Incident
               </button>
             )}
           </div>
-          {activeView !== 'admin' && activeView !== 'changelog' && <KpiOverviewBar />}
+          {activeView !== 'admin' && activeView !== 'users' && activeView !== 'changelog' && <KpiOverviewBar />}
           <div className="pt-3">
             {activeView === 'kanban' ? <TicketKanbanBoard /> : null}
             {activeView === 'admin' ? <SettingsAndMacrosView /> : null}
+            {activeView === 'users' ? <UserManagementView /> : null}
             {activeView === 'changelog' ? <ChangelogView /> : null}
-            {activeView !== 'kanban' && activeView !== 'admin' && activeView !== 'changelog' && <TicketQueueTable />}
+            {activeView !== 'kanban' && activeView !== 'admin' && activeView !== 'users' && activeView !== 'changelog' && <TicketQueueTable />}
           </div>
         </main>
       </div>

@@ -639,19 +639,43 @@ export const useTicketStore = create<TicketState>()(
       if (!get().apiConnected()) {
         throw new Error('User management requires an API connection');
       }
-      await get().apiCreateUser(input);
+      try {
+        await get().apiCreateUser(input);
+      } catch (err) {
+        get().pushToast(
+          `Create user failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
     },
     updateUser: async (id, patch) => {
       if (!get().apiConnected()) {
         throw new Error('User management requires an API connection');
       }
-      await get().apiUpdateUser(id, patch);
+      try {
+        await get().apiUpdateUser(id, patch);
+      } catch (err) {
+        get().pushToast(
+          `Update user failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
     },
     deleteUser: async (id) => {
       if (!get().apiConnected()) {
         throw new Error('User management requires an API connection');
       }
-      await get().apiDeleteUser(id);
+      try {
+        await get().apiDeleteUser(id);
+      } catch (err) {
+        get().pushToast(
+          `Delete user failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
     },
 
     pushToast: (message, tone = 'info') =>

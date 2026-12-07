@@ -104,7 +104,7 @@ export default function UserManagementView() {
       }
       setModalOpen(false);
     } catch {
-      // store surfaces API failures via toast
+      // store already pushed an error toast
     } finally {
       setBusy(false);
     }

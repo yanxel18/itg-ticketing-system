@@ -521,4 +521,24 @@ describe('user management (v2 #10)', () => {
     await expect(useTicketStore.getState().updateUser('u1', {})).rejects.toThrow(/API connection/);
     await expect(useTicketStore.getState().deleteUser('u1')).rejects.toThrow(/API connection/);
   });
+
+  it('failed user mutations surface error toasts', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiCreateUser).mockRejectedValue(new Error('Email already registered'));
+    await expect(
+      useTicketStore.getState().createUser({ email: 'u@x.com', name: 'U', password: 'password123' }),
+    ).rejects.toThrow('Email already registered');
+    vi.mocked(api.apiUpdateUser).mockRejectedValue(new Error('Username already taken'));
+    await expect(useTicketStore.getState().updateUser('u1', { username: 'x' })).rejects.toThrow();
+    vi.mocked(api.apiDeleteUser).mockRejectedValue(new Error('related records'));
+    await expect(useTicketStore.getState().deleteUser('u1')).rejects.toThrow();
+    const errors = useTicketStore
+      .getState()
+      .toasts.filter((t) => t.tone === 'error');
+    expect(errors.map((t) => t.message)).toEqual([
+      'Create user failed: Email already registered',
+      'Update user failed: Username already taken',
+      'Delete user failed: related records',
+    ]);
+  });
 });

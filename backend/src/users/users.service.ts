@@ -32,6 +32,29 @@ export interface UserUpsertFields {
   password?: string;
 }
 
+/**
+ * Maps Prisma unique-constraint violations (P2002, e.g. concurrent creates
+ * racing past the findUnique pre-checks) and FK restriction errors (P2003,
+ * e.g. deleting a user referenced by tickets/comments) into clean HTTP errors.
+ */
+async function guardWrite<T>(op: () => Promise<T>): Promise<T> {
+  try {
+    return await op();
+  } catch (err: any) {
+    if (err?.code === 'P2002') {
+      const target: string[] = err?.meta?.target ?? [];
+      const field = target.join(', ') || 'value';
+      throw new ConflictException(`${field} already exists`);
+    }
+    if (err?.code === 'P2003') {
+      throw new ConflictException(
+        'User has related records (tickets, comments, or audit logs). Deactivate the account instead of deleting it.',
+      );
+    }
+    throw err;
+  }
+}
+
 /** Trim + empty-string normalization; blank username is treated as null. */
 function normalizeUsername(username: string | null | undefined): string | null {
   if (username === undefined) return undefined as any;
@@ -71,17 +94,19 @@ export class UsersService {
       if (clash) throw new ConflictException('Username already taken');
     }
     const passwordHash = await bcrypt.hash(fields.password!, BCRYPT_ROUNDS);
-    return this.prisma.user.create({
-      data: {
-        email: cleanEmail,
-        username,
-        name: fields.name!.trim(),
-        title: fields.title ?? null,
-        base: (fields.base as any) ?? 'JTY',
-        role: (fields.role as any) ?? 'REQUESTER',
-        passwordHash,
-      },
-    });
+    return guardWrite(() =>
+      this.prisma.user.create({
+        data: {
+          email: cleanEmail,
+          username,
+          name: fields.name!.trim(),
+          title: fields.title ?? null,
+          base: (fields.base as any) ?? 'JTY',
+          role: (fields.role as any) ?? 'REQUESTER',
+          passwordHash,
+        },
+      }),
+    );
   }
 
   async update(id: string, data: UserUpsertFields) {
@@ -119,13 +144,13 @@ export class UsersService {
       assertStrongPassword(data.password);
       payload.passwordHash = await bcrypt.hash(data.password, BCRYPT_ROUNDS);
     }
-    return this.prisma.user.update({ where: { id }, data: payload });
+    return guardWrite(() => this.prisma.user.update({ where: { id }, data: payload }));
   }
 
   async remove(id: string) {
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException(`User ${id} not found`);
-    await this.prisma.user.delete({ where: { id } });
+    await guardWrite(() => this.prisma.user.delete({ where: { id } }));
     return true;
   }
 }

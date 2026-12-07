@@ -219,5 +219,41 @@ describe('UsersService', () => {
       prisma.user.delete.mockResolvedValue({});
       await expect(service.remove('u1')).resolves.toBe(true);
     });
+
+    it('maps FK restriction errors to ConflictException', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'u1' });
+      const fkError: any = new Error('FK fail');
+      fkError.code = 'P2003';
+      prisma.user.delete.mockRejectedValue(fkError);
+      await expect(service.remove('u1')).rejects.toThrow(ConflictException);
+    });
+  });
+
+  describe('unique-constraint races', () => {
+    it('maps P2002 on create to ConflictException', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      const uniqueError: any = new Error('dup');
+      uniqueError.code = 'P2002';
+      uniqueError.meta = { target: ['email'] };
+      prisma.user.create.mockRejectedValue(uniqueError);
+      await expect(service.create(baseCreate)).rejects.toThrow(
+        /email already exists/i,
+      );
+    });
+
+    it('maps P2002 on update to ConflictException', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        id: 'u1',
+        email: 'a@b.com',
+        username: 'old',
+      });
+      const uniqueError: any = new Error('dup');
+      uniqueError.code = 'P2002';
+      uniqueError.meta = { target: ['username'] };
+      prisma.user.update.mockRejectedValue(uniqueError);
+      await expect(
+        service.update('u1', { username: 'taken' }),
+      ).rejects.toThrow(ConflictException);
+    });
   });
 });

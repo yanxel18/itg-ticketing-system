@@ -847,4 +847,24 @@ describe('analytics dashboard (v2 #15b)', () => {
     expect(s.analytics).toBeNull();
     expect(s.analyticsLoading).toBe(false);
   });
+
+  it('drops out-of-order responses so the latest range wins', async () => {
+    let resolveSlow: (v: typeof analyticsFixture) => void = () => {};
+    let resolveFast: (v: typeof analyticsFixture) => void = () => {};
+    vi.mocked(api.apiFetchAnalytics)
+      .mockImplementationOnce(() => new Promise((res) => { resolveSlow = res; }))
+      .mockImplementationOnce(() => new Promise((res) => { resolveFast = res; }));
+
+    // 7-day request first, then a 90-day request that resolves first.
+    const slow = useTicketStore.getState().refreshAnalytics(7);
+    const fast = useTicketStore.getState().refreshAnalytics(90);
+
+    resolveFast({ ...analyticsFixture, total: 90 });
+    await fast;
+    resolveSlow({ ...analyticsFixture, total: 7 });
+    await slow;
+
+    // The stale 7-day response must not overwrite the newer 90-day data.
+    expect(useTicketStore.getState().analytics?.total).toBe(90);
+  });
 });

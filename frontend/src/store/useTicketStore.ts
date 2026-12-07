@@ -215,6 +215,9 @@ function serverIdOf(id: string): string {
   return useTicketStore.getState().tickets.find((t) => t.id === id)?.serverId ?? id;
 }
 
+/** Monotonic id for analytics requests so out-of-order responses are dropped. */
+let analyticsRequestId = 0;
+
 export const useTicketStore = create<TicketState>()(
   immer((set, get) => ({
     tickets: SEED_TICKETS,
@@ -847,20 +850,26 @@ export const useTicketStore = create<TicketState>()(
 
     refreshAnalytics: async (rangeDays = 30) => {
       if (!get().apiConnected()) return;
+      // Sequencing guard: range switches can resolve out of order; only the
+      // latest request may write to the store.
+      const requestId = ++analyticsRequestId;
       set((s) => { s.analyticsLoading = true; });
       try {
         const analytics = await api.apiFetchAnalytics(rangeDays);
         if (!get().apiConnected()) return; // session ended mid-flight
+        if (requestId !== analyticsRequestId) return; // superseded by newer range
         set((s) => { s.analytics = analytics; });
       } catch (err) {
-        if (get().apiConnected()) {
+        if (get().apiConnected() && requestId === analyticsRequestId) {
           get().pushToast(
             `Analytics load failed: ${err instanceof Error ? err.message : 'unknown error'}`,
             'error',
           );
         }
       } finally {
-        if (get().apiConnected()) set((s) => { s.analyticsLoading = false; });
+        if (get().apiConnected() && requestId === analyticsRequestId) {
+          set((s) => { s.analyticsLoading = false; });
+        }
       }
     },
 

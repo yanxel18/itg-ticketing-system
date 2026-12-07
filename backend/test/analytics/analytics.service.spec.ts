@@ -143,10 +143,13 @@ describe('AnalyticsService', () => {
     expect(huge.trend).toHaveLength(365);
   });
 
-  it('queries audit logs filtered to the resolved marker', async () => {
+  it('queries audit logs case-insensitively for the resolved marker', async () => {
     await service.summary(30);
     const arg = prisma.ticket.findMany.mock.calls[0][0];
-    expect(arg.select.auditLogs.where.action.contains).toContain('Resolved');
+    // Live audit entries use uppercase enum statuses ("→ RESOLVED"), seeded
+    // ones title case — the filter must be case-insensitive to match both.
+    expect(arg.select.auditLogs.where.action.contains).toBe('→ RESOLVED');
+    expect(arg.select.auditLogs.where.action.mode).toBe('insensitive');
   });
 
   it('handles an even-length duration set with an averaged median', async () => {

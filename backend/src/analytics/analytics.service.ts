@@ -19,13 +19,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
- * First audit-log entry that marks a ticket as resolved. Seeded and live
- * entries both contain the transition text `→ Resolved` (e.g.
- * "Status changed In Progress → Resolved"); "Resolved → Closed" entries
- * also contain "→ Resolved" only when preceded by another status, so we
- * match the explicit transition into the RESOLVED state.
+ * First audit-log entry that marks a ticket as resolved. Audit text is
+ * written as `Status changed <from> → <to>` with live entries using the
+ * uppercase enum values (`→ RESOLVED`) and seeded entries title case
+ * (`→ Resolved`), so the match must be case-insensitive.
  */
-const RESOLVED_MARKER = '→ Resolved';
+const RESOLVED_MARKER = '→ RESOLVED';
 
 @Injectable()
 export class AnalyticsService {
@@ -46,7 +45,8 @@ export class AnalyticsService {
         slaRemainingMinutes: true,
         assigneeId: true,
         auditLogs: {
-          where: { action: { contains: RESOLVED_MARKER } },
+          // Case-insensitive: live entries log uppercase enum statuses.
+          where: { action: { contains: RESOLVED_MARKER, mode: 'insensitive' } },
           select: { createdAt: true },
           orderBy: { createdAt: 'asc' },
           take: 1,

@@ -61,7 +61,7 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. Next item: **#7 Data persistence**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
+**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. ✅ **#7 Data persistence: DONE** — all mutations API-backed when connected (PostgreSQL), offline fallback unchanged; server-id (`serverId`) + DTO validation fixes. Next item: **#10 User management**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
 
 - ✅ Phase 1 — Frontend UI: complete (10/10)
 - ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
@@ -88,6 +88,34 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-07 — v2 #7: Data persistence ✅
+- **Frontend store** (`useTicketStore.ts`): every mutation action (create/quick-create
+  ticket, updateTicketField, setTicketStatus, moveTicketStatus, comments, subtasks,
+  tags, bulk tag/note, macros, routing rules) delegates to the API when connected
+  (`apiConnected()` = token present) and refreshes from the server after each
+  mutation; failures surface as error toasts (`apiFail`). Offline (no token) path
+  unchanged (local in-memory). New `serverIdOf` resolves the server UUID for
+  mutations — backend tickets carry the display number as UI `id` and the UUID in
+  the new `serverId` field (`EnterpriseTicket.serverId`, set by `mapTicket`).
+- **API layer:** `apiUpdateTicket` now supports `category`/`environment`/`asset`
+  patches; `TicketDetailDrawer` routes all field edits through the store action
+  instead of `setState` (drawer no longer mutates state directly).
+- **Backend** (`tickets.resolver.ts`): added `class-validator` decorators to
+  `CreateTicketInput`/`UpdateTicketInput`/`TicketFiltersInput` — the whitelist
+  `ValidationPipe` was stripping unannotated properties, silently dropping
+  `category`/`environment`/`asset` on update.
+- **Tests:** new `test/store/useTicketStore.persistence.spec.ts` (24 tests: API
+  delegation, offline fallback, id mapping, error toasts) + extended
+  `test/api/ticketingApi.spec.ts`. Frontend **121/121** tests, coverage gate met
+  (96.5% stmts / 100% lines / 86.9% branches); backend **141/141**, gate met.
+- **Runtime-verified (browser):** signed in → created ticket via UI → queue
+  refreshed from server (11 tickets) → **full page reload → ticket still present**;
+  status edit → "Ticket not found" bug found & fixed → re-verified: status
+  persisted in PostgreSQL (`IN_PROGRESS`) and shown after reload. Test ticket
+  cleaned up via `deleteTicket`.
+- Docs: FE/BE CHANGELOGs (`2.0.0-dev.5`) + in-app `changelog.ts`; TODO_V2 #7 done;
+  PROJECT_STATUS updated.
 
 ### 2026-12-07 — v2 #6: Subpath deployment (Traefik-ready) ✅
 - **Backend:** new `API_PREFIX` env var (`src/api-prefix.ts`:

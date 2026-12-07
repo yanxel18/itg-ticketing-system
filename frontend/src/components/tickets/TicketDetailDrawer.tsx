@@ -34,27 +34,22 @@ export default function TicketDetailDrawer() {
   const selectTicket = useTicketStore((s) => s.selectTicket);
   const agents = useTicketStore((s) => s.agents);
   const pushToast = useTicketStore((s) => s.pushToast);
+  const updateTicketField = useTicketStore((s) => s.updateTicketField);
 
   const [newTag, setNewTag] = useState('');
   const [newSubtask, setNewSubtask] = useState('');
 
   if (!selectedTicketId || !ticket) return null;
 
+  // Route every field edit through the store action so changes are persisted
+  // via the API when connected (v2 #7) — never mutate state directly here.
   const update = (patch: Partial<EnterpriseTicket>, auditMsg: string) => {
-    useTicketStore.setState(
-      (draft) => {
-        const t = draft.tickets.find((x) => x.id === ticket.id);
-        if (!t) return;
-        Object.assign(t, patch);
-        t.updatedAt = new Date().toISOString();
-        t.auditLogs.push({
-          id: `al-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          timestamp: new Date().toISOString(),
-          actorName: draft.currentUser.name,
-          actionSummary: auditMsg,
-        });
-      },
-    );
+    (Object.keys(patch) as (keyof EnterpriseTicket)[]).forEach((key) => {
+      const value = patch[key];
+      if (value !== undefined) {
+        updateTicketField(ticket.id, key, value, auditMsg);
+      }
+    });
   };
 
   const doneCount = ticket.subtasks.filter((s) => s.completed).length;

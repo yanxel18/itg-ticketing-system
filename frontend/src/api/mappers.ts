@@ -179,6 +179,8 @@ export interface GqlTicket {
 export function mapTicket(t: GqlTicket): EnterpriseTicket {
   return {
     id: t.ticketNumber || t.id,
+    // Mutations address tickets by their server UUID, not the display number.
+    serverId: t.id,
     subject: t.subject,
     description: t.description,
     status: STATUS_MAP[t.status] ?? 'open',

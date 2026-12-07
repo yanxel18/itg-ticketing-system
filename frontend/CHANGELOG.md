@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.5] - 2026-12-07
+
+### Changed
+- **Data persistence** (v2 #7): every user mutation (create ticket, status/priority/category/environment/asset edits, comments, subtasks, tags, macros, routing rules, bulk actions) now goes through the GraphQL API when connected — data is stored in PostgreSQL and survives refreshes, restarts, and other browsers. Offline (no token) behavior is unchanged: mutations stay local/in-memory.
+- `TicketDetailDrawer` routes all field edits through the store's persistence-aware `updateTicketField` action instead of mutating state directly.
+- `apiUpdateTicket` supports the `category`, `environment`, and `asset` patch fields.
+
+### Fixed
+- Mutations on server-backed tickets now address them by their UUID: the display number (`INC-####`) is kept as the UI id while the server id is carried in `serverId` (found via browser e2e — status changes previously failed with "Ticket not found").
+
 ## [2.0.0-dev.4] - 2026-12-07
 
 ### Added

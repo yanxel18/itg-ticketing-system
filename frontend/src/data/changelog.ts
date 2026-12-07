@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.11',
+    date: '2026-12-07',
+    title: 'Settings page',
+    items: [
+      { type: 'added', text: 'New "Settings" page: system info, users & roles overview, per-user permission grants/revokes, reference data, routing/macro mirrors, and embedded email settings.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.10',
     date: '2026-12-07',
     title: 'Email notifications',

@@ -10,6 +10,32 @@ export class PermissionInfo {
   key: string;
 }
 
+/** v2 #16: one user's row in the Settings → Permissions overview. */
+@ObjectType()
+export class UserGrantInfo {
+  @Field()
+  id: string;
+  @Field()
+  name: string;
+  @Field()
+  email: string;
+  @Field()
+  role: string;
+  @Field()
+  active: boolean;
+  @Field(() => [String])
+  grants: string[];
+}
+
+/** v2 #16: baseline grants per role (keys grouped by role). */
+@ObjectType()
+export class RoleGrantEntry {
+  @Field()
+  role: string;
+  @Field(() => [String])
+  keys: string[];
+}
+
 @Resolver()
 export class PermissionsResolver {
   constructor(private readonly permissionsService: PermissionsService) {}
@@ -19,6 +45,19 @@ export class PermissionsResolver {
   async permissions() {
     const rows = await this.permissionsService.listPermissions();
     return rows.map((r) => ({ key: r.key }));
+  }
+
+  @Query(() => [RoleGrantEntry], { name: 'roleGrants' })
+  @RequirePermissions(PERMISSIONS.PERMISSION_MANAGE)
+  async roleGrants() {
+    const map = await this.permissionsService.listRoleGrants();
+    return Object.entries(map).map(([role, keys]) => ({ role, keys }));
+  }
+
+  @Query(() => [UserGrantInfo], { name: 'userGrantOverview' })
+  @RequirePermissions(PERMISSIONS.PERMISSION_MANAGE)
+  async userGrantOverview() {
+    return this.permissionsService.listUserGrantOverview();
   }
 
   @Query(() => [PermissionInfo], { name: 'userGrants' })

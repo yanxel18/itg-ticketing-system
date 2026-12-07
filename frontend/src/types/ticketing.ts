@@ -155,7 +155,23 @@ export interface EmailMessage {
   createdAt: string;
 }
 
-export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'users' | 'profile' | 'admin' | 'email' | 'changelog';
+/** v2 #16: baseline permission grants per role (Settings → Permissions). */
+export interface RoleGrantEntry {
+  role: string;
+  keys: string[];
+}
+
+/** v2 #16: a user's row in the Settings → Permissions overview. */
+export interface UserGrantInfo {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  active: boolean;
+  grants: string[];
+}
+
+export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'users' | 'profile' | 'admin' | 'email' | 'settings' | 'changelog';
 
 export interface Toast {
   id: string;

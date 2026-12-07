@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.11] - 2026-12-07
+
+### Added
+- **Settings page (v2 #16):** new "Settings" sidebar view with sub-pages — General (system info + where-to-manage guide), Users & Roles (account overview by role), Permissions (role baseline grants + per-user grant/revoke UI), Reference Data (statuses, priorities, categories, environments, bases), Routing Rules and Macros (read-only mirrors), and Email (embeds the Email Notifications view).
+
 ## [2.0.0-dev.10] - 2026-12-07
 
 ### Added

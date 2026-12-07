@@ -11,6 +11,7 @@ import SettingsAndMacrosView from './components/admin/SettingsAndMacrosView';
 import UserManagementView from './components/admin/UserManagementView';
 import ProfileView from './components/admin/ProfileView';
 import EmailNotificationsView from './components/admin/EmailNotificationsView';
+import SettingsView from './components/admin/SettingsView';
 import ChangelogView from './components/changelog/ChangelogView';
 import ToastContainer from './components/common/ToastContainer';
 import LoginScreen from './components/common/LoginScreen';
@@ -24,6 +25,7 @@ const VIEW_TITLES: Record<string, string> = {
   profile: 'My Profile',
   admin: 'Macros & Automation Settings',
   email: 'Email Notifications',
+  settings: 'Settings',
   changelog: 'Changelog',
 };
 
@@ -76,21 +78,22 @@ export default function App() {
         <main className="flex-1 overflow-y-auto">
           <div className="flex items-center justify-between px-4 pt-4">
             <h1 className="text-base font-semibold text-slate-900">{VIEW_TITLES[activeView]}</h1>
-            {activeView !== 'changelog' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && (
+            {activeView !== 'changelog' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && (
               <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setCreateModalOpen(true)}>
                 + Log Incident
               </button>
             )}
           </div>
-          {activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'changelog' && <KpiOverviewBar />}
+          {activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'changelog' && <KpiOverviewBar />}
           <div className="pt-3">
             {activeView === 'kanban' ? <TicketKanbanBoard /> : null}
             {activeView === 'admin' ? <SettingsAndMacrosView /> : null}
             {activeView === 'users' ? <UserManagementView /> : null}
             {activeView === 'profile' ? <ProfileView /> : null}
             {activeView === 'email' ? <EmailNotificationsView /> : null}
+            {activeView === 'settings' ? <SettingsView /> : null}
             {activeView === 'changelog' ? <ChangelogView /> : null}
-            {activeView !== 'kanban' && activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'changelog' && <TicketQueueTable />}
+            {activeView !== 'kanban' && activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'changelog' && <TicketQueueTable />}
           </div>
         </main>
       </div>

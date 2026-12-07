@@ -308,4 +308,29 @@ describe('ticketingApi', () => {
       expect(queryMock.mock.calls[0][0].variables).toEqual({ limit: 10 });
     });
   });
+
+  describe('permissions overview (v2 #16)', () => {
+    it('apiFetchPermissionKeys maps to plain keys', async () => {
+      queryMock.mockResolvedValue({ data: { permissions: [{ key: 'ticket.read' }, { key: 'macro.manage' }] } });
+      await expect(api.apiFetchPermissionKeys()).resolves.toEqual(['ticket.read', 'macro.manage']);
+    });
+
+    it('apiFetchRoleGrants returns role entries', async () => {
+      queryMock.mockResolvedValue({ data: { roleGrants: [{ role: 'ADMIN', keys: ['ticket.read'] }] } });
+      await expect(api.apiFetchRoleGrants()).resolves.toEqual([{ role: 'ADMIN', keys: ['ticket.read'] }]);
+    });
+
+    it('apiFetchUserGrantOverview returns user rows', async () => {
+      queryMock.mockResolvedValue({ data: { userGrantOverview: [] } });
+      await expect(api.apiFetchUserGrantOverview()).resolves.toEqual([]);
+    });
+
+    it('apiGrantPermission and apiRevokePermission send userId + key', async () => {
+      mutateMock.mockResolvedValue({ data: { grantPermission: true, revokePermission: true } });
+      await expect(api.apiGrantPermission('u1', 'email.outboxRead')).resolves.toBe(true);
+      expect(mutateMock.mock.calls[0][0].variables).toEqual({ userId: 'u1', permissionKey: 'email.outboxRead' });
+      await expect(api.apiRevokePermission('u1', 'email.outboxRead')).resolves.toBe(true);
+      expect(mutateMock.mock.calls[1][0].variables).toEqual({ userId: 'u1', permissionKey: 'email.outboxRead' });
+    });
+  });
 });

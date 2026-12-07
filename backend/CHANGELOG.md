@@ -6,6 +6,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.11] - 2026-12-07
+
+### Added
+- **Settings page (v2 #16):** new `roleGrants` query (baseline permission
+  keys per role, read from the DB) and `userGrantOverview` query (every user
+  with their explicit grant keys), both `permission.manage`-guarded.
+  Backed by `PermissionsService.listRoleGrants` / `listUserGrantOverview`.
+
 ## [2.0.0-dev.10] - 2026-12-07
 
 ### Added

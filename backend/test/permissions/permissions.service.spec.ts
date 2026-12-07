@@ -110,6 +110,45 @@ describe('PermissionsService', () => {
     });
   });
 
+  describe('role grants / user grant overview (v2 #16)', () => {
+    it('groups role grants by role', async () => {
+      prisma.rolePermission.findMany.mockResolvedValue([
+        { role: 'ADMIN', permission: { key: 'ticket.read' } },
+        { role: 'AGENT', permission: { key: 'ticket.read' } },
+        { role: 'AGENT', permission: { key: 'macro.read' } },
+        { role: 'REQUESTER', permission: { key: 'ticket.create' } },
+      ]);
+      await expect(service.listRoleGrants()).resolves.toEqual({
+        ADMIN: ['ticket.read'],
+        AGENT: ['ticket.read', 'macro.read'],
+        REQUESTER: ['ticket.create'],
+      });
+    });
+
+    it('maps users with their explicit grant keys', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        {
+          id: 'u1',
+          name: 'Ana',
+          email: 'ana@x.com',
+          role: 'AGENT',
+          active: true,
+          permissions: [{ permission: { key: 'email.outboxRead' } }],
+        },
+      ]);
+      await expect(service.listUserGrantOverview()).resolves.toEqual([
+        {
+          id: 'u1',
+          name: 'Ana',
+          email: 'ana@x.com',
+          role: 'AGENT',
+          active: true,
+          grants: ['email.outboxRead'],
+        },
+      ]);
+    });
+  });
+
   it('ADMIN role has every permission key', () => {
     expect(ROLE_PERMISSIONS.ADMIN).toEqual(Object.values(PERMISSIONS));
   });

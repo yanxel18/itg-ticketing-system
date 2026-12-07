@@ -6,6 +6,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.10] - 2026-12-07
+
+### Added
+- **Email notification system (v2 #9):** new `notifications` module.
+  - **Models:** `SmtpSettings` (singleton; host/port/secure/user, AES-256-GCM
+    encrypted `passwordEnc` + bcrypt `passwordHash`, fromEmail/fromName),
+    `EmailTemplate` (unique `eventKey`, subject/body with `{{placeholders}}`,
+    enabled flag; 3 defaults seeded), `EmailMessage` (auditable outbox of
+    SENT/FAILED deliveries with error text).
+  - **Triggers (user-confirmed scope):** `TICKET_CREATED` → requester,
+    `TICKET_ASSIGNED` → new assignee, `TICKET_STATUS_CHANGED` → requester
+    (statuses up to and including `RESOLVED`; `CLOSED` excluded).
+  - **Skip semantics:** while SMTP host or from-email is empty, notifications
+    are skipped entirely (no outbox rows). Delivery failures are recorded as
+    `FAILED` rows and never break the ticket operation (fire-and-forget).
+  - **GraphQL:** `smtpSettings` query, `updateSmtpSettings` mutation
+    (`email.settingsManage`), `emailTemplates` query + `updateEmailTemplate`
+    mutation (`email.settingsManage`), `emailOutbox` query
+    (`email.outboxRead`). Passwords are never returned — only `hasPassword`.
+- New permissions `email.settingsManage` (ADMIN baseline) and
+  `email.outboxRead` (ADMIN baseline); seeded catalog updated.
+- Dependency: `nodemailer` (+ `@types/nodemailer` dev).
+
 ## [2.0.0-dev.9] - 2026-12-07
 
 ### Added

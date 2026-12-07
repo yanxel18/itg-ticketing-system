@@ -2,11 +2,14 @@ import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import type {
   AuditLogEntry,
+  EmailMessage,
+  EmailTemplate,
   EnterpriseTicket,
   Environment,
   ManagedUser,
   ResponseMacro,
   RoutingRule,
+  SmtpSettings,
   SubtaskItem,
   TicketCategory,
   TicketPriority,
@@ -118,6 +121,26 @@ interface TicketState {
   // ---- Profile (v2 #11) ----
   changeMyPassword: (currentPassword: string, newPassword: string) => Promise<void>;
 
+  // ---- Email notifications (v2 #9) ----
+  smtpSettings: SmtpSettings | null;
+  emailTemplates: EmailTemplate[];
+  emailOutbox: EmailMessage[];
+  refreshEmailSettings: () => Promise<void>;
+  saveSmtpSettings: (input: {
+    host?: string;
+    port?: number;
+    secure?: boolean;
+    user?: string;
+    password?: string;
+    fromEmail?: string;
+    fromName?: string;
+  }) => Promise<void>;
+  saveEmailTemplate: (
+    id: string,
+    patch: { subject?: string; body?: string; enabled?: boolean },
+  ) => Promise<void>;
+  refreshEmailOutbox: () => Promise<void>;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -184,6 +207,9 @@ export const useTicketStore = create<TicketState>()(
     currentUser: CURRENT_USER,
     macros: SEED_MACROS,
     routingRules: SEED_ROUTING_RULES,
+    smtpSettings: null,
+    emailTemplates: [],
+    emailOutbox: [],
     toasts: [],
     activeView: 'all',
     selectedTicketId: null,
@@ -697,6 +723,62 @@ export const useTicketStore = create<TicketState>()(
       }
     },
 
+    refreshEmailSettings: async () => {
+      if (!get().apiConnected()) return;
+      const [smtpSettings, emailTemplates] = await Promise.all([
+        api.apiFetchSmtpSettings(),
+        api.apiFetchEmailTemplates(),
+      ]);
+      if (!get().apiConnected()) return; // session ended mid-flight
+      set((s) => { s.smtpSettings = smtpSettings; s.emailTemplates = emailTemplates; });
+    },
+
+    saveSmtpSettings: async (input) => {
+      if (!get().apiConnected()) {
+        throw new Error('Email settings require an API connection');
+      }
+      try {
+        const smtpSettings = await api.apiUpdateSmtpSettings(input);
+        if (get().apiConnected()) set((s) => { s.smtpSettings = smtpSettings; });
+        get().pushToast('SMTP settings saved', 'success');
+      } catch (err) {
+        get().pushToast(
+          `Save SMTP settings failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+
+    saveEmailTemplate: async (id, patch) => {
+      if (!get().apiConnected()) {
+        throw new Error('Template editing requires an API connection');
+      }
+      try {
+        const updated = await api.apiUpdateEmailTemplate(id, patch);
+        if (get().apiConnected()) {
+          set((s) => {
+            const idx = s.emailTemplates.findIndex((t) => t.id === id);
+            if (idx >= 0) s.emailTemplates[idx] = updated;
+          });
+        }
+        get().pushToast('Template saved', 'success');
+      } catch (err) {
+        get().pushToast(
+          `Save template failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+
+    refreshEmailOutbox: async () => {
+      if (!get().apiConnected()) return;
+      const emailOutbox = await api.apiFetchEmailOutbox();
+      if (!get().apiConnected()) return;
+      set((s) => { s.emailOutbox = emailOutbox; });
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -756,6 +838,9 @@ export const useTicketStore = create<TicketState>()(
         s.users = [];
         s.macros = [];
         s.routingRules = [];
+        s.smtpSettings = null;
+        s.emailTemplates = [];
+        s.emailOutbox = [];
         s.selectedTicketId = null;
         s.createModalOpen = false;
         s.bulkSelection = [];

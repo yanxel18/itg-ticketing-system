@@ -26,6 +26,9 @@ export function createPrismaMock() {
     routingRule: model(),
     permission: model(),
     permissionAssignment: model(),
+    smtpSettings: model(),
+    emailTemplate: model(),
+    emailMessage: model(),
   };
 }
 

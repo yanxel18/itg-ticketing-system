@@ -14,6 +14,7 @@ export default defineConfig({
         'src/**/users.types.ts',
         'src/**/macros.types.ts',
         'src/**/routing.types.ts',
+        'src/**/notifications.types.ts',
         // NestJS GraphQL decorators: class bodies are metadata declarations
         // executed by the Nest factory, not by unit tests.
         'src/auth/auth.resolver.ts',
@@ -22,6 +23,7 @@ export default defineConfig({
         'src/users/users.resolver.ts',
         'src/macros/macros.resolver.ts',
         'src/routing/routing.resolver.ts',
+        'src/notifications/notifications.resolver.ts',
       ],
       thresholds: {
         lines: 90,

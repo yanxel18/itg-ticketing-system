@@ -1,5 +1,6 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { DEFAULT_TEMPLATES } from '../src/notifications/notifications.service';
 
 const prisma = new PrismaClient();
 
@@ -37,7 +38,7 @@ async function main() {
     'ticket.bulkUpdate', 'comment.create', 'comment.editOwn', 'comment.editAny',
     'comment.deleteAny', 'comment.readInternal', 'subtask.manage', 'macro.read',
     'macro.manage', 'routing.read', 'routing.manage', 'user.manage', 'permission.manage',
-    'audit.read',
+    'audit.read', 'email.settingsManage', 'email.outboxRead',
   ];
   const permissions: Record<string, any> = {};
   for (const key of permissionKeys) {
@@ -397,6 +398,15 @@ async function main() {
   } else {
     // eslint-disable-next-line no-console
     console.log('Tickets already present; skipping ticket seed.');
+  }
+
+  // ---- Email notification templates (v2 #9) ----
+  for (const t of DEFAULT_TEMPLATES) {
+    await prisma.emailTemplate.upsert({
+      where: { eventKey: t.eventKey },
+      update: {},
+      create: t,
+    });
   }
 
   // eslint-disable-next-line no-console

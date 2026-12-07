@@ -123,7 +123,39 @@ export interface RoutingRule {
   slaTargetMinutes: number;
 }
 
-export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'users' | 'profile' | 'admin' | 'changelog';
+/** v2 #9: email notification settings (SMTP password never leaves the server). */
+export interface SmtpSettings {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  hasPassword: boolean;
+  fromEmail: string;
+  fromName: string;
+}
+
+export interface EmailTemplate {
+  id: string;
+  eventKey: string;
+  name: string;
+  subject: string;
+  body: string;
+  enabled: boolean;
+}
+
+export interface EmailMessage {
+  id: string;
+  eventKey: string;
+  ticketId: string | null;
+  to: string;
+  subject: string;
+  body: string;
+  status: 'SENT' | 'FAILED';
+  error: string | null;
+  createdAt: string;
+}
+
+export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'users' | 'profile' | 'admin' | 'email' | 'changelog';
 
 export interface Toast {
   id: string;

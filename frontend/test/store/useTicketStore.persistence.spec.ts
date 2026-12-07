@@ -585,3 +585,112 @@ describe('profile (v2 #11)', () => {
     expect(api.apiChangeMyPassword).not.toHaveBeenCalled();
   });
 });
+
+describe('email notifications (v2 #9)', () => {
+  const smtpFixture = {
+    host: 'smtp.acmecorp.com',
+    port: 587,
+    secure: false,
+    user: 'alerts',
+    hasPassword: false,
+    fromEmail: 'itsm@acmecorp.com',
+    fromName: 'ITSM',
+  };
+  const templateFixture = {
+    id: 'tpl-1',
+    eventKey: 'TICKET_CREATED',
+    name: 'Ticket created confirmation',
+    subject: '[{{ticketNumber}}] received',
+    body: 'Hello {{recipientName}}',
+    enabled: true,
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+    vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+    vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
+    vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+    vi.mocked(api.apiFetchUsers).mockResolvedValue([]);
+    useTicketStore.setState({
+      tickets: [],
+      smtpSettings: null,
+      emailTemplates: [],
+      emailOutbox: [],
+      toasts: [],
+    });
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+  });
+
+  it('refreshEmailSettings loads SMTP settings and templates', async () => {
+    vi.mocked(api.apiFetchSmtpSettings).mockResolvedValue(smtpFixture);
+    vi.mocked(api.apiFetchEmailTemplates).mockResolvedValue([templateFixture]);
+    await useTicketStore.getState().refreshEmailSettings();
+    expect(useTicketStore.getState().smtpSettings).toEqual(smtpFixture);
+    expect(useTicketStore.getState().emailTemplates).toEqual([templateFixture]);
+  });
+
+  it('refreshEmailSettings is a no-op when disconnected', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken(null);
+    await useTicketStore.getState().refreshEmailSettings();
+    expect(api.apiFetchSmtpSettings).not.toHaveBeenCalled();
+  });
+
+  it('saveSmtpSettings stores the result and toasts', async () => {
+    vi.mocked(api.apiUpdateSmtpSettings).mockResolvedValue({ ...smtpFixture, host: 'new.smtp' });
+    await useTicketStore.getState().saveSmtpSettings({ host: 'new.smtp' });
+    expect(api.apiUpdateSmtpSettings).toHaveBeenCalledWith({ host: 'new.smtp' });
+    expect(useTicketStore.getState().smtpSettings?.host).toBe('new.smtp');
+    expect(useTicketStore.getState().toasts.map((t) => t.message)).toContain('SMTP settings saved');
+  });
+
+  it('saveSmtpSettings throws when disconnected', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken(null);
+    await expect(useTicketStore.getState().saveSmtpSettings({ host: 'x' })).rejects.toThrow(
+      /API connection/,
+    );
+  });
+
+  it('saveEmailTemplate updates the template in place', async () => {
+    vi.mocked(api.apiFetchEmailTemplates).mockResolvedValue([templateFixture]);
+    await useTicketStore.getState().refreshEmailSettings();
+    vi.mocked(api.apiUpdateEmailTemplate).mockResolvedValue({
+      ...templateFixture,
+      subject: 'updated subject',
+    });
+    await useTicketStore.getState().saveEmailTemplate('tpl-1', { subject: 'updated subject' });
+    expect(useTicketStore.getState().emailTemplates[0].subject).toBe('updated subject');
+    expect(useTicketStore.getState().toasts.map((t) => t.message)).toContain('Template saved');
+  });
+
+  it('saveEmailTemplate throws when disconnected', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken(null);
+    await expect(
+      useTicketStore.getState().saveEmailTemplate('tpl-1', { subject: 'x' }),
+    ).rejects.toThrow(/API connection/);
+  });
+
+  it('refreshEmailOutbox loads the outbox', async () => {
+    vi.mocked(api.apiFetchEmailOutbox).mockResolvedValue([]);
+    await useTicketStore.getState().refreshEmailOutbox();
+    expect(api.apiFetchEmailOutbox).toHaveBeenCalled();
+    expect(useTicketStore.getState().emailOutbox).toEqual([]);
+  });
+
+  it('logout wipes email settings, templates and outbox', async () => {
+    useTicketStore.setState({
+      smtpSettings: smtpFixture,
+      emailTemplates: [templateFixture],
+      emailOutbox: [],
+    });
+    useTicketStore.getState().logout();
+    const s = useTicketStore.getState();
+    expect(s.smtpSettings).toBeNull();
+    expect(s.emailTemplates).toEqual([]);
+    expect(s.emailOutbox).toEqual([]);
+  });
+});

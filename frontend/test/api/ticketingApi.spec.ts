@@ -333,4 +333,18 @@ describe('ticketingApi', () => {
       expect(mutateMock.mock.calls[1][0].variables).toEqual({ userId: 'u1', permissionKey: 'email.outboxRead' });
     });
   });
+
+  describe('analytics (v2 #15b)', () => {
+    it('apiFetchAnalytics returns the summary payload', async () => {
+      const summary = { total: 5, open: 2, resolution: { samples: 3 } };
+      queryMock.mockResolvedValue({ data: { analytics: summary } });
+      await expect(api.apiFetchAnalytics()).resolves.toEqual(summary);
+    });
+
+    it('apiFetchAnalytics passes the range window as a variable', async () => {
+      queryMock.mockResolvedValue({ data: { analytics: { total: 0 } } });
+      await api.apiFetchAnalytics(90);
+      expect(queryMock.mock.calls[0][0].variables).toEqual({ rangeDays: 90 });
+    });
+  });
 });

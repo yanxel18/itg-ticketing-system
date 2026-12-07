@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.12',
+    date: '2026-12-08',
+    title: 'Analytics dashboard',
+    items: [
+      { type: 'added', text: 'New "Analytics Dashboard" page with recharts: KPI cards, created-vs-resolved trend, SLA-compliance gauge, status & priority donuts, resolution-time stats, category and per-agent workload charts. Selectable 7/30/90-day range.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.11',
     date: '2026-12-07',
     title: 'Settings page',

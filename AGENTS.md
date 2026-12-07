@@ -124,6 +124,27 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-08 — v2 #15b: Analytics dashboard ✅
+- **Backend:** new `analytics` module. `AnalyticsService.summary(rangeDays)`
+  aggregates totals + status/priority/category mixes, a continuous
+  created-vs-resolved trend (resolution derived from audit-log `→ Resolved`
+  transitions), per-agent workload, SLA met/breached, and resolution-time
+  stats. New `analytics(rangeDays)` GraphQL query guarded by a new
+  `analytics.read` permission (ADMIN + AGENT baseline; seed updated).
+- **Frontend:** new "Analytics Dashboard" view (`AnalyticsView.tsx`) built
+  on **recharts** — KPI cards, trend area chart, SLA gauge, status &
+  priority donuts, resolution-time stats, category bars, per-agent workload
+  bars, 7/30/90-day range selector. Store state `analytics` +
+  `refreshAnalytics`; logout wipes it. CSAT omitted (not in data model).
+- **Tests:** backend 202/202 (94.9% stmts), frontend 168/168 (94.6% stmts)
+  — gates met; frontend build OK.
+- **Runtime-verified:** GraphQL — admin gets full summary (10 tickets,
+  mixes, trend, workload, resolution 310m); requester blocked
+  (`Missing permissions: analytics.read`); agent allowed. Browser — nav item
+  present, all charts render with live data, range switch 7/30/90 works,
+  screenshot confirms visual layout.
+- Docs: CHANGELOGs + in-app `changelog.ts` (`2.0.0-dev.12`); TODO_V2 #15b ✅.
+
 ### 2026-12-07 — v2 #16: Settings page ✅
 - **Backend:** `PermissionsService.listRoleGrants` (DB-read baseline grants
   per role) + `listUserGrantOverview` (users with explicit grant keys);

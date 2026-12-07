@@ -18,6 +18,7 @@ import { MacrosModule } from './macros/macros.module';
 import { RoutingModule } from './routing/routing.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './permissions/guards/permissions.guard';
 
@@ -56,6 +57,7 @@ import { PermissionsGuard } from './permissions/guards/permissions.guard';
     MacrosModule,
     RoutingModule,
     NotificationsModule,
+    AnalyticsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

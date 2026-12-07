@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
 import type {
+  AnalyticsSummary,
   AuditLogEntry,
   EmailMessage,
   EmailTemplate,
@@ -151,6 +152,11 @@ interface TicketState {
   grantPermission: (userId: string, permissionKey: string) => Promise<void>;
   revokePermission: (userId: string, permissionKey: string) => Promise<void>;
 
+  // ---- Analytics dashboard (v2 #15b) ----
+  analytics: AnalyticsSummary | null;
+  analyticsLoading: boolean;
+  refreshAnalytics: (rangeDays?: number) => Promise<void>;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -223,6 +229,8 @@ export const useTicketStore = create<TicketState>()(
     permissionKeys: [],
     roleGrants: [],
     userGrantOverview: [],
+    analytics: null,
+    analyticsLoading: false,
     toasts: [],
     activeView: 'all',
     selectedTicketId: null,
@@ -837,6 +845,25 @@ export const useTicketStore = create<TicketState>()(
       }
     },
 
+    refreshAnalytics: async (rangeDays = 30) => {
+      if (!get().apiConnected()) return;
+      set((s) => { s.analyticsLoading = true; });
+      try {
+        const analytics = await api.apiFetchAnalytics(rangeDays);
+        if (!get().apiConnected()) return; // session ended mid-flight
+        set((s) => { s.analytics = analytics; });
+      } catch (err) {
+        if (get().apiConnected()) {
+          get().pushToast(
+            `Analytics load failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+            'error',
+          );
+        }
+      } finally {
+        if (get().apiConnected()) set((s) => { s.analyticsLoading = false; });
+      }
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -902,6 +929,8 @@ export const useTicketStore = create<TicketState>()(
         s.permissionKeys = [];
         s.roleGrants = [];
         s.userGrantOverview = [];
+        s.analytics = null;
+        s.analyticsLoading = false;
         s.selectedTicketId = null;
         s.createModalOpen = false;
         s.bulkSelection = [];

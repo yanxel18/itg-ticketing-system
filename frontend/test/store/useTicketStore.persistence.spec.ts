@@ -777,3 +777,74 @@ describe('settings page permissions (v2 #16)', () => {
     expect(s.userGrantOverview).toEqual([]);
   });
 });
+
+describe('analytics dashboard (v2 #15b)', () => {
+  const analyticsFixture = {
+    total: 10,
+    open: 3,
+    inProgress: 2,
+    resolved: 3,
+    closed: 2,
+    slaMet: 4,
+    slaBreached: 1,
+    byStatus: [{ key: 'OPEN', count: 3 }],
+    byPriority: [{ key: 'HIGH', count: 5 }],
+    byCategory: [{ key: 'NETWORK_VPN', count: 4 }],
+    trend: [{ day: '2026-12-08', created: 3, resolved: 1 }],
+    agentWorkload: [{ agentId: 'a1', name: 'Kenji', open: 2, resolvedOrClosed: 1 }],
+    resolution: { averageMinutes: 60, medianMinutes: 55, fastestMinutes: 20, slowestMinutes: 120, samples: 5 },
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+    vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+    vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
+    vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+    vi.mocked(api.apiFetchUsers).mockResolvedValue([]);
+    useTicketStore.setState({ tickets: [], analytics: null, analyticsLoading: false, toasts: [] });
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+  });
+
+  it('refreshAnalytics loads the summary and clears the loading flag', async () => {
+    vi.mocked(api.apiFetchAnalytics).mockResolvedValue(analyticsFixture);
+    await useTicketStore.getState().refreshAnalytics(30);
+    expect(api.apiFetchAnalytics).toHaveBeenCalledWith(30);
+    const s = useTicketStore.getState();
+    expect(s.analytics).toEqual(analyticsFixture);
+    expect(s.analyticsLoading).toBe(false);
+  });
+
+  it('refreshAnalytics sets loading true while in flight', async () => {
+    let resolveFn: (v: typeof analyticsFixture) => void = () => {};
+    vi.mocked(api.apiFetchAnalytics).mockReturnValue(new Promise((res) => { resolveFn = res; }));
+    const promise = useTicketStore.getState().refreshAnalytics();
+    expect(useTicketStore.getState().analyticsLoading).toBe(true);
+    resolveFn(analyticsFixture);
+    await promise;
+    expect(useTicketStore.getState().analyticsLoading).toBe(false);
+  });
+
+  it('refreshAnalytics is a no-op when disconnected', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken(null);
+    await useTicketStore.getState().refreshAnalytics();
+    expect(api.apiFetchAnalytics).not.toHaveBeenCalled();
+  });
+
+  it('refreshAnalytics surfaces failures as toasts', async () => {
+    vi.mocked(api.apiFetchAnalytics).mockRejectedValue(new Error('boom'));
+    await useTicketStore.getState().refreshAnalytics();
+    expect(useTicketStore.getState().toasts.map((t) => t.message)).toContain('Analytics load failed: boom');
+    expect(useTicketStore.getState().analyticsLoading).toBe(false);
+  });
+
+  it('logout wipes analytics state', async () => {
+    useTicketStore.setState({ analytics: analyticsFixture });
+    useTicketStore.getState().logout();
+    const s = useTicketStore.getState();
+    expect(s.analytics).toBeNull();
+    expect(s.analyticsLoading).toBe(false);
+  });
+});

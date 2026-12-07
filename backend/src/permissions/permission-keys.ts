@@ -31,6 +31,8 @@ export const PERMISSIONS = {
   // Email notifications (v2 #9)
   EMAIL_SETTINGS_MANAGE: 'email.settingsManage',
   EMAIL_OUTBOX_READ: 'email.outboxRead',
+  // Analytics dashboard (v2 #15b)
+  ANALYTICS_READ: 'analytics.read',
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -51,6 +53,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
     PERMISSIONS.MACRO_READ,
     PERMISSIONS.ROUTING_READ,
     PERMISSIONS.AUDIT_READ,
+    PERMISSIONS.ANALYTICS_READ,
   ],
   REQUESTER: [
     PERMISSIONS.TICKET_READ,

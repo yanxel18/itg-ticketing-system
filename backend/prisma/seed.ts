@@ -38,7 +38,7 @@ async function main() {
     'ticket.bulkUpdate', 'comment.create', 'comment.editOwn', 'comment.editAny',
     'comment.deleteAny', 'comment.readInternal', 'subtask.manage', 'macro.read',
     'macro.manage', 'routing.read', 'routing.manage', 'user.manage', 'permission.manage',
-    'audit.read', 'email.settingsManage', 'email.outboxRead',
+    'audit.read', 'email.settingsManage', 'email.outboxRead', 'analytics.read',
   ];
   const permissions: Record<string, any> = {};
   for (const key of permissionKeys) {
@@ -55,7 +55,7 @@ async function main() {
     AGENT: [
       'ticket.read', 'ticket.create', 'ticket.update', 'ticket.assign', 'ticket.bulkUpdate',
       'comment.create', 'comment.editOwn', 'comment.readInternal', 'subtask.manage',
-      'macro.read', 'routing.read', 'audit.read',
+      'macro.read', 'routing.read', 'audit.read', 'analytics.read',
     ],
     REQUESTER: ['ticket.read', 'ticket.create', 'comment.create', 'comment.editOwn', 'macro.read'],
   };

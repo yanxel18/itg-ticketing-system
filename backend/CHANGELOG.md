@@ -6,6 +6,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.12] - 2026-12-08
+
+### Added
+- **Analytics dashboard backend (v2 #15b):** new `analytics(rangeDays)` query
+  guarded by the new `analytics.read` permission (ADMIN + AGENT baseline).
+  Aggregates totals, status/priority/category mixes, a continuous
+  created-vs-resolved trend, per-agent workload, SLA met/breached counts,
+  and resolution-time statistics (derived from audit-log transitions).
+
+### Changed
+- New `analytics.read` permission key added to the catalog and AGENT
+  baseline (ADMIN inherits all keys). Seed updated accordingly.
+
 ## [2.0.0-dev.11] - 2026-12-07
 
 ### Added

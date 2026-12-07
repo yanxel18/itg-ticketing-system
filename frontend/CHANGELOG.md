@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.12] - 2026-12-08
+
+### Added
+- **Analytics dashboard (v2 #15b):** new "Analytics Dashboard" sidebar view
+  built on recharts — KPI cards (totals, open, resolved, avg resolution), a
+  created-vs-resolved trend area chart, SLA-compliance gauge, status &
+  priority donut charts, resolution-time stats, category breakdown bars, and
+  per-agent workload bars. Selectable 7/30/90-day range. CSAT is omitted
+  (not in the data model).
+
 ## [2.0.0-dev.11] - 2026-12-07
 
 ### Added

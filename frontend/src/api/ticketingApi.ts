@@ -18,6 +18,7 @@ import {
   type GqlUser,
 } from './mappers';
 import type {
+  AnalyticsSummary,
   EmailMessage,
   EmailTemplate,
   EnterpriseTicket,
@@ -625,4 +626,34 @@ export async function apiRevokePermission(userId: string, permissionKey: string)
     variables: { userId, permissionKey },
   });
   return result.data!.revokePermission;
+}
+
+// ---- Analytics (v2 #15b) ----
+
+const ANALYTICS_FIELDS = `
+  total
+  open
+  inProgress
+  resolved
+  closed
+  slaMet
+  slaBreached
+  byStatus { key count }
+  byPriority { key count }
+  byCategory { key count }
+  trend { day created resolved }
+  agentWorkload { agentId name open resolvedOrClosed }
+  resolution { averageMinutes medianMinutes fastestMinutes slowestMinutes samples }
+`;
+
+export async function apiFetchAnalytics(rangeDays = 30): Promise<AnalyticsSummary> {
+  const result = await apolloClient.query<{ analytics: AnalyticsSummary }>({
+    query: gql`
+      query Analytics($rangeDays: Int) {
+        analytics(rangeDays: $rangeDays) { ${ANALYTICS_FIELDS} }
+      }
+    `,
+    variables: { rangeDays },
+  });
+  return result.data!.analytics;
 }

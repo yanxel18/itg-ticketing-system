@@ -115,6 +115,9 @@ interface TicketState {
   updateUser: (id: string, patch: UserUpsertInput) => Promise<void>;
   deleteUser: (id: string) => Promise<void>;
 
+  // ---- Profile (v2 #11) ----
+  changeMyPassword: (currentPassword: string, newPassword: string) => Promise<void>;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -672,6 +675,22 @@ export const useTicketStore = create<TicketState>()(
       } catch (err) {
         get().pushToast(
           `Delete user failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        throw err;
+      }
+    },
+
+    changeMyPassword: async (currentPassword, newPassword) => {
+      if (!get().apiConnected()) {
+        throw new Error('Password changes require an API connection');
+      }
+      try {
+        await api.apiChangeMyPassword(currentPassword, newPassword);
+        get().pushToast('Password changed', 'success');
+      } catch (err) {
+        get().pushToast(
+          `Password change failed: ${err instanceof Error ? err.message : 'unknown error'}`,
           'error',
         );
         throw err;

@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.7] - 2026-12-07
+
+### Added
+- **User profile view** (v2 #11): new "My Profile" view (Sidebar) showing the signed-in user's account details (name, email, username, base, role, department) and a change-password form. Available to every signed-in user; the form requires the current password, a minimum-8-character new password, and confirmation. When disconnected the form is replaced with a sign-in notice.
+- `apiChangeMyPassword` API function; store action `changeMyPassword` (throws when disconnected, pushes success/error toasts). `apiLogin`/`apiMe` now fetch `username` and `base` so the profile can display them.
+
 ## [2.0.0-dev.6] - 2026-12-07
 
 ### Added

@@ -19,6 +19,10 @@ export interface UserProfile {
   department: string;
   avatarInitials: string;
   onlineStatus: 'online' | 'busy' | 'offline';
+  /** GID-format username (e.g. jt0191340); present for API-backed sessions. */
+  username?: string | null;
+  /** Business unit base (JTY/CGTY/KKTY/MSTY/CCTY); API-backed sessions only. */
+  base?: string | null;
 }
 
 /** Business unit bases (v2 #10 user management). */
@@ -119,7 +123,7 @@ export interface RoutingRule {
   slaTargetMinutes: number;
 }
 
-export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'users' | 'admin' | 'changelog';
+export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'users' | 'profile' | 'admin' | 'changelog';
 
 export interface Toast {
   id: string;

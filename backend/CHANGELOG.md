@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.7] - 2026-12-07
+
+### Added
+- **Self-service password change (v2 #11):** new authenticated `changeMyPassword(currentPassword, newPassword)` mutation. Verifies the current password with `bcrypt.compare` (401 "Current password is incorrect" on mismatch), enforces the shared strong-password rules (`assertStrongPassword` from the users module), and re-hashes with bcrypt. `AuthUser` now exposes `username` and `base`.
+
 ## [2.0.0-dev.6] - 2026-12-07
 
 ### Added

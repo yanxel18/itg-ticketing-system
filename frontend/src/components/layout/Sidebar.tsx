@@ -15,6 +15,7 @@ import {
   UserRound,
   Users,
   X,
+  Mail,
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
 import type { ViewKey } from '../../types/ticketing';
@@ -28,6 +29,7 @@ const NAV_ITEMS: { key: ViewKey; label: string; icon: typeof Inbox }[] = [
   { key: 'users', label: 'User Management', icon: Users },
   { key: 'profile', label: 'My Profile', icon: UserRound },
   { key: 'admin', label: 'Macros & Admin Config', icon: Settings2 },
+  { key: 'email', label: 'Email Notifications', icon: Mail },
   { key: 'changelog', label: 'Changelog', icon: History },
 ];
 
@@ -59,6 +61,7 @@ export default function Sidebar() {
     users: 0,
     profile: 0,
     admin: 0,
+    email: 0,
     changelog: 0,
   };
 

@@ -1,3 +1,19 @@
+## Tool Calling Rules
+- STRICT TOOL REGISTRY: You MUST ONLY call tools explicitly defined in the `<tools>` list provided in the system prompt.
+- NEVER invent or guess tool names like `read`, `write`, `edit`, `bash`, or `grep` unless they are literally listed in `<tools>`.
+- Use VS Code's exact tool names (such as `read_file`, `replace_string_in_file`, `run_in_terminal`, `file_search`, `grep_search`) as defined in your available tool schema.
+- THIS RUNTIME (Copilot SDK in VS Code): the exact registered tools are
+  `view` (files/ranges/directories), `edit`, `create`, `grep`, `glob`,
+  `semantic_search`, `powershell`, `sql`, `session_store_sql`, `web_fetch`,
+  `web_search`, `ask_user`, `problems`, `task`, and the canvas/browser/GitHub
+  tools. There is NO `read`, `write`, `run`, or `bash` tool — never write
+  them, not even as text. Reading a file ALWAYS uses `view` (with
+  `view_range` for large files); editing ALWAYS uses `edit`/`create`;
+  shell ALWAYS uses `powershell`.
+- Before every tool call, verify the name exists in the registry above. If
+  unsure which tool fits, use `view`/`grep`/`powershell` — nothing else.
+
+
 # AGENTS.md — Enterprise ITSM Ticketing System
 
 > **RULE FOR ALL AGENTS:** After completing **every task**, update this file's
@@ -90,11 +106,50 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 - Permission keys are canonical in `backend/src/permissions/permission-keys.ts`.
 - GraphQL resolvers are thin; business logic lives in services.
 
+## Conventions
+
+- **🚫 NO LEAKED TOOL CALLS — ZERO TOLERANCE.** Never write tool
+  invocations as text in a response (`<function=...>`, `<tool_call>`,
+  `read(...)`, JSON tool blobs, etc.) — not even as illustration, not even
+  when quoting. Tools are invoked ONLY through the native tool-calling
+  interface. If you notice yourself about to type tool syntax, stop and
+  emit nothing instead. Violations here destroy user trust.
+- **Use the correct tool for the job.** Reading files/ranges/directories →
+  `view` (with `view_range` for large files). Never `read`/`cat`/`type`
+  prose-stand-ins or shell dumps for files the `view` tool can serve.
+
 ## Task Log
 
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-07 — v2 #9: Email notification system ✅
+- **Scope (user-confirmed):** created → requester; assigned → new assignee;
+  status change up to RESOLVED → requester (CLOSED excluded). **Skip entirely
+  until SMTP is configured** (no outbox rows while unconfigured).
+- **Backend:** new `notifications` module — `SmtpSettings` (singleton; SMTP
+  password AES-256-GCM encrypted via `SMTP_ENC_KEY` env or dev fallback key,
+  never exposed via API — only `hasPassword`), `EmailTemplate` (3 seeded
+  defaults with `{{placeholders}}` rendering), `EmailMessage` (SENT/FAILED
+  audit outbox). Nodemailer transport built per-send. Dispatch is
+  fire-and-forget and never breaks ticket operations. New permissions
+  `email.settingsManage` / `email.outboxRead` (ADMIN baseline, seeded).
+  Triggers wired into `tickets.service.ts` create/update.
+- **Frontend:** new "Email Notifications" sidebar view (SMTP Server /
+  Templates / Outbox tabs) with status banner; API functions + store actions
+  (`refreshEmailSettings`, `saveSmtpSettings`, `saveEmailTemplate`,
+  `refreshEmailOutbox`); logout wipes email state.
+- **Tests:** backend 188/188 (notifications service + trigger tests,
+  coverage 94.71% stmts / 97% lines), frontend 151/151 (95.16% stmts, gate
+  met), build OK.
+- **Runtime-verified:** GraphQL — admin queries smtpSettings/templates/
+  outbox; requester gets 403 `email.settingsManage`; ticket creation while
+  unconfigured produces NO outbox row; with bogus SMTP configured, creation
+  records a FAILED row (ECONNREFUSED); verify tickets + outbox rows cleaned
+  up after. Browser — view renders, tabs work, templates list (3), outbox
+  empty-state, status banner toggles.
+- Docs: CHANGELOGs + in-app `changelog.ts` (`2.0.0-dev.10`); TODO_V2 #9 ✅.
 
 ### 2026-12-07 — Database audit + query-performance index ✅
 - **Audit scope:** `backend/prisma/schema.prisma` (indexes, foreign keys) and

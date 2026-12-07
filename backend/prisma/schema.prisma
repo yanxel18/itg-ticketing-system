@@ -220,3 +220,60 @@ model RoutingRule {
 
   @@map("routing_rules")
 }
+
+/// Singleton SMTP configuration (v2 #9 email notifications).
+/// When `host` or `fromEmail` is empty the mailer is disabled and
+/// notifications are skipped entirely.
+model SmtpSettings {
+  id           Int      @id @default(1)
+  host         String   @default("")
+  port         Int      @default(587)
+  secure       Boolean  @default(false)
+  user         String   @default("")
+  /// AES-256-GCM encrypted SMTP password (needed to send auth). Empty = no auth.
+  passwordEnc  String   @default("")
+  /// Bcrypt hash mirroring passwordEnc; only for "is a password set" checks.
+  passwordHash String   @default("")
+  fromEmail    String   @default("")
+  fromName     String   @default("ITSM Ticketing")
+  updatedAt    DateTime @updatedAt
+
+  @@map("smtp_settings")
+}
+
+/// Editable notification email templates (v2 #9).
+/// Subject/body support {{placeholders}} rendered from event data.
+model EmailTemplate {
+  id        String   @id @default(uuid())
+  /// Event key: TICKET_CREATED | TICKET_ASSIGNED | TICKET_STATUS_CHANGED
+  eventKey  String   @unique
+  name      String
+  subject   String
+  body      String   @db.Text
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@map("email_templates")
+}
+
+/// Auditable record of every sent/skipped notification email (v2 #9).
+model EmailMessage {
+  id        String   @id @default(uuid())
+  eventKey  String
+  ticketId  String?
+  to        String
+  subject   String
+  body      String   @db.Text
+  status    EmailDeliveryStatus
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([createdAt(sort: Desc)])
+  @@map("email_messages")
+}
+
+enum EmailDeliveryStatus {
+  SENT
+  FAILED
+}

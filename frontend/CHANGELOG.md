@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.10] - 2026-12-07
+
+### Added
+- **Email notifications (v2 #9):** new "Email Notifications" sidebar view with three tabs — **SMTP Server** (host/port/TLS/credentials/sender, status banner showing whether notifications are active), **Templates** (edit subject/body with `{{placeholders}}`, enable/disable per event: created, assigned, status change), and **Outbox** (audit log of sent/failed emails). Admin-only actions; the SMTP password is stored encrypted server-side and never displayed.
+
 ## [2.0.0-dev.9] - 2026-12-07
 
 ### Changed

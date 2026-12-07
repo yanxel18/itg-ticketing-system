@@ -28,6 +28,9 @@ export const PERMISSIONS = {
   USER_MANAGE: 'user.manage',
   PERMISSION_MANAGE: 'permission.manage',
   AUDIT_READ: 'audit.read',
+  // Email notifications (v2 #9)
+  EMAIL_SETTINGS_MANAGE: 'email.settingsManage',
+  EMAIL_OUTBOX_READ: 'email.outboxRead',
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

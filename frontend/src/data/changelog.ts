@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.10',
+    date: '2026-12-07',
+    title: 'Email notifications',
+    items: [
+      { type: 'added', text: 'New "Email Notifications" page: SMTP server settings, editable notification templates (ticket created / assigned / status change), and an outbox audit log.' },
+      { type: 'changed', text: 'Ticket workflow events now send email notifications once an admin configures the SMTP server; until then emails are skipped.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.9',
     date: '2026-12-07',
     title: 'Under-the-hood tuning',

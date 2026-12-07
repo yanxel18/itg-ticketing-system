@@ -8,6 +8,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { PERMISSIONS } from '../permissions/permission-keys';
+import { NotificationsService, NOTIFY_STATUSES } from '../notifications/notifications.service';
 
 export const TICKET_INCLUDE = {
   requester: true,
@@ -33,6 +34,7 @@ export class TicketsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly permissions: PermissionsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private buildWhere(filters: TicketFilters): Prisma.TicketWhereInput {
@@ -123,6 +125,7 @@ export class TicketsService {
       include: TICKET_INCLUDE,
     });
     await this.log(ticket.id, requesterId, 'Created ticket via Service Portal');
+    this.notifyTicketCreated(ticket);
     return ticket;
   }
 
@@ -153,6 +156,7 @@ export class TicketsService {
     if (changes.length > 0) {
       await this.log(id, actorId, changes.join(', '));
     }
+    this.notifyTicketUpdated(existing, ticket);
     return ticket;
   }
 
@@ -161,6 +165,81 @@ export class TicketsService {
     if (!existing) throw new NotFoundException(`Ticket ${id} not found`);
     await this.prisma.ticket.delete({ where: { id } });
     return true;
+  }
+
+  // ---- Email notifications (v2 #9) ----
+
+  private async requesterEmail(ticket: { requesterId: string }): Promise<string> {
+    const requester = await this.prisma.user.findUnique({
+      where: { id: ticket.requesterId },
+      select: { email: true },
+    });
+    return requester?.email ?? '';
+  }
+
+  private notifyTicketCreated(ticket: any): void {
+    void (async () => {
+      const to = await this.requesterEmail(ticket);
+      await this.notifications.notify(
+        'TICKET_CREATED',
+        to,
+        {
+          recipientName: ticket.requester?.name ?? '',
+          ticketNumber: ticket.ticketNumber,
+          subject: ticket.subject,
+          priority: ticket.priority,
+          status: ticket.status,
+          category: ticket.category,
+        },
+        ticket.id,
+      );
+    })();
+  }
+
+  private notifyTicketUpdated(before: any, after: any): void {
+    void (async () => {
+      // Assignment → email the (new) assignee.
+      if (after.assigneeId && after.assigneeId !== before.assigneeId) {
+        const assignee = await this.prisma.user.findUnique({
+          where: { id: after.assigneeId },
+          select: { email: true, name: true },
+        });
+        if (assignee?.email) {
+          await this.notifications.notify(
+            'TICKET_ASSIGNED',
+            assignee.email,
+            {
+              recipientName: assignee.name,
+              ticketNumber: after.ticketNumber,
+              subject: after.subject,
+              priority: after.priority,
+              status: after.status,
+              requesterName: after.requester?.name ?? '',
+            },
+            after.id,
+          );
+        }
+      }
+      // Status change up to Resolved → email the requester.
+      if (
+        after.status !== before.status &&
+        NOTIFY_STATUSES.includes(after.status)
+      ) {
+        const to = await this.requesterEmail(after);
+        await this.notifications.notify(
+          'TICKET_STATUS_CHANGED',
+          to,
+          {
+            recipientName: after.requester?.name ?? '',
+            ticketNumber: after.ticketNumber,
+            subject: after.subject,
+            oldStatus: before.status,
+            status: after.status,
+          },
+          after.id,
+        );
+      }
+    })();
   }
 
   async bulkUpdate(ids: string[], data: Record<string, any>, actorId: string) {

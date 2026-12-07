@@ -11,11 +11,18 @@ describe('TicketsService', () => {
   const permissions = {
     hasPermission: vi.fn(),
   };
+  const notifications = {
+    notify: vi.fn().mockResolvedValue(undefined),
+  };
   let service: TicketsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new TicketsService(prisma as any, permissions as any);
+    service = new TicketsService(
+      prisma as any,
+      permissions as any,
+      notifications as any,
+    );
   });
 
   describe('findAll', () => {
@@ -163,6 +170,140 @@ describe('TicketsService', () => {
       prisma.ticket.update.mockResolvedValue({ id: 't1' });
       await service.update('t1', { status: 'OPEN' }, 'agent-1');
       expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('email notification triggers (v2 #9)', () => {
+    // Notification dispatch is fire-and-forget; let microtasks flush.
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+
+    it('create notifies the requester (TICKET_CREATED)', async () => {
+      prisma.routingRule.findUnique.mockResolvedValue(null);
+      prisma.ticket.count.mockResolvedValue(0);
+      prisma.ticket.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({
+          id: 't1',
+          ...data,
+          requester: { name: 'Lena' },
+          ticketNumber: 'INC-4109',
+        }),
+      );
+      prisma.auditLog.create.mockResolvedValue({});
+      prisma.user.findUnique.mockResolvedValue({ email: 'lena@acmecorp.com' });
+      await service.create(
+        { subject: 'S', description: 'D', category: 'NETWORK_VPN' },
+        'req-1',
+      );
+      await flush();
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'TICKET_CREATED',
+        'lena@acmecorp.com',
+        expect.objectContaining({ ticketNumber: 'INC-4109', recipientName: 'Lena' }),
+        't1',
+      );
+    });
+
+    it('assignment notifies the new assignee (TICKET_ASSIGNED)', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 't1',
+        status: 'OPEN',
+        priority: 'LOW',
+        assigneeId: null,
+      });
+      prisma.ticket.update.mockResolvedValue({
+        id: 't1',
+        assigneeId: 'agent-9',
+        status: 'OPEN',
+        priority: 'LOW',
+        ticketNumber: 'INC-4109',
+        subject: 'S',
+        requester: { name: 'Lena' },
+      });
+      prisma.auditLog.create.mockResolvedValue({});
+      prisma.user.findUnique.mockResolvedValue({
+        email: 'kenji@acmecorp.com',
+        name: 'Kenji',
+      });
+      await service.update('t1', { assigneeId: 'agent-9' }, 'agent-1');
+      await flush();
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'TICKET_ASSIGNED',
+        'kenji@acmecorp.com',
+        expect.objectContaining({ recipientName: 'Kenji', requesterName: 'Lena' }),
+        't1',
+      );
+    });
+
+    it('status change to RESOLVED notifies the requester', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 't1',
+        status: 'IN_PROGRESS',
+        priority: 'LOW',
+        assigneeId: 'agent-9',
+      });
+      prisma.ticket.update.mockResolvedValue({
+        id: 't1',
+        status: 'RESOLVED',
+        assigneeId: 'agent-9',
+        priority: 'LOW',
+        ticketNumber: 'INC-4109',
+        subject: 'S',
+        requester: { name: 'Lena' },
+      });
+      prisma.auditLog.create.mockResolvedValue({});
+      prisma.user.findUnique.mockResolvedValue({ email: 'lena@acmecorp.com' });
+      await service.update('t1', { status: 'RESOLVED' }, 'agent-1');
+      await flush();
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'TICKET_STATUS_CHANGED',
+        'lena@acmecorp.com',
+        expect.objectContaining({ oldStatus: 'IN_PROGRESS', status: 'RESOLVED' }),
+        't1',
+      );
+    });
+
+    it('CLOSED is beyond Resolved and does not notify', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 't1',
+        status: 'RESOLVED',
+        priority: 'LOW',
+        assigneeId: 'agent-9',
+      });
+      prisma.ticket.update.mockResolvedValue({
+        id: 't1',
+        status: 'CLOSED',
+        assigneeId: 'agent-9',
+        priority: 'LOW',
+        ticketNumber: 'INC-4109',
+        subject: 'S',
+        requester: { name: 'Lena' },
+      });
+      prisma.auditLog.create.mockResolvedValue({});
+      await service.update('t1', { status: 'CLOSED' }, 'agent-1');
+      await flush();
+      expect(notifications.notify).not.toHaveBeenCalled();
+    });
+
+    it('no assignment change does not notify', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 't1',
+        status: 'OPEN',
+        priority: 'LOW',
+        assigneeId: 'agent-9',
+      });
+      prisma.ticket.update.mockResolvedValue({
+        id: 't1',
+        status: 'OPEN',
+        priority: 'HIGH',
+        assigneeId: 'agent-9',
+        ticketNumber: 'INC-4109',
+        subject: 'S',
+        requester: { name: 'Lena' },
+      });
+      prisma.auditLog.create.mockResolvedValue({});
+      await service.update('t1', { priority: 'HIGH' }, 'agent-1');
+      await flush();
+      expect(notifications.notify).not.toHaveBeenCalled();
     });
   });
 

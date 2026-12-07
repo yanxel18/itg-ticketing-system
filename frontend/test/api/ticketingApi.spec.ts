@@ -273,4 +273,39 @@ describe('ticketingApi', () => {
       });
     });
   });
+
+  describe('email notifications (v2 #9)', () => {
+    it('apiFetchSmtpSettings returns server settings', async () => {
+      const smtp = { host: 'smtp.x.com', port: 587, secure: false, user: 'u', hasPassword: true, fromEmail: 'a@b.c', fromName: 'ITSM' };
+      queryMock.mockResolvedValue({ data: { smtpSettings: smtp } });
+      await expect(api.apiFetchSmtpSettings()).resolves.toEqual(smtp);
+    });
+
+    it('apiUpdateSmtpSettings sends all provided fields', async () => {
+      const smtp = { host: 'smtp.x.com', port: 465, secure: true, user: 'u', hasPassword: true, fromEmail: 'a@b.c', fromName: 'ITSM' };
+      mutateMock.mockResolvedValue({ data: { updateSmtpSettings: smtp } });
+      const result = await api.apiUpdateSmtpSettings({ host: 'smtp.x.com', port: 465, secure: true, password: 'pw' });
+      expect(result.host).toBe('smtp.x.com');
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.password).toBe('pw');
+      expect(vars.port).toBe(465);
+    });
+
+    it('apiFetchEmailTemplates returns templates', async () => {
+      queryMock.mockResolvedValue({ data: { emailTemplates: [] } });
+      await expect(api.apiFetchEmailTemplates()).resolves.toEqual([]);
+    });
+
+    it('apiUpdateEmailTemplate sends only provided patch fields', async () => {
+      mutateMock.mockResolvedValue({ data: { updateEmailTemplate: { id: 't1' } } });
+      await api.apiUpdateEmailTemplate('t1', { enabled: false });
+      expect(mutateMock.mock.calls[0][0].variables).toEqual({ id: 't1', enabled: false });
+    });
+
+    it('apiFetchEmailOutbox passes the limit', async () => {
+      queryMock.mockResolvedValue({ data: { emailOutbox: [] } });
+      await api.apiFetchEmailOutbox(10);
+      expect(queryMock.mock.calls[0][0].variables).toEqual({ limit: 10 });
+    });
+  });
 });

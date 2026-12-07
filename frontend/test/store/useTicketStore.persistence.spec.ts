@@ -462,6 +462,7 @@ describe('user management (v2 #10)', () => {
     vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
     vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
     vi.mocked(api.apiFetchUsers).mockResolvedValue([]);
+    vi.mocked(api.apiChangeMyPassword).mockResolvedValue(true);
     useTicketStore.setState({ tickets: [], users: [], toasts: [] });
   });
 
@@ -540,5 +541,47 @@ describe('user management (v2 #10)', () => {
       'Update user failed: Username already taken',
       'Delete user failed: related records',
     ]);
+  });
+});
+
+describe('profile (v2 #11)', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+    vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+    vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
+    vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+    vi.mocked(api.apiFetchUsers).mockResolvedValue([]);
+    vi.mocked(api.apiChangeMyPassword).mockResolvedValue(true);
+    useTicketStore.setState({ tickets: [], users: [], toasts: [] });
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+  });
+
+  it('changeMyPassword delegates and shows a success toast', async () => {
+    await useTicketStore.getState().changeMyPassword('old', 'newPass123');
+    expect(api.apiChangeMyPassword).toHaveBeenCalledWith('old', 'newPass123');
+    const success = useTicketStore.getState().toasts.filter((t) => t.tone === 'success');
+    expect(success.map((t) => t.message)).toEqual(['Password changed']);
+  });
+
+  it('changeMyPassword surfaces an error toast and rethrows', async () => {
+    vi.mocked(api.apiChangeMyPassword).mockRejectedValue(new Error('Current password is incorrect'));
+    await expect(useTicketStore.getState().changeMyPassword('wrong', 'newPass123')).rejects.toThrow(
+      'Current password is incorrect',
+    );
+    const errors = useTicketStore.getState().toasts.filter((t) => t.tone === 'error');
+    expect(errors.map((t) => t.message)).toEqual([
+      'Password change failed: Current password is incorrect',
+    ]);
+  });
+
+  it('changeMyPassword throws when disconnected', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken(null);
+    await expect(useTicketStore.getState().changeMyPassword('old', 'newPass123')).rejects.toThrow(
+      /API connection/,
+    );
+    expect(api.apiChangeMyPassword).not.toHaveBeenCalled();
   });
 });

@@ -105,6 +105,8 @@ export interface GqlUser {
   email: string;
   role: string;
   title?: string | null;
+  username?: string | null;
+  base?: string | null;
 }
 
 export function mapUser(u: GqlUser | null | undefined): UserProfile {
@@ -127,6 +129,8 @@ export function mapUser(u: GqlUser | null | undefined): UserProfile {
     department: u.title ?? 'Unspecified',
     avatarInitials: initialsOf(u.name),
     onlineStatus: 'online',
+    username: u.username ?? null,
+    base: u.base ?? null,
   };
 }
 

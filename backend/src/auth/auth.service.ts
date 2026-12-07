@@ -10,6 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginResult } from './auth.resolver';
+import { assertStrongPassword } from '../users/users.service';
 
 /** Bcrypt work factor (security audit v2 #5: raised from 10 to 12). */
 export const BCRYPT_ROUNDS = 12;
@@ -118,5 +119,27 @@ export class AuthService {
       throw new UnauthorizedException('User not found or inactive');
     }
     return user;
+  }
+
+  /**
+   * v2 #11: self-service password change. Verifies the current password
+   * before setting the new one (shared min-8 policy via assertStrongPassword).
+   */
+  async changeMyPassword(userId: string, currentPassword: string, newPassword: string) {
+    assertStrongPassword(newPassword);
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.active) {
+      throw new UnauthorizedException('User not found or inactive');
+    }
+    const ok = await bcrypt.compare(currentPassword ?? '', user.passwordHash);
+    if (!ok) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+    const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+    return true;
   }
 }

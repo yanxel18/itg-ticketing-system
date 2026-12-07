@@ -61,7 +61,7 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. ✅ **#7 Data persistence: DONE** — all mutations API-backed when connected (PostgreSQL), offline fallback unchanged; server-id (`serverId`) + DTO validation fixes. ✅ **#10 User management: DONE** — User Management view (username/GID, base JTY/CGTY/KKTY/MSTY/CCTY, email, fullname, role, active); admin CRUD + password reset via GraphQL. Next item: **#11 User profile view**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
+**➡️ Phase: Version 2 — in progress.** Backlog and workflow: `TODO_V2.md` (18 items). ⭐ **#18 Tailscale + CLI-only access: DONE** — run `start-dev.cmd` (repo root); app at `http://<tailscale-ip>:5173/ticketing/`. ✅ **#5 Security audit: DONE** — see `SECURITY_AUDIT.md`. ✅ **#6 Subpath deployment: DONE** — frontend `/ticketing/` (`VITE_BASE_PATH`), backend `/ticketing-api/v1` (`API_PREFIX`); empty vars keep the root/Docker layout. ✅ **#7 Data persistence: DONE** — all mutations API-backed when connected (PostgreSQL), offline fallback unchanged; server-id (`serverId`) + DTO validation fixes. ✅ **#10 User management: DONE** — User Management view (username/GID, base JTY/CGTY/KKTY/MSTY/CCTY, email, fullname, role, active); admin CRUD + password reset via GraphQL. ✅ **#11 User profile view: DONE** — My Profile view (account details incl. username/base) + self-service `changeMyPassword` mutation (current-password verified, bcrypt re-hash). Next item: **#9 Email notification system**. Every item follows the MANDATORY PER-TASK WORKFLOW above.
 
 - ✅ Phase 1 — Frontend UI: complete (10/10)
 - ✅ Backend: scaffold, Prisma schema, JWT auth, RBAC, GraphQL resolvers, seed
@@ -88,6 +88,31 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-07 — v2 #11: User profile view ✅
+- **Backend:** new authenticated `changeMyPassword(currentPassword, newPassword)`
+  mutation (`auth.service.ts` + `auth.resolver.ts`). Verifies the current
+  password with `bcrypt.compare` (401 "Current password is incorrect" on
+  mismatch), reuses `assertStrongPassword` from the users module, re-hashes
+  with bcrypt. `AuthUser` now exposes `username` and `base`. +4 service tests.
+- **Frontend:** new `ProfileView` (Sidebar → "My Profile", every signed-in
+  user): account-details card (name, email, username, base, role, department)
+  + change-password form (current + new ≥8 chars + confirm, client-side match
+  check, busy state, form clears on success). Disconnected → sign-in notice
+  instead of the form. `apiChangeMyPassword` API fn; store action
+  `changeMyPassword` (throws when disconnected; success/error toasts).
+  `apiLogin`/`apiMe` fetch `username base`; mappers/types extended.
+  "+ Log Incident" and KPI bar hidden on the profile view.
+- **Tests:** backend **158/158** (coverage gate met); frontend **137/137**
+  (new profile specs in `ticketingApi.spec.ts` + persistence spec; gate met,
+  96.4% stmts / 99.8% lines).
+- **Runtime-verified:** GraphQL cycle — wrong current password → 401; correct
+  → `true`; login with new password works, old rejected. Browser e2e —
+  profile page shows username/base for the API-backed session; mismatch toast;
+  successful change clears the form and toasts (note: a stale Vite module
+  cache had to be cleared by restarting the dev server before this passed).
+- Docs: FE/BE CHANGELOGs (`2.0.0-dev.7`) + in-app `changelog.ts`; TODO_V2 #11
+  done; PROJECT_STATUS updated.
 
 ### 2026-12-07 — v2 #10: User management system ✅
 - **Backend:** Prisma `User` gains `username` (unique, GID format like

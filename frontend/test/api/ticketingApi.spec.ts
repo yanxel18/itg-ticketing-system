@@ -262,4 +262,15 @@ describe('ticketingApi', () => {
       await expect(api.apiDeleteUser('u1')).resolves.toBe(true);
     });
   });
+
+  describe('profile', () => {
+    it('apiChangeMyPassword sends current and new passwords', async () => {
+      mutateMock.mockResolvedValue({ data: { changeMyPassword: true } });
+      await expect(api.apiChangeMyPassword('old', 'newPass123')).resolves.toBe(true);
+      expect(mutateMock.mock.calls[0][0].variables).toEqual({
+        currentPassword: 'old',
+        newPassword: 'newPass123',
+      });
+    });
+  });
 });

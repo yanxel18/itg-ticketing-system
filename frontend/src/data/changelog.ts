@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.7',
+    date: '2026-12-07',
+    title: 'User profile & password change',
+    items: [
+      { type: 'added', text: 'New My Profile page (sidebar): see your account details (name, email, username, base, role, department).' },
+      { type: 'added', text: 'Change your password from the profile page — requires your current password and a new one of at least 8 characters.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.6',
     date: '2026-12-07',
     title: 'User management',

@@ -1,5 +1,6 @@
 import { ObjectType, Field } from '@nestjs/graphql';
 import { Args, Mutation, Query, Resolver, Context } from '@nestjs/graphql';
+import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { Public } from './decorators/public.decorator';
 
@@ -9,10 +10,14 @@ export class AuthUser {
   id: string;
   @Field()
   email: string;
+  @Field({ nullable: true })
+  username?: string | null;
   @Field()
   name: string;
   @Field({ nullable: true })
   title?: string;
+  @Field({ nullable: true })
+  base?: string | null;
   @Field()
   role: string;
 }
@@ -55,5 +60,20 @@ export class AuthResolver {
   async me(@Context('req') req: any) {
     if (!req?.user) return null;
     return this.authService.validateUserById(req.user.sub);
+  }
+
+  /** v2 #11: self-service password change (any signed-in user). */
+  @Mutation(() => Boolean, { name: 'changeMyPassword' })
+  async changeMyPassword(
+    @Args('currentPassword', { type: () => String }) currentPassword: string,
+    @Args('newPassword', { type: () => String }) newPassword: string,
+    @Context('req') req: any,
+  ) {
+    if (!req?.user) throw new UnauthorizedException('Authentication required');
+    return this.authService.changeMyPassword(
+      req.user.sub,
+      currentPassword,
+      newPassword,
+    );
   }
 }

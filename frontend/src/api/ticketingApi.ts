@@ -67,7 +67,7 @@ export async function apiLogin(email: string, password: string): Promise<UserPro
       mutation Login($email: String!, $password: String!) {
         login(email: $email, password: $password) {
           accessToken
-          user { id name email role title }
+          user { id name email role title username base }
         }
       }
     `,
@@ -86,12 +86,25 @@ export async function apiMe(): Promise<UserProfile | null> {
   const result = await apolloClient.query<{ me: GqlUser | null }>({
     query: gql`
       query Me {
-        me { id name email role title }
+        me { id name email role title username base }
       }
     `,
   });
   const data = result.data!;
   return data.me ? mapUser(data.me) : null;
+}
+
+/** v2 #11: self-service password change for the signed-in user. */
+export async function apiChangeMyPassword(currentPassword: string, newPassword: string): Promise<boolean> {
+  const result = await apolloClient.mutate<{ changeMyPassword: boolean }>({
+    mutation: gql`
+      mutation ChangeMyPassword($currentPassword: String!, $newPassword: String!) {
+        changeMyPassword(currentPassword: $currentPassword, newPassword: $newPassword)
+      }
+    `,
+    variables: { currentPassword, newPassword },
+  });
+  return result.data!.changeMyPassword;
 }
 
 // ---- Tickets ----

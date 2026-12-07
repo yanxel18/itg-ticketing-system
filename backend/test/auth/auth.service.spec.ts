@@ -170,4 +170,47 @@ describe('AuthService', () => {
       );
     });
   });
+
+  describe('changeMyPassword', () => {
+    const user = {
+      id: 'u1',
+      email: 'a@b.com',
+      active: true,
+      passwordHash: bcrypt.hashSync('oldpass1', 4),
+    };
+
+    it('updates the hash when the current password matches', async () => {
+      prisma.user.findUnique.mockResolvedValue(user);
+      prisma.user.update.mockResolvedValue({});
+      await expect(
+        service.changeMyPassword('u1', 'oldpass1', 'newpass1'),
+      ).resolves.toBe(true);
+      const data = prisma.user.update.mock.calls[0][0].data;
+      expect(data.passwordHash).toBeDefined();
+      expect(data.passwordHash).not.toBe(user.passwordHash);
+    });
+
+    it('rejects when the current password is wrong', async () => {
+      prisma.user.findUnique.mockResolvedValue(user);
+      await expect(
+        service.changeMyPassword('u1', 'wrongpass', 'newpass1'),
+      ).rejects.toThrow(UnauthorizedException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects short new passwords', async () => {
+      prisma.user.findUnique.mockResolvedValue(user);
+      await expect(
+        service.changeMyPassword('u1', 'oldpass1', 'short'),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('throws when the user is missing or inactive', async () => {
+      prisma.user.findUnique.mockResolvedValue(null);
+      await expect(
+        service.changeMyPassword('nope', 'oldpass1', 'newpass1'),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+  });
 });

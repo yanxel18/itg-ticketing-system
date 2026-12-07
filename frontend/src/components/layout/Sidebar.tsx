@@ -12,6 +12,7 @@ import {
   Settings2,
   Tag,
   UserCheck,
+  UserRound,
   Users,
   X,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ const NAV_ITEMS: { key: ViewKey; label: string; icon: typeof Inbox }[] = [
   { key: 'sla_risk', label: 'Critical & SLA Breach Risk', icon: AlertTriangle },
   { key: 'kanban', label: 'Kanban Board View', icon: Columns3 },
   { key: 'users', label: 'User Management', icon: Users },
+  { key: 'profile', label: 'My Profile', icon: UserRound },
   { key: 'admin', label: 'Macros & Admin Config', icon: Settings2 },
   { key: 'changelog', label: 'Changelog', icon: History },
 ];
@@ -55,6 +57,7 @@ export default function Sidebar() {
     sla_risk: tickets.filter((t) => t.slaRemainingMinutes <= slaThreshold && t.status !== 'resolved' && t.status !== 'closed').length,
     kanban: tickets.filter((t) => t.status !== 'closed').length,
     users: 0,
+    profile: 0,
     admin: 0,
     changelog: 0,
   };

@@ -79,6 +79,8 @@ export class AuthService {
         name: user!.name,
         title: user!.title,
         role: user!.role,
+        username: user!.username,
+        base: user!.base,
       },
     };
   }

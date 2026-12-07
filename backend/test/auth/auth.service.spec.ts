@@ -26,6 +26,8 @@ describe('AuthService', () => {
       name: 'A',
       title: 'Engineer',
       role: 'AGENT',
+      username: 'au0000001',
+      base: 'CCTY',
       active: true,
       passwordHash: bcrypt.hashSync('secret', 4),
     };
@@ -35,6 +37,8 @@ describe('AuthService', () => {
       const result = await service.login('a@b.com', 'secret');
       expect(result.accessToken).toBe('token-123');
       expect(result.user.email).toBe('a@b.com');
+      expect(result.user.username).toBe('au0000001');
+      expect(result.user.base).toBe('CCTY');
       expect(jwtService.signAsync).toHaveBeenCalledWith({
         sub: 'u1',
         email: 'a@b.com',

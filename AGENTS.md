@@ -8,6 +8,13 @@
 > spawn agents or delegate to sub-agents. Use Skills to improve development
 > quality instead.
 
+> **🚫 NO LEAKED TOOL CALLS:** Never write tool invocations as plain text in a
+> response (e.g. `<function=...>`, `read_file(...)`, `{"path": ...}` blocks).
+> Tools may ONLY be invoked through the runtime's native tool-calling
+> interface, one well-formed call per turn slot. If a response starts to
+> contain tool-call syntax as text, stop and re-issue the call properly.
+> Leaked calls render as garbage to the user and can execute unintentionally.
+
 ## MANDATORY PER-TASK WORKFLOW (v2 — follow strictly, every time)
 
 > Backlog of record: `TODO_V2.md`. Every v2 item goes through this exact loop.

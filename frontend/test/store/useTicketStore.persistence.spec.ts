@@ -280,7 +280,7 @@ describe('persistence: mutations are database-backed when connected', () => {
     await vi.waitFor(() => {
       const toast = useTicketStore
         .getState()
-        .toasts.find((t) => t.message.includes('applied to 2'));
+        .toasts.find((t) => t.message.includes('applied to 1'));
       expect(toast).toBeDefined();
     });
   });

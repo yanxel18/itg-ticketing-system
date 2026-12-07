@@ -28,6 +28,85 @@ import {
   type TicketStatus,
 } from '../../types/ticketing';
 
+/**
+ * Text/number input that keeps a local draft while typing and commits the
+ * value on blur (or Enter). Persisting on every keystroke would fire one API
+ * mutation + full queue refresh per character and let slow refreshes clobber
+ * in-progress typing (self-review finding, v2 #7).
+ */
+function DraftInput({
+  committed,
+  onCommit,
+  auditTransform,
+  className,
+  placeholder,
+  type = 'text',
+}: {
+  committed: string;
+  onCommit: (value: string) => void;
+  /** Optional raw→stored transform (e.g. uppercase assets); audit uses the stored value. */
+  auditTransform?: (raw: string) => string;
+  className: string;
+  placeholder?: string;
+  type?: string;
+}) {
+  const [draft, setDraft] = useState(committed);
+  const [focused, setFocused] = useState(false);
+  // While not focused, follow the committed value (server refreshes, etc.).
+  const shown = focused ? draft : committed;
+  return (
+    <input
+      type={type}
+      value={shown}
+      placeholder={placeholder}
+      className={className}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        const next = auditTransform ? auditTransform(draft) : draft;
+        if (next !== committed) onCommit(next);
+        setDraft(next);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+      }}
+    />
+  );
+}
+
+/** Blur-commit textarea for resolution notes (same rationale as DraftInput). */
+function DraftTextarea({
+  committed,
+  onCommit,
+  placeholder,
+  className,
+}: {
+  committed: string;
+  onCommit: (value: string) => void;
+  placeholder?: string;
+  className: string;
+}) {
+  const [draft, setDraft] = useState(committed);
+  const [focused, setFocused] = useState(false);
+  const shown = focused ? draft : committed;
+  return (
+    <textarea
+      value={shown}
+      placeholder={placeholder}
+      className={className}
+      rows={4}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false);
+        if (draft !== committed) onCommit(draft);
+        setDraft(draft);
+      }}
+    />
+  );
+}
+
 export default function TicketDetailDrawer() {
   const selectedTicketId = useTicketStore((s) => s.selectedTicketId);
   const ticket = useTicketStore((s) => s.tickets.find((t) => t.id === s.selectedTicketId));
@@ -193,19 +272,18 @@ export default function TicketDetailDrawer() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">Assigned Team</label>
-                  <input
-                    type="text"
-                    value={ticket.assignedTeam}
-                    onChange={(e) => update({ assignedTeam: e.target.value }, `Team set to ${e.target.value}`)}
+                  <DraftInput
+                    committed={ticket.assignedTeam}
+                    onCommit={(v) => update({ assignedTeam: v }, `Team set to ${v}`)}
                     className="input-base text-xs"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">Affected Asset / Hostname</label>
-                  <input
-                    type="text"
-                    value={ticket.affectedAssetId}
-                    onChange={(e) => update({ affectedAssetId: e.target.value.toUpperCase() }, `Asset set to ${e.target.value.toUpperCase()}`)}
+                  <DraftInput
+                    committed={ticket.affectedAssetId}
+                    onCommit={(v) => update({ affectedAssetId: v }, `Asset set to ${v}`)}
+                    auditTransform={(raw) => raw.toUpperCase()}
                     className="input-base font-mono text-xs"
                     placeholder="DB-PROD-CLUSTER-02"
                   />
@@ -226,10 +304,10 @@ export default function TicketDetailDrawer() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">SLA Remaining (minutes)</label>
-                  <input
+                  <DraftInput
+                    committed={String(ticket.slaRemainingMinutes)}
+                    onCommit={(v) => update({ slaRemainingMinutes: Number(v) }, `SLA override → ${v}m`)}
                     type="number"
-                    value={ticket.slaRemainingMinutes}
-                    onChange={(e) => update({ slaRemainingMinutes: Number(e.target.value) }, `SLA override → ${e.target.value}m`)}
                     className="input-base font-mono text-xs tabular-nums"
                   />
                   <p className="mt-0.5 text-[10px] text-slate-400">Target: {ticket.slaTargetMinutes}m · negative = breached</p>
@@ -338,10 +416,9 @@ export default function TicketDetailDrawer() {
               <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                 Root Cause / Resolution Notes
               </div>
-              <textarea
-                value={ticket.resolutionNotes}
-                onChange={(e) => update({ resolutionNotes: e.target.value }, 'Resolution notes updated')}
-                rows={4}
+              <DraftTextarea
+                committed={ticket.resolutionNotes}
+                onCommit={(v) => update({ resolutionNotes: v }, 'Resolution notes updated')}
                 placeholder="Document root cause, fix, and prevention steps…"
                 className="input-base resize-y text-xs"
               />

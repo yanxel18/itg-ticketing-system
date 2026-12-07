@@ -227,13 +227,19 @@ export const useTicketStore = create<TicketState>()(
       if (get().apiConnected()) {
         const ids = [...get().bulkSelection];
         void (async () => {
-          for (const id of ids) {
-            const t = get().tickets.find((x) => x.id === id);
-            if (!t || t.tags.includes(clean)) continue;
-            await api.apiUpdateTicket(serverIdOf(id), { tags: [...t.tags, clean] });
+          let applied = 0;
+          try {
+            for (const id of ids) {
+              const t = get().tickets.find((x) => x.id === id);
+              if (!t || t.tags.includes(clean)) continue;
+              await api.apiUpdateTicket(serverIdOf(id), { tags: [...t.tags, clean] });
+              applied += 1;
+            }
+          } finally {
+            // Refresh even on partial failure so the UI matches the server.
+            await get().refreshTickets().catch(() => undefined);
           }
-          await get().refreshTickets();
-          get().pushToast(`Tag "${clean}" applied to ${ids.length} ticket(s)`, 'success');
+          get().pushToast(`Tag "${clean}" applied to ${applied} ticket(s)`, 'success');
         })().catch(apiFail(get, 'Bulk tag'));
         return;
       }
@@ -253,9 +259,16 @@ export const useTicketStore = create<TicketState>()(
       if (get().apiConnected()) {
         const ids = [...get().bulkSelection];
         void (async () => {
-          for (const id of ids) await api.apiAddComment(serverIdOf(id), clean, true);
-          await get().refreshTickets();
-          get().pushToast(`Internal note added to ${ids.length} ticket(s)`, 'success');
+          let added = 0;
+          try {
+            for (const id of ids) {
+              await api.apiAddComment(serverIdOf(id), clean, true);
+              added += 1;
+            }
+          } finally {
+            await get().refreshTickets().catch(() => undefined);
+          }
+          get().pushToast(`Internal note added to ${added} ticket(s)`, 'success');
         })().catch(apiFail(get, 'Bulk note'));
         return;
       }
@@ -738,7 +751,15 @@ export const useTicketStore = create<TicketState>()(
     apiToggleSubtask: async (_ticketId, subtaskId) => {
       const t = get().tickets.find((x) => x.id === _ticketId);
       const st = t?.subtasks.find((x) => x.id === subtaskId);
-      await api.apiToggleSubtask(subtaskId, !(st?.completed ?? false));
+      const next = !(st?.completed ?? false);
+      // Optimistic local flip so rapid successive toggles compute alternating
+      // targets instead of reading stale pre-refresh state.
+      set((s) => {
+        const tk = s.tickets.find((x) => x.id === _ticketId);
+        const item = tk?.subtasks.find((x) => x.id === subtaskId);
+        if (item) item.completed = next;
+      });
+      await api.apiToggleSubtask(subtaskId, next);
       await get().refreshTickets();
     },
 

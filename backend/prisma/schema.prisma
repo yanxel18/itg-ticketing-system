@@ -143,6 +143,8 @@ model Ticket {
 
   @@index([status])
   @@index([assigneeId])
+  /// Covers the default queue query (WHERE status... ORDER BY createdAt DESC).
+  @@index([status, createdAt(sort: Desc)])
   @@map("tickets")
 }
 

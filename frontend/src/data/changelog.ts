@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.9',
+    date: '2026-12-07',
+    title: 'Under-the-hood tuning',
+    items: [
+      { type: 'changed', text: 'Faster ticket queue loading via a new database index; a full database review confirmed data integrity constraints and ruled out changes not needed at this scale.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.8',
     date: '2026-12-07',
     title: 'Sign-in required',

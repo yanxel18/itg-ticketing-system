@@ -7,6 +7,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.9] - 2026-12-07
+
+### Changed
+- **Database audit / query-performance index:** added a `(status, createdAt DESC)` index to the `tickets` table backing the default queue sort. Full audit recorded in the backend changelog — foreign keys complete, indexes cover all hot paths, and DB views/stored procedures were reviewed and intentionally not adopted (logic lives in the Prisma service layer). No frontend behavior changes.
+
 ## [2.0.0-dev.8] - 2026-12-07
 
 ### Changed

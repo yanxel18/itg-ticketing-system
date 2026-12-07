@@ -350,4 +350,19 @@ describe('store API actions', () => {
     expect(api.apiFetchRoutingRules).not.toHaveBeenCalled();
     expect(api.apiFetchAgents).not.toHaveBeenCalled();
   });
+
+  it('in-flight refreshes do not repopulate the store after logout (v2 #12)', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    let resolveFetch: (v: unknown[]) => void = () => {};
+    vi.mocked(api.apiFetchTickets).mockReturnValue(new Promise((res) => { resolveFetch = res as never; }) as never);
+    const inflight = useTicketStore.getState().refreshTickets();
+    // User signs out while the fetch is still pending. (apiLogout is mocked,
+    // so clear the token here to mirror the real logout behaviour.)
+    useTicketStore.getState().logout();
+    setToken(null);
+    resolveFetch([ticketFixture as never]);
+    await inflight;
+    expect(useTicketStore.getState().tickets).toHaveLength(0);
+  });
 });

@@ -715,7 +715,7 @@ export const useTicketStore = create<TicketState>()(
       if (!get().apiConnected()) return;
       try {
         const me = await api.apiMe();
-        if (me) get().setCurrentUser(me);
+        if (me && get().apiConnected()) get().setCurrentUser(me); // guard mid-flight logout
         await Promise.all([
           get().refreshTickets(),
           get().refreshMacros(),
@@ -767,26 +767,31 @@ export const useTicketStore = create<TicketState>()(
     refreshTickets: async () => {
       if (!get().apiConnected()) return;
       const tickets = await api.apiFetchTickets();
+      if (!get().apiConnected()) return; // session ended mid-flight (v2 #12)
       set((s) => { s.tickets = tickets; });
     },
     refreshMacros: async () => {
       if (!get().apiConnected()) return;
       const macros = await api.apiFetchMacros();
+      if (!get().apiConnected()) return;
       set((s) => { s.macros = macros; });
     },
     refreshRoutingRules: async () => {
       if (!get().apiConnected()) return;
       const rules = await api.apiFetchRoutingRules();
+      if (!get().apiConnected()) return;
       set((s) => { s.routingRules = rules; });
     },
     refreshAgents: async () => {
       if (!get().apiConnected()) return;
       const agents = await api.apiFetchAgents();
+      if (!get().apiConnected()) return;
       set((s) => { s.agents = agents; });
     },
     refreshUsers: async () => {
       if (!get().apiConnected()) return;
       const users = await api.apiFetchUsers();
+      if (!get().apiConnected()) return;
       set((s) => { s.users = users; });
     },
 

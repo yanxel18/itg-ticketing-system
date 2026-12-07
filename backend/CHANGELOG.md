@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.5] - 2026-12-07
+
+### Fixed
+- **Data persistence (v2 #7):** `CreateTicketInput`, `UpdateTicketInput`, and
+  `TicketFiltersInput` now carry `class-validator` decorators. The global
+  `ValidationPipe` runs with `whitelist: true`, which previously stripped every
+  unannotated property — so `updateTicket` silently dropped `category`,
+  `environment`, and `asset` (and could reject valid creates). Input DTOs now
+  survive validation with explicit type checks.
+
 ## [2.0.0-dev.4] - 2026-12-07
 
 ### Added

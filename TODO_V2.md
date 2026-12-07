@@ -30,7 +30,7 @@ For each todo item below, in order:
 | 4 | GraphQL responses hide types | GraphQL responses must not expose type information | ❌ Won't do (see note) |
 | 5 | Security audit | Write `SECURITY_AUDIT.md`, resolve findings one by one (security-and-hardening skill) | ✅ Done (2026-12-07) — 7 findings fixed, 5 documented/accepted |
 | 6 | Subpath deployment | Frontend serves at `/ticketing`, backend at `/ticketing-api/v1` (Traefik-ready) | ✅ Done (2026-12-07) — `VITE_BASE_PATH` + `API_PREFIX`, env-driven |
-| 7 | Data persistence | FE data must persist across refresh (database-backed, not lost) | ⬜ Pending |
+| 7 | Data persistence | FE data must persist across refresh (database-backed, not lost) | ✅ Done (2026-12-07) — all mutations API-backed when connected; UUID id fix + DTO validation fix; browser-verified |
 | 8 | Env-driven variables | All changeable variables moved to `.env` per project | ✅ Done (frontend; BE already env-driven) |
 | 9 | Email notification system | Email server settings + template manager; notifications for ticket workflow up to Resolved | ⬜ Pending |
 | 10 | User management system | Users: username (GID format like `jt0191340`, not enforced), password, base (JTY/CGTY/KKTY/MSTY/CCTY), email, fullname | ⬜ Pending |

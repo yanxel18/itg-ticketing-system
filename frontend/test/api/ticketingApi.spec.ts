@@ -73,6 +73,19 @@ describe('ticketingApi', () => {
       expect(vars.input.environment).toBe('PRODUCTION');
     });
 
+    it('apiCreateTicket defaults tags to an empty list', async () => {
+      mutateMock.mockResolvedValue({ data: { createTicket: {} } });
+      await api.apiCreateTicket({
+        subject: 'S',
+        description: 'D',
+        category: 'Network & VPN',
+        priority: 'low',
+        environment: 'Staging',
+      });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.input.tags).toEqual([]);
+    });
+
     it('apiUpdateTicket only sends provided fields', async () => {
       mutateMock.mockResolvedValue({ data: { updateTicket: {} } });
       await api.apiUpdateTicket('srv-1', {
@@ -100,12 +113,34 @@ describe('ticketingApi', () => {
       });
     });
 
+    it('apiUpdateTicket maps category, environment, and asset fields', async () => {
+      mutateMock.mockResolvedValue({ data: { updateTicket: {} } });
+      await api.apiUpdateTicket('srv-1', {
+        category: 'Network & VPN',
+        environment: 'Production',
+        asset: 'A9',
+      });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.input).toEqual({
+        category: 'NETWORK_VPN',
+        environment: 'PRODUCTION',
+        asset: 'A9',
+      });
+    });
+
     it('apiBulkUpdateTickets maps enums', async () => {
       mutateMock.mockResolvedValue({ data: { bulkUpdateTickets: true } });
       await api.apiBulkUpdateTickets(['a', 'b'], { status: 'resolved' });
       const vars = mutateMock.mock.calls[0][0].variables;
       expect(vars.ids).toEqual(['a', 'b']);
       expect(vars.input.status).toBe('RESOLVED');
+    });
+
+    it('apiBulkUpdateTickets sends only the priority when status is absent', async () => {
+      mutateMock.mockResolvedValue({ data: { bulkUpdateTickets: true } });
+      await api.apiBulkUpdateTickets(['a'], { priority: 'high' });
+      const vars = mutateMock.mock.calls[0][0].variables;
+      expect(vars.input).toEqual({ priority: 'HIGH' });
     });
   });
 

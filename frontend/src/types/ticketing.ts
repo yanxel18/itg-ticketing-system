@@ -49,6 +49,9 @@ export interface AuditLogEntry {
 
 export interface EnterpriseTicket {
   id: string;
+  /** Server-side UUID used for API mutations (differs from `id` when the
+   * ticket came from the backend, where `id` is the display number). */
+  serverId?: string;
   subject: string;
   description: string;
   status: TicketStatus;

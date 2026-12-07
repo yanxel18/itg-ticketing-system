@@ -144,6 +144,9 @@ export async function apiUpdateTicket(
     resolutionNotes?: string;
     tags?: string[];
     slaRemainingMinutes?: number;
+    category?: TicketCategory;
+    environment?: Environment;
+    asset?: string;
   },
 ): Promise<EnterpriseTicket> {
   const input: Record<string, unknown> = {};
@@ -157,6 +160,9 @@ export async function apiUpdateTicket(
   if (patch.tags !== undefined) input.tags = patch.tags;
   if (patch.slaRemainingMinutes !== undefined)
     input.slaRemainingMinutes = patch.slaRemainingMinutes;
+  if (patch.category !== undefined) input.category = toGqlCategory(patch.category);
+  if (patch.environment !== undefined) input.environment = toGqlEnvironment(patch.environment);
+  if (patch.asset !== undefined) input.asset = patch.asset;
 
   const result = await apolloClient.mutate<{ updateTicket: GqlTicket }>({
     mutation: gql`

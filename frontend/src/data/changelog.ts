@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.5',
+    date: '2026-12-07',
+    title: 'Data persistence',
+    items: [
+      { type: 'changed', text: 'All changes (tickets, comments, subtasks, tags, macros, routing rules) are now saved to the database when connected — they survive refreshes and restarts.' },
+      { type: 'fixed', text: 'Editing a server-backed ticket (e.g. status changes) no longer fails; tickets are addressed by their server id behind the scenes.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.4',
     date: '2026-12-07',
     title: 'Subpath deployment',

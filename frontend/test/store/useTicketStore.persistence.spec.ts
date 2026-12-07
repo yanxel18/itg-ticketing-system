@@ -1,0 +1,441 @@
+/**
+ * v2 #7 — data persistence: every user mutation must go through the API
+ * (database-backed) when connected, and fall back to local in-memory
+ * behavior only when offline (no token).
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { useTicketStore } from '../../src/store/useTicketStore';
+import * as api from '../../src/api/ticketingApi';
+import type { EnterpriseTicket, RoutingRule } from '../../src/types/ticketing';
+
+vi.mock('../../src/api/ticketingApi');
+vi.mock('../../src/api/client', async () => {
+  const { vi } = await import('vitest');
+  let token: string | null = null;
+  return {
+    getToken: vi.fn(() => token),
+    setToken: vi.fn((t: string | null) => {
+      token = t;
+    }),
+    apolloClient: {},
+  };
+});
+
+const iso = () => new Date().toISOString();
+
+function ticketFixture(over: Partial<EnterpriseTicket> = {}): EnterpriseTicket {
+  return {
+    id: 'INC-1',
+    subject: 'Test ticket',
+    description: 'd',
+    status: 'open',
+    priority: 'medium',
+    category: 'Infrastructure & Cloud',
+    requester: {
+      id: 'r1',
+      name: 'Req User',
+      email: 'r@x.com',
+      role: 'requester',
+      department: 'IT',
+      avatarInitials: 'RU',
+      onlineStatus: 'online',
+    },
+    assigneeId: null,
+    assignedTeam: 'Platform SRE',
+    environment: 'Production',
+    affectedAssetId: 'ASSET-1',
+    slaTargetMinutes: 240,
+    slaRemainingMinutes: 120,
+    tags: [],
+    subtasks: [],
+    comments: [],
+    auditLogs: [],
+    resolutionNotes: '',
+    createdAt: iso(),
+    updatedAt: iso(),
+    ...over,
+  };
+}
+
+async function setConnected(connected: boolean) {
+  const { setToken } = await import('../../src/api/client');
+  setToken(connected ? 'tok' : null);
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  // Keep refresh-after-mutation calls harmless.
+  vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+  vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+  vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
+  vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+  useTicketStore.setState({
+    tickets: [],
+    macros: [],
+    routingRules: [],
+    bulkSelection: [],
+    toasts: [],
+  });
+});
+
+describe('persistence: mutations are database-backed when connected', () => {
+  it('createTicket delegates to the API instead of mutating local state', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiCreateTicket).mockResolvedValue(ticketFixture());
+    const returned = useTicketStore
+      .getState()
+      .createTicket({
+        subject: 'New issue',
+        description: 'desc',
+        requesterName: 'Req User',
+        requesterEmail: 'r@x.com',
+        category: 'Network & VPN',
+        priority: 'high',
+        environment: 'Production',
+        affectedAssetId: 'ASSET-9',
+        tags: ['net'],
+      });
+    expect(returned).toBe('');
+    await vi.waitFor(() =>
+      expect(api.apiCreateTicket).toHaveBeenCalledWith(
+        expect.objectContaining({ subject: 'New issue', category: 'Network & VPN' }),
+      ),
+    );
+    await vi.waitFor(() => expect(api.apiFetchTickets).toHaveBeenCalled());
+    expect(useTicketStore.getState().tickets).toEqual([]);
+  });
+
+  it('createTicket keeps local behavior offline', async () => {
+    await setConnected(false);
+    const id = useTicketStore.getState().createTicket({
+      subject: 'Offline issue',
+      description: 'desc',
+      requesterName: 'Req User',
+      requesterEmail: 'r@x.com',
+      category: 'Network & VPN',
+      priority: 'high',
+      environment: 'Production',
+      affectedAssetId: 'ASSET-9',
+      tags: [],
+    });
+    expect(id).toMatch(/^INC-/);
+    expect(useTicketStore.getState().tickets.some((t) => t.id === id)).toBe(true);
+  });
+
+  it('addComment delegates and refreshes from the server', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiAddComment).mockResolvedValue({} as never);
+    useTicketStore.getState().addComment('INC-1', 'hello', true);
+    await vi.waitFor(() =>
+      expect(api.apiAddComment).toHaveBeenCalledWith('INC-1', 'hello', true),
+    );
+    await vi.waitFor(() => expect(api.apiFetchTickets).toHaveBeenCalled());
+  });
+
+  it('addComment appends locally offline', async () => {
+    await setConnected(false);
+    useTicketStore.setState({ tickets: [ticketFixture()] });
+    useTicketStore.getState().addComment('INC-1', 'local note', false);
+    const t = useTicketStore.getState().tickets[0];
+    expect(t.comments.some((c) => c.body === 'local note')).toBe(true);
+  });
+
+  it('updateTicketField maps affectedAssetId to the API asset field', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().updateTicketField('INC-1', 'affectedAssetId', 'ASSET-9');
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', { asset: 'ASSET-9' }),
+    );
+  });
+
+  it('updateTicketField maps category and environment for the API', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().updateTicketField('INC-1', 'category', 'Network & VPN');
+    useTicketStore.getState().updateTicketField('INC-1', 'environment', 'Staging');
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', {
+        category: 'Network & VPN',
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', {
+        environment: 'Staging',
+      }),
+    );
+  });
+
+  it('moveTicketStatus persists the computed next status', async () => {
+    await setConnected(true);
+    useTicketStore.setState({ tickets: [ticketFixture({ status: 'open' })] });
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().moveTicketStatus('INC-1', 1, []);
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', {
+        status: 'in_progress',
+      }),
+    );
+  });
+
+  it('toggleSubtask sends the inverted completion flag', async () => {
+    await setConnected(true);
+    useTicketStore.setState({
+      tickets: [
+        ticketFixture({
+          subtasks: [{ id: 'st-1', title: 'task', completed: false, assigneeName: 'A' }],
+        }),
+      ],
+    });
+    vi.mocked(api.apiToggleSubtask).mockResolvedValue({} as never);
+    useTicketStore.getState().toggleSubtask('INC-1', 'st-1');
+    await vi.waitFor(() =>
+      expect(api.apiToggleSubtask).toHaveBeenCalledWith('st-1', true),
+    );
+  });
+
+  it('addTagToTicket persists the merged tag list', async () => {
+    await setConnected(true);
+    useTicketStore.setState({
+      tickets: [ticketFixture({ tags: ['p1'] })],
+    });
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().addTagToTicket('INC-1', 'Net');
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', {
+        tags: ['p1', 'net'],
+      }),
+    );
+  });
+
+  it('upsertMacro creates or updates through the API', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiCreateMacro).mockResolvedValue({} as never);
+    vi.mocked(api.apiUpdateMacro).mockResolvedValue({} as never);
+    useTicketStore.getState().upsertMacro({
+      id: '',
+      title: 'Greeting',
+      shortcut: '/hi',
+      bodyTemplate: 'Hello {{ticket.id}}',
+    });
+    await vi.waitFor(() =>
+      expect(api.apiCreateMacro).toHaveBeenCalledWith('Greeting', '/hi', 'Hello {{ticket.id}}'),
+    );
+    useTicketStore.getState().upsertMacro({
+      id: 'mac-1',
+      title: 'Greeting v2',
+      shortcut: '/hi2',
+      bodyTemplate: 'Hi',
+    });
+    await vi.waitFor(() =>
+      expect(api.apiUpdateMacro).toHaveBeenCalledWith('mac-1', {
+        name: 'Greeting v2',
+        shortcut: '/hi2',
+        body: 'Hi',
+      }),
+    );
+  });
+
+  it('deleteMacro delegates to the API', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiDeleteMacro).mockResolvedValue(undefined as never);
+    useTicketStore.getState().deleteMacro('mac-1');
+    await vi.waitFor(() => expect(api.apiDeleteMacro).toHaveBeenCalledWith('mac-1'));
+  });
+
+  it('updateRoutingRule merges with the current rule and persists', async () => {
+    await setConnected(true);
+    const rule: RoutingRule = {
+      id: 'rr-1',
+      category: 'Network & VPN',
+      team: 'NET',
+      assigneeId: null,
+      slaTargetMinutes: 90,
+    };
+    useTicketStore.setState({ routingRules: [rule] });
+    vi.mocked(api.apiUpsertRoutingRule).mockResolvedValue({} as never);
+    useTicketStore.getState().updateRoutingRule('rr-1', { team: 'NET-2' });
+    await vi.waitFor(() =>
+      expect(api.apiUpsertRoutingRule).toHaveBeenCalledWith({
+        category: 'Network & VPN',
+        team: 'NET-2',
+        slaMinutes: 90,
+        assigneeId: null,
+      }),
+    );
+  });
+
+  it('bulkApplyTag persists tags for every selected ticket', async () => {
+    await setConnected(true);
+    useTicketStore.setState({
+      tickets: [ticketFixture({ id: 'INC-1', tags: [] }), ticketFixture({ id: 'INC-2', tags: ['net'] })],
+      bulkSelection: ['INC-1', 'INC-2'],
+    });
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().bulkApplyTag('net');
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledTimes(1),
+    );
+    expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', { tags: ['net'] });
+    await vi.waitFor(() => {
+      const toast = useTicketStore
+        .getState()
+        .toasts.find((t) => t.message.includes('applied to 1'));
+      expect(toast).toBeDefined();
+    });
+  });
+
+  it('resolves the server UUID for mutations when the display id differs', async () => {
+    await setConnected(true);
+    useTicketStore.setState({
+      tickets: [ticketFixture({ id: 'INC-4119', serverId: 'srv-uuid-1' })],
+    });
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    vi.mocked(api.apiAddComment).mockResolvedValue({} as never);
+    useTicketStore.getState().setTicketStatus('INC-4119', 'closed');
+    useTicketStore.getState().addComment('INC-4119', 'note', false);
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('srv-uuid-1', { status: 'closed' }),
+    );
+    await vi.waitFor(() =>
+      expect(api.apiAddComment).toHaveBeenCalledWith('srv-uuid-1', 'note', false),
+    );
+  });
+
+  it('falls back to the display id for locally created tickets', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().updateTicketField('INC-9999', 'subject', 'x');
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-9999', { subject: 'x' }),
+    );
+  });
+
+  it('setTicketStatus delegates and leaves local state untouched', async () => {
+    await setConnected(true);
+    useTicketStore.setState({ tickets: [ticketFixture({ status: 'open' })] });
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().setTicketStatus('INC-1', 'closed');
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', { status: 'closed' }),
+    );
+    expect(useTicketStore.getState().tickets[0].status).toBe('open');
+  });
+
+  it('editComment delegates to the API', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiEditComment).mockResolvedValue({} as never);
+    useTicketStore.getState().editComment('INC-1', 'cm-1', 'edited');
+    await vi.waitFor(() =>
+      expect(api.apiEditComment).toHaveBeenCalledWith('cm-1', 'edited'),
+    );
+  });
+
+  it('addSubtask and removeSubtask delegate to the API', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiAddSubtask).mockResolvedValue({} as never);
+    vi.mocked(api.apiRemoveSubtask).mockResolvedValue({} as never);
+    useTicketStore.getState().addSubtask('INC-1', 'task');
+    useTicketStore.getState().removeSubtask('INC-1', 'st-1');
+    await vi.waitFor(() =>
+      expect(api.apiAddSubtask).toHaveBeenCalledWith('INC-1', 'task'),
+    );
+    await vi.waitFor(() => expect(api.apiRemoveSubtask).toHaveBeenCalledWith('st-1'));
+  });
+
+  it('removeTagFromTicket persists the filtered tag list', async () => {
+    await setConnected(true);
+    useTicketStore.setState({
+      tickets: [ticketFixture({ tags: ['net', 'p1'] })],
+    });
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().removeTagFromTicket('INC-1', 'net');
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', { tags: ['p1'] }),
+    );
+  });
+
+  it('bulkAddNote adds an internal note for every selected ticket', async () => {
+    await setConnected(true);
+    useTicketStore.setState({
+      tickets: [ticketFixture({ id: 'INC-1' }), ticketFixture({ id: 'INC-2' })],
+      bulkSelection: ['INC-1', 'INC-2'],
+    });
+    vi.mocked(api.apiAddComment).mockResolvedValue({} as never);
+    useTicketStore.getState().bulkAddNote('bulk update');
+    await vi.waitFor(() =>
+      expect(api.apiAddComment).toHaveBeenCalledTimes(2),
+    );
+    expect(api.apiAddComment).toHaveBeenCalledWith('INC-1', 'bulk update', true);
+  });
+
+  it('quickCreateTicket creates through the API then sets the status', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiCreateTicket).mockResolvedValue(ticketFixture({ id: 'INC-7' }));
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    useTicketStore.getState().quickCreateTicket('Kanban card', 'in_progress');
+    await vi.waitFor(() =>
+      expect(api.apiCreateTicket).toHaveBeenCalledWith(
+        expect.objectContaining({ subject: 'Kanban card' }),
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-7', { status: 'in_progress' }),
+    );
+  });
+
+  it('apiUpdateTicketField maps assignedTeam and slaRemainingMinutes', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiUpdateTicket).mockResolvedValue(ticketFixture());
+    await useTicketStore.getState().apiUpdateTicketField('INC-1', 'assignedTeam', 'NET-2');
+    await useTicketStore
+      .getState()
+      .apiUpdateTicketField('INC-1', 'slaRemainingMinutes', 45);
+    expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', { assignedTeam: 'NET-2' });
+    expect(api.apiUpdateTicket).toHaveBeenCalledWith('INC-1', { slaRemainingMinutes: 45 });
+  });
+
+  it('surfaces non-Error API failures as generic error toasts', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiCreateTicket).mockRejectedValue('string failure');
+    useTicketStore.getState().createTicket({
+      subject: 'Failing issue',
+      description: 'desc',
+      requesterName: 'Req User',
+      requesterEmail: 'r@x.com',
+      category: 'Network & VPN',
+      priority: 'high',
+      environment: 'Production',
+      affectedAssetId: 'ASSET-9',
+      tags: [],
+    });
+    await vi.waitFor(() => {
+      const toast = useTicketStore
+        .getState()
+        .toasts.find((t) => t.tone === 'error' && t.message.includes('unknown error'));
+      expect(toast).toBeDefined();
+    });
+  });
+
+  it('surfaces API failures as error toasts', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiCreateTicket).mockRejectedValue(new Error('boom'));
+    useTicketStore.getState().createTicket({
+      subject: 'Failing issue',
+      description: 'desc',
+      requesterName: 'Req User',
+      requesterEmail: 'r@x.com',
+      category: 'Network & VPN',
+      priority: 'high',
+      environment: 'Production',
+      affectedAssetId: 'ASSET-9',
+      tags: [],
+    });
+    await vi.waitFor(() => {
+      const toast = useTicketStore
+        .getState()
+        .toasts.find((t) => t.tone === 'error' && t.message.includes('boom'));
+      expect(toast).toBeDefined();
+    });
+  });
+});

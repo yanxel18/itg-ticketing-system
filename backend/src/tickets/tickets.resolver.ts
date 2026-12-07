@@ -22,70 +22,136 @@ import {
 import { TicketsService } from './tickets.service';
 import { RequirePermissions } from '../permissions/decorators/require-permissions.decorator';
 import { PERMISSIONS } from '../permissions/permission-keys';
+import {
+  IsArray,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  MinLength,
+} from 'class-validator';
+
+// NOTE: the global ValidationPipe runs with `whitelist: true`, which strips
+// every property that lacks class-validator metadata — these decorators are
+// what make the input DTOs survive validation (found via v2 #7 e2e).
 
 @InputType()
 export class CreateTicketInput {
   @Field()
+  @IsString()
+  @MinLength(1)
   subject: string;
   @Field()
+  @IsString()
   description: string;
   @Field(() => GqlCategory)
+  @IsEnum(GqlCategory)
   category: GqlCategory;
   @Field(() => GqlEnvironment, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlEnvironment)
   environment?: GqlEnvironment;
   @Field(() => GqlTicketPriority, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlTicketPriority)
   priority?: GqlTicketPriority;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   asset?: string;
   @Field(() => [String], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
   tags?: string[];
 }
 
 @InputType()
 export class UpdateTicketInput {
   @Field(() => GqlTicketStatus, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlTicketStatus)
   status?: GqlTicketStatus;
   @Field(() => GqlTicketPriority, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlTicketPriority)
   priority?: GqlTicketPriority;
   @Field(() => GqlCategory, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlCategory)
   category?: GqlCategory;
   @Field(() => GqlEnvironment, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlEnvironment)
   environment?: GqlEnvironment;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   subject?: string;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   description?: string;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   assignedTeam?: string;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   asset?: string;
   @Field(() => ID, { nullable: true })
+  @IsOptional()
+  @IsString()
   assigneeId?: string;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   resolutionNotes?: string;
   @Field(() => [String], { nullable: true })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
   tags?: string[];
   @Field(() => Number, { nullable: true })
+  @IsOptional()
+  @IsInt()
   slaRemainingMinutes?: number;
 }
 
 @InputType()
 export class TicketFiltersInput {
   @Field(() => GqlTicketStatus, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlTicketStatus)
   status?: GqlTicketStatus;
   @Field(() => GqlTicketPriority, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlTicketPriority)
   priority?: GqlTicketPriority;
   @Field(() => GqlCategory, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlCategory)
   category?: GqlCategory;
   @Field(() => GqlEnvironment, { nullable: true })
+  @IsOptional()
+  @IsEnum(GqlEnvironment)
   environment?: GqlEnvironment;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   assigneeId?: string;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   requesterId?: string;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   search?: string;
   @Field({ nullable: true })
+  @IsOptional()
+  @IsString()
   tag?: string;
 }
 

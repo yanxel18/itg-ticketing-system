@@ -139,6 +139,28 @@ const audit = (ticket: EnterpriseTicket, actorName: string, actionSummary: strin
   ticket.updatedAt = nowIso();
 };
 
+/**
+ * Error reporter for API-delegated actions (v2 #7 data persistence):
+ * mutations that run against the API surface failures as toasts instead
+ * of failing silently.
+ */
+const apiFail =
+  (get: () => TicketState, what: string) =>
+  (err: unknown) =>
+    get().pushToast(
+      `${what} failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+      'error',
+    );
+
+/**
+ * Resolves the server-side UUID for API mutations. Backend tickets carry the
+ * display number (INC-####) as their frontend id and the UUID in `serverId`;
+ * locally created tickets use the display id directly (offline mode).
+ */
+function serverIdOf(id: string): string {
+  return useTicketStore.getState().tickets.find((t) => t.id === id)?.serverId ?? id;
+}
+
 export const useTicketStore = create<TicketState>()(
   immer((set, get) => ({
     tickets: SEED_TICKETS,
@@ -199,10 +221,29 @@ export const useTicketStore = create<TicketState>()(
       }),
     setBulkSelection: (ids) => set((s) => { s.bulkSelection = ids; }),
     clearBulkSelection: () => set((s) => { s.bulkSelection = []; }),
-    bulkApplyTag: (tag) =>
+    bulkApplyTag: (tag) => {
+      const clean = tag.trim().toLowerCase();
+      if (!clean) return;
+      if (get().apiConnected()) {
+        const ids = [...get().bulkSelection];
+        void (async () => {
+          let applied = 0;
+          try {
+            for (const id of ids) {
+              const t = get().tickets.find((x) => x.id === id);
+              if (!t || t.tags.includes(clean)) continue;
+              await api.apiUpdateTicket(serverIdOf(id), { tags: [...t.tags, clean] });
+              applied += 1;
+            }
+          } finally {
+            // Refresh even on partial failure so the UI matches the server.
+            await get().refreshTickets().catch(() => undefined);
+          }
+          get().pushToast(`Tag "${clean}" applied to ${applied} ticket(s)`, 'success');
+        })().catch(apiFail(get, 'Bulk tag'));
+        return;
+      }
       set((s) => {
-        const clean = tag.trim().toLowerCase();
-        if (!clean) return;
         s.tickets.forEach((t) => {
           if (s.bulkSelection.includes(t.id) && !t.tags.includes(clean)) {
             t.tags.push(clean);
@@ -210,11 +251,28 @@ export const useTicketStore = create<TicketState>()(
           }
         });
         get().pushToast(`Tag "${clean}" applied to ${s.bulkSelection.length} ticket(s)`, 'success');
-      }),
-    bulkAddNote: (note) =>
+      });
+    },
+    bulkAddNote: (note) => {
+      const clean = note.trim();
+      if (!clean) return;
+      if (get().apiConnected()) {
+        const ids = [...get().bulkSelection];
+        void (async () => {
+          let added = 0;
+          try {
+            for (const id of ids) {
+              await api.apiAddComment(serverIdOf(id), clean, true);
+              added += 1;
+            }
+          } finally {
+            await get().refreshTickets().catch(() => undefined);
+          }
+          get().pushToast(`Internal note added to ${added} ticket(s)`, 'success');
+        })().catch(apiFail(get, 'Bulk note'));
+        return;
+      }
       set((s) => {
-        const clean = note.trim();
-        if (!clean) return;
         s.tickets.forEach((t) => {
           if (s.bulkSelection.includes(t.id)) {
             t.comments.push({
@@ -231,7 +289,8 @@ export const useTicketStore = create<TicketState>()(
           }
         });
         get().pushToast(`Internal note added to ${s.bulkSelection.length} ticket(s)`, 'success');
-      }),
+      });
+    },
 
     setSlaThreshold: (minutes) =>
       set((s) => {
@@ -247,6 +306,12 @@ export const useTicketStore = create<TicketState>()(
       }),
 
     createTicket: (input) => {
+      // Persisted path (v2 #7): when connected, the ticket is created in the
+      // database and the queue refreshes from the server.
+      if (get().apiConnected()) {
+        void get().apiCreateTicket(input).catch(apiFail(get, 'Create ticket'));
+        return '';
+      }
       const maxNum = get().tickets.reduce((max, t) => {
         const n = parseInt(t.id.replace(/\D/g, ''), 10);
         return Number.isFinite(n) ? Math.max(max, n) : max;
@@ -296,6 +361,23 @@ export const useTicketStore = create<TicketState>()(
       return id;
     },
     quickCreateTicket: (subject, status) => {
+      if (get().apiConnected()) {
+        void (async () => {
+          const id = await get().apiCreateTicket({
+            subject,
+            description: 'Quick-created from Kanban board.',
+            requesterName: get().currentUser.name,
+            requesterEmail: get().currentUser.email,
+            category: 'Infrastructure & Cloud',
+            priority: 'medium',
+            environment: 'Production',
+            affectedAssetId: 'UNASSIGNED',
+            tags: [],
+          });
+          if (id) await get().apiUpdateTicketField(id, 'status', status);
+        })().catch(apiFail(get, 'Quick create'));
+        return;
+      }
       const id = get().createTicket({
         subject,
         description: 'Quick-created from Kanban board.',
@@ -314,38 +396,66 @@ export const useTicketStore = create<TicketState>()(
       });
     },
 
-    updateTicketField: (id, key, value, auditNote) =>
+    updateTicketField: (id, key, value, auditNote) => {
+      if (get().apiConnected()) {
+        void get()
+          .apiUpdateTicketField(id, key, value, auditNote)
+          .catch(apiFail(get, 'Update ticket'));
+        return;
+      }
       set((s) => {
         const t = s.tickets.find((x) => x.id === id);
         if (!t) return;
         (t as Record<string, unknown>)[key as string] = value;
         audit(t, s.currentUser.name, auditNote ?? `Updated ${String(key)}`);
-      }),
-    setTicketStatus: (id, status) =>
+      });
+    },
+    setTicketStatus: (id, status) => {
+      if (get().apiConnected()) {
+        void get().apiSetTicketStatus(id, status).catch(apiFail(get, 'Status change'));
+        return;
+      }
       set((s) => {
         const t = s.tickets.find((x) => x.id === id);
         if (!t || t.status === status) return;
         const from = t.status;
         t.status = status;
         audit(t, s.currentUser.name, `Status changed ${from} → ${status}`);
-      }),
-    moveTicketStatus: (id, direction, orderedStatuses) =>
+      });
+    },
+    moveTicketStatus: (id, direction, orderedStatuses) => {
+      const t = get().tickets.find((x) => x.id === id);
+      if (!t) return;
+      const order = orderedStatuses.length ? orderedStatuses : STATUS_ORDER;
+      const idx = order.indexOf(t.status);
+      const nextIdx = idx + direction;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= order.length) return;
+      if (get().apiConnected()) {
+        void get()
+          .apiSetTicketStatus(id, order[nextIdx])
+          .catch(apiFail(get, 'Status change'));
+        return;
+      }
       set((s) => {
-        const t = s.tickets.find((x) => x.id === id);
-        if (!t) return;
-        const order = orderedStatuses.length ? orderedStatuses : STATUS_ORDER;
-        const idx = order.indexOf(t.status);
-        const nextIdx = idx + direction;
-        if (idx < 0 || nextIdx < 0 || nextIdx >= order.length) return;
-        const from = t.status;
-        t.status = order[nextIdx];
-        audit(t, s.currentUser.name, `Status changed ${from} → ${t.status}`);
-      }),
+        const tk = s.tickets.find((x) => x.id === id);
+        if (!tk) return;
+        const from = tk.status;
+        tk.status = order[nextIdx];
+        audit(tk, s.currentUser.name, `Status changed ${from} → ${tk.status}`);
+      });
+    },
 
-    addComment: (ticketId, body, isInternalNote) =>
+    addComment: (ticketId, body, isInternalNote) => {
+      if (!body.trim()) return;
+      if (get().apiConnected()) {
+        void get()
+          .apiAddComment(ticketId, body, isInternalNote)
+          .catch(apiFail(get, 'Add comment'));
+        return;
+      }
       set((s) => {
         const t = s.tickets.find((x) => x.id === ticketId);
-        if (!t || !body.trim()) return;
+        if (!t) return;
         t.comments.push({
           id: nextId('cm'),
           ticketId,
@@ -357,8 +467,15 @@ export const useTicketStore = create<TicketState>()(
           createdAt: nowIso(),
         });
         audit(t, s.currentUser.name, isInternalNote ? 'Internal note added' : 'Public reply sent');
-      }),
-    editComment: (ticketId, commentId, body) =>
+      });
+    },
+    editComment: (ticketId, commentId, body) => {
+      if (get().apiConnected()) {
+        void get()
+          .apiEditComment(ticketId, commentId, body)
+          .catch(apiFail(get, 'Edit comment'));
+        return;
+      }
       set((s) => {
         const t = s.tickets.find((x) => x.id === ticketId);
         if (!t) return;
@@ -367,17 +484,30 @@ export const useTicketStore = create<TicketState>()(
         c.body = body;
         c.editedAt = nowIso();
         audit(t, s.currentUser.name, 'Comment edited');
-      }),
+      });
+    },
 
-    addSubtask: (ticketId, title) =>
+    addSubtask: (ticketId, title) => {
+      if (!title.trim()) return;
+      if (get().apiConnected()) {
+        void get().apiAddSubtask(ticketId, title).catch(apiFail(get, 'Add subtask'));
+        return;
+      }
       set((s) => {
         const t = s.tickets.find((x) => x.id === ticketId);
-        if (!t || !title.trim()) return;
+        if (!t) return;
         const item: SubtaskItem = { id: nextId('st'), title: title.trim(), completed: false, assigneeName: s.currentUser.name };
         t.subtasks.push(item);
         audit(t, s.currentUser.name, `Subtask added: ${title.trim()}`);
-      }),
-    toggleSubtask: (ticketId, subtaskId) =>
+      });
+    },
+    toggleSubtask: (ticketId, subtaskId) => {
+      if (get().apiConnected()) {
+        void get()
+          .apiToggleSubtask(ticketId, subtaskId)
+          .catch(apiFail(get, 'Toggle subtask'));
+        return;
+      }
       set((s) => {
         const t = s.tickets.find((x) => x.id === ticketId);
         if (!t) return;
@@ -385,32 +515,64 @@ export const useTicketStore = create<TicketState>()(
         if (!st) return;
         st.completed = !st.completed;
         audit(t, s.currentUser.name, `Subtask ${st.completed ? 'completed' : 'reopened'}: ${st.title}`);
-      }),
-    removeSubtask: (ticketId, subtaskId) =>
+      });
+    },
+    removeSubtask: (ticketId, subtaskId) => {
+      if (get().apiConnected()) {
+        void get()
+          .apiRemoveSubtask(ticketId, subtaskId)
+          .catch(apiFail(get, 'Remove subtask'));
+        return;
+      }
       set((s) => {
         const t = s.tickets.find((x) => x.id === ticketId);
         if (!t) return;
         t.subtasks = t.subtasks.filter((x) => x.id !== subtaskId);
         audit(t, s.currentUser.name, 'Subtask removed');
-      }),
+      });
+    },
 
-    addTagToTicket: (ticketId, tag) =>
+    addTagToTicket: (ticketId, tag) => {
+      const clean = tag.trim().toLowerCase();
+      if (!clean) return;
+      const t = get().tickets.find((x) => x.id === ticketId);
+      if (!t) return;
+      if (get().apiConnected()) {
+        if (t.tags.includes(clean)) return;
+        void get()
+          .apiUpdateTicketField(ticketId, 'tags', [...t.tags, clean])
+          .catch(apiFail(get, 'Add tag'));
+        return;
+      }
       set((s) => {
-        const t = s.tickets.find((x) => x.id === ticketId);
-        const clean = tag.trim().toLowerCase();
-        if (!t || !clean || t.tags.includes(clean)) return;
-        t.tags.push(clean);
-        audit(t, s.currentUser.name, `Tag "${clean}" added`);
-      }),
-    removeTagFromTicket: (ticketId, tag) =>
+        const tk = s.tickets.find((x) => x.id === ticketId);
+        if (!tk || tk.tags.includes(clean)) return;
+        tk.tags.push(clean);
+        audit(tk, s.currentUser.name, `Tag "${clean}" added`);
+      });
+    },
+    removeTagFromTicket: (ticketId, tag) => {
+      const t = get().tickets.find((x) => x.id === ticketId);
+      if (!t) return;
+      if (get().apiConnected()) {
+        void get()
+          .apiUpdateTicketField(ticketId, 'tags', t.tags.filter((x) => x !== tag))
+          .catch(apiFail(get, 'Remove tag'));
+        return;
+      }
       set((s) => {
-        const t = s.tickets.find((x) => x.id === ticketId);
-        if (!t) return;
-        t.tags = t.tags.filter((x) => x !== tag);
-        audit(t, s.currentUser.name, `Tag "${tag}" removed`);
-      }),
+        const tk = s.tickets.find((x) => x.id === ticketId);
+        if (!tk) return;
+        tk.tags = tk.tags.filter((x) => x !== tag);
+        audit(tk, s.currentUser.name, `Tag "${tag}" removed`);
+      });
+    },
 
-    upsertMacro: (macro) =>
+    upsertMacro: (macro) => {
+      if (get().apiConnected()) {
+        void get().apiUpsertMacro(macro).catch(apiFail(get, 'Save macro'));
+        return;
+      }
       set((s) => {
         if (macro.id) {
           const existing = s.macros.find((m) => m.id === macro.id);
@@ -420,11 +582,17 @@ export const useTicketStore = create<TicketState>()(
           }
         }
         s.macros.push({ ...macro, id: macro.id ?? nextId('mac') });
-      }),
-    deleteMacro: (id) =>
+      });
+    },
+    deleteMacro: (id) => {
+      if (get().apiConnected()) {
+        void get().apiDeleteMacro(id).catch(apiFail(get, 'Delete macro'));
+        return;
+      }
       set((s) => {
         s.macros = s.macros.filter((m) => m.id !== id);
-      }),
+      });
+    },
     renderMacro: (macro, ticket) => {
       const user = get().currentUser;
       return macro.bodyTemplate
@@ -438,12 +606,19 @@ export const useTicketStore = create<TicketState>()(
         .replaceAll('{{agent.team}}', user.department);
     },
 
-    updateRoutingRule: (id, patch) =>
+    updateRoutingRule: (id, patch) => {
+      if (get().apiConnected()) {
+        void get()
+          .apiUpdateRoutingRule(id, patch)
+          .catch(apiFail(get, 'Update routing rule'));
+        return;
+      }
       set((s) => {
         const rule = s.routingRules.find((r) => r.id === id);
         if (!rule) return;
         Object.assign(rule, patch);
-      }),
+      });
+    },
 
     pushToast: (message, tone = 'info') =>
       set((s) => {
@@ -543,18 +718,23 @@ export const useTicketStore = create<TicketState>()(
       else if (key === 'description') patch.description = value as string;
       else if (key === 'tags') patch.tags = value as string[];
       else if (key === 'resolutionNotes') patch.resolutionNotes = value as string;
+      else if (key === 'category') patch.category = value as TicketCategory;
+      else if (key === 'environment') patch.environment = value as Environment;
+      else if (key === 'affectedAssetId') patch.asset = value as string;
+      else if (key === 'assignedTeam') patch.assignedTeam = value as string;
+      else if (key === 'slaRemainingMinutes') patch.slaRemainingMinutes = value as number;
       else return; // field not supported by the API
-      await api.apiUpdateTicket(id, patch);
+      await api.apiUpdateTicket(serverIdOf(id), patch);
       await get().refreshTickets();
     },
 
     apiSetTicketStatus: async (id, status) => {
-      await api.apiUpdateTicket(id, { status });
+      await api.apiUpdateTicket(serverIdOf(id), { status });
       await get().refreshTickets();
     },
 
     apiAddComment: async (ticketId, body, isInternalNote) => {
-      await api.apiAddComment(ticketId, body, isInternalNote);
+      await api.apiAddComment(serverIdOf(ticketId), body, isInternalNote);
       await get().refreshTickets();
     },
 
@@ -564,14 +744,22 @@ export const useTicketStore = create<TicketState>()(
     },
 
     apiAddSubtask: async (ticketId, title) => {
-      await api.apiAddSubtask(ticketId, title);
+      await api.apiAddSubtask(serverIdOf(ticketId), title);
       await get().refreshTickets();
     },
 
     apiToggleSubtask: async (_ticketId, subtaskId) => {
       const t = get().tickets.find((x) => x.id === _ticketId);
       const st = t?.subtasks.find((x) => x.id === subtaskId);
-      await api.apiToggleSubtask(subtaskId, !(st?.completed ?? false));
+      const next = !(st?.completed ?? false);
+      // Optimistic local flip so rapid successive toggles compute alternating
+      // targets instead of reading stale pre-refresh state.
+      set((s) => {
+        const tk = s.tickets.find((x) => x.id === _ticketId);
+        const item = tk?.subtasks.find((x) => x.id === subtaskId);
+        if (item) item.completed = next;
+      });
+      await api.apiToggleSubtask(subtaskId, next);
       await get().refreshTickets();
     },
 

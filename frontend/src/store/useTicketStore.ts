@@ -748,6 +748,19 @@ export const useTicketStore = create<TicketState>()(
 
     logout: () => {
       api.apiLogout();
+      // Auth wall (v2 #12): wipe session data so nothing remains on screen
+      // after signing out — the app returns to the login screen empty.
+      set((s) => {
+        s.tickets = [];
+        s.agents = [];
+        s.users = [];
+        s.macros = [];
+        s.routingRules = [];
+        s.selectedTicketId = null;
+        s.createModalOpen = false;
+        s.bulkSelection = [];
+        s.activeView = 'all';
+      });
       get().pushToast('Signed out', 'info');
     },
 

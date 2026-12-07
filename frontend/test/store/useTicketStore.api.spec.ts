@@ -116,10 +116,26 @@ describe('store API actions', () => {
     ).toBe(true);
   });
 
-  it('logout clears the token', async () => {
+  it('logout clears the token and wipes session data (v2 #12 auth wall)', async () => {
     const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    useTicketStore.setState((s) => {
+      s.tickets = [ticketFixture as never];
+      s.users = [{ id: 'u1' } as never];
+      s.selectedTicketId = 'srv-1';
+      s.createModalOpen = true;
+    });
     useTicketStore.getState().logout();
     expect(setToken).toHaveBeenCalledWith(null);
+    const st = useTicketStore.getState();
+    expect(st.tickets).toHaveLength(0);
+    expect(st.users).toHaveLength(0);
+    expect(st.agents).toHaveLength(0);
+    expect(st.macros).toHaveLength(0);
+    expect(st.routingRules).toHaveLength(0);
+    expect(st.selectedTicketId).toBeNull();
+    expect(st.createModalOpen).toBe(false);
+    setToken(null);
   });
 
   it('refreshTickets replaces the ticket list', async () => {

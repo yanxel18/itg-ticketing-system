@@ -7,6 +7,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.8] - 2026-12-07
+
+### Changed
+- **Authentication wall** (v2 #12): the workspace now requires sign-in. When signed out, only a full-screen login page is rendered — no tickets, users, macros, or demo data are visible anywhere. Signing in loads the workspace from the API as before.
+- **Sign out wipes the session**: logging out clears tickets, agents, users, macros, routing rules, and any open drawer/modal from memory, so no data remains on screen after signing out. The backend API was already protected (every GraphQL operation requires a valid JWT and matching permissions).
+
 ## [2.0.0-dev.7] - 2026-12-07
 
 ### Added

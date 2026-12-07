@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.9] - 2026-12-07
+
+### Added
+- **Query-performance index:** the `tickets` table gains a composite index on `(status, createdAt DESC)` matching the default queue query (`WHERE status ... ORDER BY createdAt DESC`).
+
+### Decided (database audit)
+- Foreign keys: complete — `Comment`/`Subtask`/`AuditLog` cascade-delete with their ticket; user references (requester/author/actor/assignee) use default restrict so accounts with history cannot be hard-deleted.
+- Indexes: all hot paths covered — unique constraints on `users.email`, `users.username`, `tickets.ticketNumber`, `macros.shortcut`, `routing_rules.category`, `permissions.key`; explicit indexes on `tickets(status)`, `tickets(assigneeId)`, `comments(ticketId)`, `subtasks(ticketId)`, `audit_logs(ticketId)`, plus the new `tickets(status, createdAt)` index.
+- Views / stored procedures / functions: **not adopted.** All business logic lives in the Prisma service layer; Prisma does not manage views or stored routines, and at this scale raw SQL objects would add migration and testing overhead without a measured benefit. Revisit only if a reporting/analytics need appears.
+
 ## [2.0.0-dev.7] - 2026-12-07
 
 ### Added

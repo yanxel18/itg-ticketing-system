@@ -96,6 +96,28 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-07 — Database audit + query-performance index ✅
+- **Audit scope:** `backend/prisma/schema.prisma` (indexes, foreign keys) and
+  query patterns in `tickets.service.ts`.
+- **Foreign keys:** complete — `Comment`/`Subtask`/`AuditLog` cascade with
+  their ticket; user references (requester/author/actor/assignee) restrict, so
+  accounts with history can't be hard-deleted (service guards `P2003`).
+- **Indexes:** all hot paths already covered (unique constraints on
+  `users.email`/`users.username`/`tickets.ticketNumber`/`macros.shortcut`/
+  `routing_rules.category`/`permissions.key`; explicit indexes on
+  `tickets(status)`, `tickets(assigneeId)`, child-table `ticketId`s).
+- **Added:** composite `@@index([status, createdAt(sort: Desc)])` on `tickets`
+  matching the default queue query (`WHERE status ... ORDER BY createdAt
+  DESC`); applied with `prisma db push` and verified in `pg_indexes`
+  (`tickets_status_createdAt_idx`).
+- **Views/stored procedures/functions: deliberately not adopted** — all
+  business logic lives in the Prisma service layer, Prisma doesn't manage
+  views/routines, and at this scale raw SQL objects would add migration and
+  testing overhead without measured benefit. Revisit if reporting/analytics
+  needs appear.
+- Backend tests **158/158** pass; no behavior change. Docs: backend + frontend
+  CHANGELOGs (`2.0.0-dev.9`) and in-app `changelog.ts`.
+
 ### 2026-12-07 — Auth wall hardening (sign-in required) ✅
 - **Why:** the backend API was already fully guarded (global `JwtAuthGuard` +
   per-operation `PermissionsGuard`; only `login`/`health` are `@Public()`), but

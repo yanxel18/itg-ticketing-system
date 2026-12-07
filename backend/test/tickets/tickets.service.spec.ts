@@ -284,6 +284,63 @@ describe('TicketsService', () => {
       expect(notifications.notify).not.toHaveBeenCalled();
     });
 
+    it('create with a routing-rule assignee also notifies the assignee', async () => {
+      prisma.routingRule.findUnique.mockResolvedValue({
+        team: 'NETWORK',
+        assigneeId: 'agent-9',
+        slaMinutes: 30,
+      });
+      prisma.ticket.count.mockResolvedValue(0);
+      prisma.ticket.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({
+          id: 't1',
+          ...data,
+          requester: { name: 'Lena' },
+          ticketNumber: 'INC-4109',
+        }),
+      );
+      prisma.auditLog.create.mockResolvedValue({});
+      prisma.user.findUnique.mockResolvedValue({
+        email: 'kenji@acmecorp.com',
+        name: 'Kenji',
+      });
+      await service.create(
+        { subject: 'S', description: 'D', category: 'NETWORK_VPN' },
+        'req-1',
+      );
+      await flush();
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'TICKET_CREATED',
+        'kenji@acmecorp.com',
+        expect.objectContaining({ ticketNumber: 'INC-4109' }),
+        't1',
+      );
+      expect(notifications.notify).toHaveBeenCalledWith(
+        'TICKET_ASSIGNED',
+        'kenji@acmecorp.com',
+        expect.objectContaining({ requesterName: 'Lena' }),
+        't1',
+      );
+    });
+
+    it('a failing lookup inside dispatch never rejects the caller', async () => {
+      prisma.routingRule.findUnique.mockResolvedValue(null);
+      prisma.ticket.count.mockResolvedValue(0);
+      prisma.ticket.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 't1', ...data, requester: { name: 'Lena' } }),
+      );
+      prisma.auditLog.create.mockResolvedValue({});
+      prisma.user.findUnique.mockRejectedValue(new Error('db blip'));
+      await expect(
+        service.create(
+          { subject: 'S', description: 'D', category: 'NETWORK_VPN' },
+          'req-1',
+        ),
+      ).resolves.toBeDefined();
+      await flush();
+      // No unhandled rejection escapes; the warning path is exercised.
+    });
+
     it('no assignment change does not notify', async () => {
       prisma.ticket.findUnique.mockResolvedValue({
         id: 't1',

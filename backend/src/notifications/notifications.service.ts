@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  Logger,
+  OnModuleInit,
+} from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import * as crypto from 'crypto';
@@ -128,10 +134,20 @@ export const NOTIFY_STATUSES = [
 ];
 
 @Injectable()
-export class NotificationsService {
+export class NotificationsService implements OnModuleInit {
   private readonly logger = new Logger(NotificationsService.name);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  onModuleInit(): void {
+    // Loud warning: without SMTP_ENC_KEY the stored SMTP password is
+    // encrypted with a key derivable from the public source.
+    if (!process.env.SMTP_ENC_KEY) {
+      this.logger.warn(
+        'SMTP_ENC_KEY is not set — SMTP passwords would be encrypted with the built-in development key. Set SMTP_ENC_KEY (64-char hex) in production.',
+      );
+    }
+  }
 
   // ---- SMTP settings ----
 
@@ -162,13 +178,22 @@ export class NotificationsService {
     if (input.host !== undefined) data.host = input.host.trim();
     if (input.port !== undefined) {
       if (!Number.isInteger(input.port) || input.port < 1 || input.port > 65535) {
-        throw new Error('Port must be between 1 and 65535');
+        throw new BadRequestException('Port must be between 1 and 65535');
       }
       data.port = input.port;
     }
     if (input.secure !== undefined) data.secure = input.secure;
     if (input.user !== undefined) data.user = input.user.trim();
     if (input.password !== undefined) {
+      if (
+        input.password &&
+        process.env.NODE_ENV === 'production' &&
+        !process.env.SMTP_ENC_KEY
+      ) {
+        throw new BadRequestException(
+          'SMTP_ENC_KEY must be set before storing an SMTP password in production',
+        );
+      }
       // Empty string clears the password; omitting keeps the current one.
       data.passwordEnc = input.password ? encryptSecret(input.password) : '';
     }

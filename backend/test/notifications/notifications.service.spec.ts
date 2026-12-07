@@ -125,6 +125,22 @@ describe('NotificationsService', () => {
       await expect(service.updateSettings({ port: 70000 })).rejects.toThrow();
     });
 
+    it('refuses to store an SMTP password in production without SMTP_ENC_KEY', async () => {
+      const prevEnv = process.env.NODE_ENV;
+      const prevKey = process.env.SMTP_ENC_KEY;
+      try {
+        process.env.NODE_ENV = 'production';
+        delete process.env.SMTP_ENC_KEY;
+        await expect(
+          service.updateSettings({ password: 'secret' }),
+        ).rejects.toThrow(/SMTP_ENC_KEY/);
+      } finally {
+        if (prevEnv === undefined) delete process.env.NODE_ENV;
+        else process.env.NODE_ENV = prevEnv;
+        if (prevKey !== undefined) process.env.SMTP_ENC_KEY = prevKey;
+      }
+    });
+
     it('encrypts a provided password and clears it with empty string', async () => {
       prisma.smtpSettings.update.mockResolvedValue({});
       await service.updateSettings({ password: 'secret' });

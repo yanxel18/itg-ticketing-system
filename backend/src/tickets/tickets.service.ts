@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  Logger,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -31,6 +32,8 @@ export interface TicketFilters {
 
 @Injectable()
 export class TicketsService {
+  private readonly logger = new Logger(TicketsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly permissions: PermissionsService,
@@ -193,32 +196,20 @@ export class TicketsService {
         },
         ticket.id,
       );
-    })();
+      // Routing rules may pre-assign an agent at creation — notify them too.
+      if (ticket.assigneeId) {
+        await this.notifyAssignee(ticket);
+      }
+    })().catch((err) => {
+      this.logger.warn(`Ticket-created notification failed: ${(err as Error).message}`);
+    });
   }
 
   private notifyTicketUpdated(before: any, after: any): void {
     void (async () => {
       // Assignment → email the (new) assignee.
       if (after.assigneeId && after.assigneeId !== before.assigneeId) {
-        const assignee = await this.prisma.user.findUnique({
-          where: { id: after.assigneeId },
-          select: { email: true, name: true },
-        });
-        if (assignee?.email) {
-          await this.notifications.notify(
-            'TICKET_ASSIGNED',
-            assignee.email,
-            {
-              recipientName: assignee.name,
-              ticketNumber: after.ticketNumber,
-              subject: after.subject,
-              priority: after.priority,
-              status: after.status,
-              requesterName: after.requester?.name ?? '',
-            },
-            after.id,
-          );
-        }
+        await this.notifyAssignee(after);
       }
       // Status change up to Resolved → email the requester.
       if (
@@ -239,7 +230,30 @@ export class TicketsService {
           after.id,
         );
       }
-    })();
+    })().catch((err) => {
+      this.logger.warn(`Ticket-updated notification failed: ${(err as Error).message}`);
+    });
+  }
+
+  private async notifyAssignee(ticket: any): Promise<void> {
+    const assignee = await this.prisma.user.findUnique({
+      where: { id: ticket.assigneeId },
+      select: { email: true, name: true },
+    });
+    if (!assignee?.email) return;
+    await this.notifications.notify(
+      'TICKET_ASSIGNED',
+      assignee.email,
+      {
+        recipientName: assignee.name,
+        ticketNumber: ticket.ticketNumber,
+        subject: ticket.subject,
+        priority: ticket.priority,
+        status: ticket.status,
+        requesterName: ticket.requester?.name ?? '',
+      },
+      ticket.id,
+    );
   }
 
   async bulkUpdate(ids: string[], data: Record<string, any>, actorId: string) {

@@ -5,9 +5,12 @@ import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 import { normalizeApiPrefix } from './api-prefix';
 import { buildCorsOrigin } from './cors';
+import { securityHeaders } from './security-headers';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  // Security headers (V4-4) must be installed before any route is registered.
+  app.use(securityHeaders());
   // Subpath deployment (v2 #6): move HTTP routes (e.g. /health) under
   // API_PREFIX when set. The GraphQL path is handled by GraphQLModule.
   const apiPrefix = normalizeApiPrefix(

@@ -6,6 +6,69 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.16] - 2026-12-08
+
+### Added
+- **HTTP security headers (TODO_V4 #V4-4):** the API now sets a full
+  security-header set via `helmet`, installed in `bootstrap()` before any
+  route is registered. New `src/security-headers.ts` exports the policy
+  builders so they are unit-testable without booting Nest:
+  - `Content-Security-Policy` with `default-src 'self'`, `script-src 'self'`
+    (no inline/eval), `object-src 'none'`, `frame-ancestors 'self'`,
+    `base-uri 'self'`, `form-action 'self'`;
+  - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+    `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`,
+    `Cross-Origin-Resource-Policy: same-origin`,
+    `X-DNS-Prefetch-Control: off`, `Origin-Agent-Cluster: ?1`,
+    `X-Permitted-Cross-Domain-Policies: none`, and the `X-Powered-By` header
+    stripped.
+- `CSP_CONNECT_SRC` env var (`backend/.env.example`) — extra origins appended
+  to `connect-src` for UIs the API does not know about.
+
+### Fixed
+- **Analytics correctness (follow-up to #V3-7):**
+  - Resolution statistics are no longer filtered by the requested range. The
+    DB-side rewrite had added `resolvedAt >= since`, so the
+    average/median/fastest/slowest figures changed when the user switched
+    between the 7/30/90-day windows. Resolution time is a lifetime quality
+    metric and the pre-rewrite implementation always reported all-time
+    figures, so the range predicate was removed and the stats are now cached
+    alongside the other range-independent aggregates.
+  - Cache-aside race: a `summary()` computation that started before a ticket
+    mutation could finish after `invalidate()` and write pre-mutation data
+    back into the cache, leaving the dashboard stale until the TTL expired.
+    Each computation now captures an `epoch` counter on entry and skips its
+    cache write if `invalidate()` bumped it in the meantime.
+
+### Tests
+- `backend/test/security/security-headers.spec.ts` (10 tests) covering the CSP
+  directives, the production/development `connect-src` split, and the
+  env-conditional HSTS/`upgrade-insecure-requests` behaviour.
+- Backend 250/250 passing; `tsc --noEmit` clean.
+
+### Notes
+- Two deliberate deviations from helmet's defaults, both documented in
+  `src/security-headers.ts`:
+  - `style-src 'unsafe-inline'` is required because the theme no-flash boot
+    script writes `element.style` and React renders inline styles. Script
+    sources stay locked to `'self'`.
+  - `useDefaults: false` is used and `upgrade-insecure-requests` is only added
+    when `NODE_ENV=production`. Helmet's default set enables it unconditionally,
+    which would force browsers to rewrite `http://` to `https://` and break the
+    plaintext LAN/Tailscale deployments the project documents. HSTS is likewise
+    production-only, since pinning HTTPS against a plaintext origin is harmful.
+
+### Verified
+- Live headers on `GET /ticketing-api/v1/health`: CSP, `X-Frame-Options: DENY`,
+  `nosniff`, `Referrer-Policy`, COOP/CORP, DNS-prefetch and
+  `Origin-Agent-Cluster` all present; no `Strict-Transport-Security` and no
+  `upgrade-insecure-requests` outside production.
+- GraphQL login + `analytics` confirmed working through the new middleware
+  (`total=10`, resolution samples 3 / avg 2244.6 — unchanged from before).
+- UI signed in end-to-end in the browser with **zero console errors**, so the
+  CSP does not block the Vite dev server, the inline theme boot script, or the
+  API calls.
+
 ## [2.0.0-dev.15] - 2026-12-08
 
 ### Added

@@ -20,6 +20,7 @@ import {
 } from 'recharts';
 import { Activity, Timer, TrendingUp } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
+import { useThemeStore } from '../../store/useThemeStore';
 import {
   STATUS_LABELS,
   PRIORITY_LABELS,
@@ -45,6 +46,19 @@ const PRIORITY_COLORS: Record<string, string> = {
 };
 const CATEGORY_COLORS = ['#6366f1', '#0ea5e9', '#14b8a6', '#f59e0b', '#ef4444', '#a855f7'];
 
+// Chart chrome colors follow the active theme (read from CSS variables at
+// render time; the component re-renders when the theme changes).
+const chartChrome = () => {
+  const dark = document.documentElement.classList.contains('dark');
+  return {
+    grid: dark ? '#334155' : '#e2e8f0',
+    tick: dark ? '#94a3b8' : '#64748b',
+    gaugeTrack: dark ? '#1e293b' : '#f1f5f9',
+    tooltipBg: dark ? '#1e293b' : '#ffffff',
+    tooltipBorder: dark ? '#334155' : '#e2e8f0',
+  };
+};
+
 const RANGES = [
   { days: 7, label: '7 days' },
   { days: 30, label: '30 days' },
@@ -65,6 +79,8 @@ export default function AnalyticsView() {
   const refresh = useTicketStore((s) => s.refreshAnalytics);
   const connected = useTicketStore((s) => s.apiConnected());
   const [range, setRange] = useState(30);
+  // Subscribe so charts re-render (and re-read chrome colors) on theme flip.
+  useThemeStore((s) => s.resolved);
 
   useEffect(() => {
     void refresh(range);
@@ -93,6 +109,7 @@ export default function AnalyticsView() {
 
   const slaTotal = analytics.slaMet + analytics.slaBreached;
   const slaRate = slaTotal > 0 ? Math.round((analytics.slaMet / slaTotal) * 100) : 100;
+  const chrome = chartChrome();
 
   return (
     <div className="space-y-4 px-4 pb-6">
@@ -128,11 +145,11 @@ export default function AnalyticsView() {
                     <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="day" tick={{ fontSize: 10 }} tickFormatter={(d: string) => d.slice(5)} minTickGap={20} />
-                <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
-                <Tooltip labelFormatter={(d) => `Day ${d}`} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chrome.grid} />
+                <XAxis dataKey="day" tick={{ fontSize: 10, fill: chrome.tick }} tickFormatter={(d: string) => d.slice(5)} minTickGap={20} />
+                <YAxis tick={{ fontSize: 10, fill: chrome.tick }} allowDecimals={false} />
+                <Tooltip labelFormatter={(d) => `Day ${d}`} contentStyle={{ backgroundColor: chrome.tooltipBg, border: `1px solid ${chrome.tooltipBorder}`, borderRadius: 8, fontSize: 12 }} />
+                <Legend wrapperStyle={{ fontSize: 11, color: chrome.tick }} />
                 <Area type="monotone" dataKey="created" name="Created" stroke="#6366f1" fill="url(#createdFill)" strokeWidth={2} />
                 <Area type="monotone" dataKey="resolved" name="Resolved" stroke="#22c55e" fill="url(#resolvedFill)" strokeWidth={2} />
               </AreaChart>
@@ -152,7 +169,7 @@ export default function AnalyticsView() {
                 endAngle={-270}
               >
                 <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-                <RadialBar dataKey="value" cornerRadius={8} background={{ fill: '#f1f5f9' }} />
+                <RadialBar dataKey="value" cornerRadius={8} background={{ fill: chrome.gaugeTrack }} />
               </RadialBarChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -187,10 +204,10 @@ export default function AnalyticsView() {
             data={analytics.byCategory.map((s) => ({ name: pretty(s.key, 'category'), count: s.count }))}
             margin={{ top: 8, right: 12, bottom: 0, left: -18 }}
           >
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-            <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-12} textAnchor="end" height={60} />
-            <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
-            <Tooltip />
+            <CartesianGrid strokeDasharray="3 3" stroke={chrome.grid} />
+            <XAxis dataKey="name" tick={{ fontSize: 10, fill: chrome.tick }} interval={0} angle={-12} textAnchor="end" height={60} />
+            <YAxis tick={{ fontSize: 10, fill: chrome.tick }} allowDecimals={false} />
+            <Tooltip contentStyle={{ backgroundColor: chrome.tooltipBg, border: `1px solid ${chrome.tooltipBorder}`, borderRadius: 8, fontSize: 12 }} />
             <Bar dataKey="count" name="Tickets" radius={[6, 6, 0, 0]}>
               {analytics.byCategory.map((_, i) => (
                 <Cell key={i} fill={CATEGORY_COLORS[i % CATEGORY_COLORS.length]} />
@@ -211,11 +228,11 @@ export default function AnalyticsView() {
               layout="vertical"
               margin={{ top: 4, right: 12, bottom: 0, left: 40 }}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis type="number" tick={{ fontSize: 10 }} allowDecimals={false} />
-              <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={90} />
-              <Tooltip />
-              <Legend wrapperStyle={{ fontSize: 11 }} />
+              <CartesianGrid strokeDasharray="3 3" stroke={chrome.grid} />
+              <XAxis type="number" tick={{ fontSize: 10, fill: chrome.tick }} allowDecimals={false} />
+              <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: chrome.tick }} width={90} />
+              <Tooltip contentStyle={{ backgroundColor: chrome.tooltipBg, border: `1px solid ${chrome.tooltipBorder}`, borderRadius: 8, fontSize: 12 }} />
+              <Legend wrapperStyle={{ fontSize: 11, color: chrome.tick }} />
               <Bar dataKey="open" name="Open" fill="#6366f1" radius={[0, 4, 4, 0]} />
               <Bar dataKey="done" name="Resolved/Closed" fill="#22c55e" radius={[0, 4, 4, 0]} />
             </BarChart>
@@ -307,6 +324,7 @@ function Donut({
   labelOf: (k: string) => string;
 }) {
   const rows = useMemo(() => data.filter((d) => d.count > 0), [data]);
+  const chrome = chartChrome();
   if (rows.length === 0) {
     return <p className="py-10 text-center text-sm text-slate-500">No data.</p>;
   }
@@ -318,8 +336,11 @@ function Donut({
             <Cell key={entry.key} fill={colorOf(entry.key)} />
           ))}
         </Pie>
-        <Tooltip formatter={(v, k) => [String(v), labelOf(String(k))]} />
-        <Legend wrapperStyle={{ fontSize: 11 }} formatter={(value) => labelOf(String(value))} />
+        <Tooltip
+          formatter={(v, k) => [String(v), labelOf(String(k))]}
+          contentStyle={{ backgroundColor: chrome.tooltipBg, border: `1px solid ${chrome.tooltipBorder}`, borderRadius: 8, fontSize: 12 }}
+        />
+        <Legend wrapperStyle={{ fontSize: 11, color: chrome.tick }} formatter={(value) => labelOf(String(value))} />
       </PieChart>
     </ResponsiveContainer>
   );

@@ -2,6 +2,47 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ---------------------------------------------------------------------------
+ * Theme tokens (TODO_V3 #V3-2): semantic CSS variables so every component
+ * stays theme-agnostic. The utilities below remap Tailwind's neutral slate
+ * scale onto these tokens; the dark palette is defined once under `.dark`
+ * (toggled on <html> by useThemeStore), so components need no dark: variants.
+ * ------------------------------------------------------------------------- */
+@layer base {
+  :root {
+    --c-page: 248 250 252; /* slate-50 */
+    --c-card: 255 255 255; /* white */
+    --c-sunken: 241 245 249; /* slate-100 */
+    --c-sunken-strong: 226 232 240; /* slate-200 */
+    --c-line: 226 232 240; /* slate-200 */
+    --c-line-soft: 241 245 249; /* slate-100 */
+    --c-ink: 15 23 42; /* slate-900 */
+    --c-ink-2: 30 41 59; /* slate-800 */
+    --c-ink-3: 51 65 85; /* slate-700 */
+    --c-muted: 71 85 105; /* slate-600 */
+    --c-faint: 100 116 139; /* slate-500 */
+    --c-fainter: 148 163 184; /* slate-400 */
+    --c-ghost: 203 213 225; /* slate-300 */
+    --c-on-accent: 255 255 255;
+  }
+  .dark {
+    --c-page: 2 6 23; /* slate-950 */
+    --c-card: 15 23 42; /* slate-900 */
+    --c-sunken: 30 41 59; /* slate-800 */
+    --c-sunken-strong: 51 65 85; /* slate-700 */
+    --c-line: 51 65 85; /* slate-700 */
+    --c-line-soft: 30 41 59; /* slate-800 */
+    --c-ink: 241 245 249; /* slate-100 */
+    --c-ink-2: 226 232 240; /* slate-200 */
+    --c-ink-3: 203 213 225; /* slate-300 */
+    --c-muted: 148 163 184; /* slate-400 */
+    --c-faint: 148 163 184; /* slate-400 */
+    --c-fainter: 100 116 139; /* slate-500 */
+    --c-ghost: 71 85 105; /* slate-600 */
+    --c-on-accent: 255 255 255;
+  }
+}
+
 @layer base {
   html {
     font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -10,6 +51,62 @@
     @apply bg-slate-50 text-slate-900 antialiased;
   }
 }
+
+/* --- Neutral surface / border / text remap (theme-aware) -------------------
+   Unlayered rules always win over @tailwind's layered utilities regardless
+   of source order, so these overrides reliably flip under `.dark` with no
+   dark: variants needed in components. Only the neutral slate scale is
+   remapped; accent colors stay as-is. */
+.bg-slate-50 { background-color: rgb(var(--c-page)); }
+.bg-slate-50\/60 { background-color: rgb(var(--c-page) / 0.6); }
+.bg-white { background-color: rgb(var(--c-card)); }
+.bg-slate-100 { background-color: rgb(var(--c-sunken)); }
+.bg-slate-100\/60 { background-color: rgb(var(--c-sunken) / 0.6); }
+.bg-slate-200 { background-color: rgb(var(--c-sunken-strong)); }
+.bg-slate-300 { background-color: rgb(var(--c-ghost)); }
+.bg-slate-400 { background-color: rgb(var(--c-fainter)); }
+.bg-slate-900\/30 { background-color: rgb(2 6 23 / 0.3); }
+.bg-slate-900\/40 { background-color: rgb(2 6 23 / 0.45); }
+.hover\:bg-slate-50:hover,
+.hover\:bg-slate-50\/60:hover { background-color: rgb(var(--c-sunken)); }
+.hover\:bg-slate-100:hover { background-color: rgb(var(--c-sunken-strong)); }
+.hover\:bg-slate-200:hover { background-color: rgb(var(--c-sunken-strong)); }
+.hover\:border-slate-300:hover { border-color: rgb(var(--c-ghost)); }
+
+.border-slate-50 { border-color: rgb(var(--c-line-soft)); }
+.border-slate-100 { border-color: rgb(var(--c-line-soft)); }
+.border-slate-200 { border-color: rgb(var(--c-line)); }
+
+.text-white { color: rgb(var(--c-on-accent)); }
+.text-slate-300 { color: rgb(var(--c-ghost)); }
+.text-slate-400 { color: rgb(var(--c-fainter)); }
+.text-slate-500 { color: rgb(var(--c-faint)); }
+.text-slate-600 { color: rgb(var(--c-muted)); }
+.text-slate-700 { color: rgb(var(--c-ink-3)); }
+.text-slate-800 { color: rgb(var(--c-ink-2)); }
+.text-slate-900 { color: rgb(var(--c-ink)); }
+
+/* --- Pastel accent tints (dark-mode legibility) ---------------------------
+   The *-50/-100 pastel pills with dark text become translucent tint
+   backgrounds in dark mode so the (light) text stays readable. */
+.dark .bg-amber-50, .dark .bg-amber-100 { background-color: rgb(245 158 11 / 0.18); }
+.dark .bg-blue-50 { background-color: rgb(59 130 246 / 0.18); }
+.dark .bg-emerald-50 { background-color: rgb(16 185 129 / 0.18); }
+.dark .bg-indigo-50, .dark .bg-indigo-100 { background-color: rgb(99 102 241 / 0.22); }
+.dark .bg-orange-50 { background-color: rgb(249 115 22 / 0.18); }
+.dark .bg-purple-50 { background-color: rgb(168 85 247 / 0.18); }
+.dark .bg-red-50, .dark .bg-rose-50 { background-color: rgb(239 68 68 / 0.18); }
+.dark .bg-sky-50 { background-color: rgb(14 165 233 / 0.18); }
+.dark .bg-violet-50 { background-color: rgb(139 92 246 / 0.18); }
+.dark .text-amber-700, .dark .text-amber-800 { color: #fcd34d; }
+.dark .text-blue-700, .dark .text-blue-800 { color: #93c5fd; }
+.dark .text-emerald-700, .dark .text-emerald-800 { color: #6ee7b7; }
+.dark .text-indigo-700, .dark .text-indigo-800 { color: #a5b4fc; }
+.dark .text-orange-700, .dark .text-orange-800 { color: #fdba74; }
+.dark .text-purple-700, .dark .text-purple-800 { color: #d8b4fe; }
+.dark .text-red-700, .dark .text-red-800, .dark .text-rose-700, .dark .text-rose-800 { color: #fca5a5; }
+.dark .text-sky-700, .dark .text-sky-800 { color: #7dd3fc; }
+.dark .text-violet-700, .dark .text-violet-800 { color: #c4b5fd; }
 
 @layer components {
   .input-base {

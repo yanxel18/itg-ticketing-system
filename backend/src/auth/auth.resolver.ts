@@ -1,9 +1,11 @@
 import { ObjectType, Field } from '@nestjs/graphql';
 import { Args, Mutation, Query, Resolver, Context } from '@nestjs/graphql';
 import { UnauthorizedException } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { Public } from './decorators/public.decorator';
 import { localizedUnauthorized } from '../common/localized-errors';
+import { AUTH_LIMIT } from '../common/rate-limit.module';
 
 @ObjectType()
 export class AuthUser {
@@ -37,6 +39,10 @@ export class AuthResolver {
 
   @Mutation(() => LoginResult)
   @Public()
+  // Tightest tier (V4-3): credentials are the brute-force target. Complements
+  // the per-account lockout in AuthService.login, which is keyed on email
+  // rather than IP.
+  @Throttle({ default: { limit: AUTH_LIMIT } })
   async login(
     @Args('email', { type: () => String }) email: string,
     @Args('password', { type: () => String }) password: string,

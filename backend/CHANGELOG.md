@@ -6,6 +6,67 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.17] - 2026-12-08
+
+### Added
+- **Rate limiting (TODO_V4 #V4-3):** a global request throttle backed by
+  `@nestjs/throttler@6.8.0`. Previously the only limit was an in-memory
+  per-IP failed-login counter in `AuthService`, which did not survive a
+  restart and covered nothing but logins.
+  - New `src/common/rate-limit.module.ts` — a `default` throttler applied
+    globally via `APP_GUARD`.
+  - New `src/common/graphql-throttler.guard.ts` — `GraphqlThrottlerGuard`,
+    which makes the stock guard work against GraphQL execution contexts.
+  - New `src/common/skip-rate-limit.decorator.ts` — `@SkipRateLimit()`, used
+    to exempt the health probe from throttling.
+  - New `src/trust-proxy.ts` — `resolveTrustProxy()`, wired into
+    `bootstrap()` as Express `trust proxy`, so the rate-limit bucket is keyed
+    on the real client rather than the reverse proxy.
+  - New `RATE_LIMITED_REQUESTS` entry in `common/api-messages.ts` (EN + JA).
+  - New env vars: `RATE_LIMIT_DEFAULT` (600/min), `RATE_LIMIT_MUTATION`
+    (240/min), `RATE_LIMIT_AUTH` (10/min), `RATE_LIMIT_TTL_MS` (60000) and
+    `TRUST_PROXY` (default `loopback`).
+  - `@Throttle({ default: { limit: AUTH_LIMIT } })` on `AuthResolver.login`;
+    `@SkipRateLimit()` on `HealthController.check()`.
+
+### Notes
+- **Two deliberate deviations from the stock library**, both forced by the fact
+  that this API is GraphQL-over-a-single-POST:
+  - **`X-RateLimit-*` headers are disabled.** `@nestjs/apollo` builds its
+    context with `wrapContextResolver()`, which copies *only* `req` — the
+    Express response never reaches a resolver or a guard. The base
+    `setResponseHeader(res, …)` therefore dereferenced `undefined` and **every
+    request failed inside the guard**
+    (`TypeError: Cannot read properties of undefined (reading 'header')`). The
+    `ExceptionsHandler` swallowed that and answered 200, so the API was not
+    throttled at all. `setHeaders: false` plus a GraphQL-aware
+    `getRequestResponse()` is the fix; the limit is still enforced.
+  - **The 429 is reported in the payload, not the HTTP status.** Apollo's
+    `preserveHttpStatusForExecutionErrors` plugin (enabled by default) resets
+    the status to 200 for any executed operation carrying a `data` key, and a
+    throttled request is a valid operation. The guard signals
+    `extensions.status: 429` with a `retryAfterSeconds` hint instead — the same
+    channel every other API error in this service already uses, so the frontend
+    required no change.
+  - `RATE_LIMITED` was left alone for `auth.service.ts`; its copy is about
+    *failed logins*, and reusing it here would tell a client that flooded the
+    API that it had mistyped its password.
+- **Tests:** `backend/test/common/rate-limit.spec.ts` (12 tests) drives the real
+  guard through `canActivate()` with a GraphQL-shaped context that deliberately
+  carries **no** response object, since that is what caused the original
+  crash. An option-object-only test would not have caught it.
+- Backend 259/259 (was 247), `tsc --noEmit` clean.
+
+### Verified
+- Health returned 200 five times running — `@SkipRateLimit()` works.
+- 14 login attempts in one window: requests 1–10 allowed, **11+ refused**,
+  first in Japanese (`リクエストが多すぎます。1秒後に再試行してください。`) then in
+  English — localization confirmed on the throttle path.
+- Three different `X-Forwarded-For` clients each hit the limit at request #11,
+  proving per-client buckets rather than one shared bucket.
+- Ordinary queries were unaffected, a successful login still returns a token,
+  and the backend log is free of the guard error that previously flooded it.
+
 ## [2.0.0-dev.16] - 2026-12-08
 
 ### Added

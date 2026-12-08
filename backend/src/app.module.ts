@@ -10,6 +10,7 @@ import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
 import { TerminusModule } from '@nestjs/terminus';
 
 import { HealthController } from './health.controller';
+import { RateLimitModule } from './common/rate-limit.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -52,6 +53,7 @@ import { LocaleMiddleware } from './common/locale.middleware';
       }),
     }),
     TerminusModule,
+    RateLimitModule,
     PrismaModule,
     PermissionsModule,
     AuthModule,

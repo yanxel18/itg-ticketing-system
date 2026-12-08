@@ -38,6 +38,7 @@ export type ApiErrorCode =
   | 'FIELD_EXISTS'
   | 'USER_HAS_RECORDS'
   | 'RATE_LIMITED'
+  | 'RATE_LIMITED_REQUESTS'
   | 'SMTP_ENC_KEY_REQUIRED'
   | 'GENERIC_ERROR';
 
@@ -84,6 +85,13 @@ export const API_ERROR_MESSAGES: Record<ApiErrorCode, CatalogEntry> = {
   FIELD_EXISTS: { en: '{field} already exists', ja: '{field} は既に存在します' },
   USER_HAS_RECORDS: { en: 'User has related records (tickets, comments, or audit logs). Deactivate the account instead of deleting it.', ja: 'ユーザーに関連レコード（チケット、コメント、監査ログ）があります。削除する代わりにアカウントを無効化してください。' },
   RATE_LIMITED: { en: 'Too many failed login attempts. Try again in {minutes} minute(s).', ja: 'ログイン試行回数が多すぎます。{minutes}分後に再試行してください。' },
+  // V4-3: general request throttling. Separate from RATE_LIMITED because that
+  // copy is about failed *logins*; telling a client that flooded the API with
+  // ordinary queries that it mistyped its password would be misleading.
+  RATE_LIMITED_REQUESTS: {
+    en: 'Too many requests. Please try again in {seconds} second(s).',
+    ja: 'リクエストが多すぎます。{seconds}秒後に再試行してください。',
+  },
   SMTP_ENC_KEY_REQUIRED: { en: 'SMTP_ENC_KEY must be set before storing an SMTP password in production', ja: '本番環境でSMTPパスワードを保存する前にSMTP_ENC_KEYを設定してください' },
   GENERIC_ERROR: { en: 'Request failed', ja: 'リクエストが失敗しました' },
 };

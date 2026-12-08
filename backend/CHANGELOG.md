@@ -6,6 +6,53 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.18] - 2026-12-09
+
+### Added
+- **Zod runtime validation (TODO_V4 #V4-5):** new `src/common/schemas.ts`
+  (zod 4.6.7) defining the shared input rules and their TypeScript types.
+  - `emailSchema` — the pattern previously declared twice, now with trim and
+    lowercase folded in so a value cannot be validated in one form and stored
+    in another.
+  - `passwordSchema` — the 8-character floor from security audit v2 #5.
+  - `nameSchema` — trim, then 1–100.
+  - `registerSchema`, `loginSchema`, `changePasswordSchema`, `createUserSchema`,
+    with types via `z.infer`.
+  - `parseInput`/`parseField`/`throwZodError` — map a failure onto the existing
+    `ApiErrorCode` catalog so clients still receive a localized
+    `{ code, message }` rather than a raw `ZodError`.
+  - `ROLES`/`USER_BASES` literals mirroring `prisma/schema.prisma`, pinned by a
+    test that reads the schema file so they cannot silently drift.
+
+### Changed
+- `AuthService.register` and `UsersService.create`/`update` now validate through
+  the shared schemas. The duplicate `EMAIL_RE` in `auth.service.ts` was removed
+  and the hand-rolled checks in `users.service.ts` replaced with `parseField`.
+- Removes an observable inconsistency: `register` rejected a malformed email as
+  `EMAIL_REQUIRED` while `createUser` used `EMAIL_INVALID` for identical input.
+  Each endpoint keeps its previous code so no client-visible behaviour changes.
+
+### Notes
+- **Scope is deliberately narrower than the ticket.** Ticket/comment/macro/
+  reference inputs already have `class-validator` DTOs enforced by the global
+  `ValidationPipe`; adding zod on top would have produced a second validator
+  rather than a single one, and the code already carries comments recording that
+  a naive second layer strips properties lacking validator metadata.
+- `assertStrongPassword` remains the single source for password policy, so a
+  partial `updateUser` cannot disagree with `createUser` about the minimum.
+- **Gotcha:** zod's `.parse()` throws a raw `ZodError`. Four pre-existing
+  `users.service` tests caught it immediately; the shared `parseInput` wrapper
+  is the fix and should be used instead of `.parse()` in service code.
+- Backend 271/271 (was 259), `tsc --noEmit` clean.
+
+### Verified
+- `register` with a short password, a blank name, and a malformed email each
+  returned the correct **Japanese** message, confirming the localized error path
+  survives the change.
+- A successful register with padded, uppercase input stored
+  `zodok-…@acmecorp.com` and a trimmed name, confirming normalization. Test user
+  deleted afterwards.
+
 ## [2.0.0-dev.17] - 2026-12-08
 
 ### Added

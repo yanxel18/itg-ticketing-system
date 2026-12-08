@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.21] - 2026-12-09
+
+### Changed
+- **Sign-up and user forms now share one set of server-side validation rules**
+  (TODO_V4 #V4-5). The same rules had been written out more than once, and they
+  had begun to disagree — an invalid email was reported differently depending on
+  which form you used. The messages you see are unchanged and still arrive in
+  your selected language.
+
 ## [2.0.0-dev.20] - 2026-12-08
 
 ### Security

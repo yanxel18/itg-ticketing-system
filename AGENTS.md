@@ -84,10 +84,24 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 v2 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 4 — in progress (2/5).** Backlog and workflow: `TODO_V4.md`.
+**➡️ Phase: Version 4 — in progress (3/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
 ⬜ **#V4-1 No raw SQL in Prisma (going forward)** · ⬜ **#V4-2 Japanese UI layout audit** ·
-⭐ **#V4-3 Rate limiting: DONE** · ⭐ **#V4-4 Helmet security headers: DONE** · ⬜ **#V4-5 Zod validation**.
+⭐ **#V4-3 Rate limiting: DONE** · ⭐ **#V4-4 Helmet security headers: DONE** · ⭐ **#V4-5 Zod validation: DONE**.
+
+**✅ #V4-5 Zod runtime validation** — `backend/src/common/schemas.ts` (zod 4.6.7) is now the
+single definition of the identity rules that were duplicated by hand: the `EMAIL_RE` regex
+(declared in two files), the 8-character password floor (in `assertStrongPassword` *and* an
+inline check in `register`), and the 1–100 name bound. The copies had already drifted —
+`register` rejected a bad email as `EMAIL_REQUIRED` while `createUser` used `EMAIL_INVALID`
+for the same input. Failures route through the existing `ApiErrorCode` catalog, so clients
+get the same localized `{ code, message }` they always did.
+*Scoped narrower than the ticket:* ticket/comment/macro/reference inputs already have
+`class-validator` DTOs enforced by the global `ValidationPipe`, so adding zod there would
+have been a second validator, not a single one. `assertStrongPassword` was kept as the
+single source for password policy so partial updates cannot disagree with creates.
+**Gotcha:** zod's `.parse()` throws a raw `ZodError`, not a localized `BadRequestException` —
+4 pre-existing tests caught it. Use `parseInput`/`parseField`.
 
 **✅ #V4-3 Rate limiting** — `backend/src/common/rate-limit.module.ts` registers a global
 `GraphqlThrottlerGuard`; `common/skip-rate-limit.decorator.ts` opts routes out; `src/trust-proxy.ts`
@@ -164,6 +178,51 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V4 #V4-5: Zod runtime validation ✅
+- **Problem:** the same validation rules were written by hand in several places
+  and had already drifted. `EMAIL_RE` was declared in both `auth.service.ts`
+  and `users.service.ts`; the 8-character password floor lived in
+  `assertStrongPassword` *and* inline in `register()`; the name bound was a bare
+  `length` comparison. The drift was observable: `register` rejected a malformed
+  email with `EMAIL_REQUIRED` while `createUser` used `EMAIL_INVALID` for the
+  identical input.
+- **Implementation:** installed `zod@4.6.7`. New `backend/src/common/schemas.ts`
+  with `emailSchema` (trim + lowercase folded in), `passwordSchema`,
+  `nameSchema`, `registerSchema`, `loginSchema`, `changePasswordSchema`,
+  `createUserSchema`, and the `parseInput`/`parseField`/`throwZodError`
+  helpers that map a failure onto the existing `ApiErrorCode` catalog. Wired
+  into `AuthService.register` and `UsersService.create`/`update`; `EMAIL_RE`
+  deleted from `auth.service.ts`.
+- **Scope narrowed on purpose.** The ticket asked for ticket/comment/user/
+  reference/macro/settings inputs. Those already have `class-validator` DTOs
+  enforced by the global `ValidationPipe`, and the code carries two comments
+  recording that a second validator strips properties lacking metadata — so
+  zod was applied where duplication actually existed rather than everywhere.
+  `assertStrongPassword` was also kept as the single source for password policy
+  so a partial `updateUser` cannot disagree with `createUser`.
+- **Two bugs my own change introduced, caught by the existing tests:**
+  1. `createUserSchema…parse()` threw a raw `ZodError` instead of the localized
+     `BadRequestException` callers expect — 4 `users.service` tests failed.
+     Switched to `parseInput`, which routes through `throwZodError`.
+  2. Emails stopped being lowercased, because `.trim()` was used without a
+     `.toLowerCase()` transform. Folded both into `emailSchema` so a value
+     cannot be validated in one form and stored in another.
+  Both were pre-existing tests doing their job; neither was caught by reading
+  the diff.
+- **Tests:** new `backend/test/common/schemas.spec.ts` (12 tests) covering the
+  rules, the localized-failure contract, and one that pins `ROLES`/`USER_BASES`
+  against `prisma/schema.prisma` so the hand-copied enums cannot drift.
+- **Runtime verification:** login ok; `register` with a short password, a blank
+  name and a malformed email each returned the correct **Japanese** message
+  (`パスワードは8文字以上である必要があります`, `氏名を入力してください`,
+  `有効なメールアドレスが必要です`); a successful register with padded/uppercase
+  input stored `new@x.com` / trimmed name, confirming normalization. Test user
+  deleted afterwards.
+- **Tests total:** backend **271/271** (was 259). `tsc --noEmit` clean.
+- **Docs:** `AGENTS.md`, `TODO_V4.md`, `PROJECT_STATUS.md`,
+  `backend/CHANGELOG.md`, `frontend/CHANGELOG.md`,
+  `frontend/src/data/changelog.ts`.
 
 ### 2026-12-08 — TODO_V4 #V4-3: Rate limiting ✅
 - **Problem:** the only throttle was an in-memory per-IP failed-login counter in

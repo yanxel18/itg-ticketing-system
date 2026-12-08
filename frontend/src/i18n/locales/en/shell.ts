@@ -1,0 +1,31 @@
+// ---- Shell ----
+const bundle = {
+  workspace: 'Enterprise Workspace',
+  filterViews: 'Filter views & queues…',
+  pinnedTags: 'Pinned Tags',
+  noPinnedTags: 'No pinned tags',
+  addTagPlaceholder: 'Add tag + Enter',
+  theme: 'Theme',
+  language: 'Language',
+  collapseSidebar: 'Collapse sidebar',
+  expandSidebar: 'Expand sidebar',
+  signOut: 'Sign Out',
+  newTicket: 'New Ticket',
+  logIncident: '+ Log Incident',
+  searchTickets: 'Search tickets by ID, subject, requester email, asset, or tag…',
+  jumpTo: 'Jump to',
+  activeRole: 'Active agent / role',
+  allTickets: 'All Tickets',
+  myQueue: 'My Assigned Queue',
+  slaRisk: 'Critical & SLA Breach Risk',
+  kanban: 'Kanban Board View',
+  analytics: 'Analytics Dashboard',
+  users: 'User Management',
+  profile: 'My Profile',
+  admin: 'Macros & Admin Config',
+  email: 'Email Notifications',
+  settings: 'Settings',
+  changelog: 'Changelog',
+};
+
+export default bundle;

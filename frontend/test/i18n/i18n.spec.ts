@@ -41,12 +41,36 @@ describe('i18n setup', () => {
     expect(bundleT(ja, 'queue.selectedCount', { count: 3 })).toBe('3件を選択中');
   });
 
+  /**
+   * The only guard that covers both directions. The type annotation in
+   * `ja/index.ts` catches a missing key but not an extra one — TypeScript's
+   * excess-property check needs a fresh object literal — so this test is what
+   * stops a namespace drift slipping through.
+   */
   it('exposes identical key sets for both locales', () => {
     const keys = (obj: object, prefix = ''): string[] =>
       Object.entries(obj).flatMap(([k, v]) =>
         typeof v === 'object' && v !== null ? keys(v as object, `${prefix}${k}.`) : [`${prefix}${k}`],
       );
-    expect(keys(ja).sort()).toEqual(keys(en).sort());
+    const enKeys = keys(en);
+    const jaKeys = keys(ja);
+
+    // Diff first and throw a named message: `toEqual` on two sorted arrays
+    // reports a diff of indices, which does not say which key or which locale
+    // diverged.
+    const enSet = new Set(enKeys);
+    const jaSet = new Set(jaKeys);
+    const missing = enKeys.filter((k) => !jaSet.has(k));
+    const extra = jaKeys.filter((k) => !enSet.has(k));
+
+    if (missing.length || extra.length) {
+      throw new Error(
+        `Locale key mismatch — ja is missing ${missing.length} key(s): ${missing.join(', ') || 'none'}; ` +
+          `ja has ${extra.length} key(s) en does not: ${extra.join(', ') || 'none'}`,
+      );
+    }
+
+    expect(jaKeys.length).toEqual(enKeys.length);
   });
 
   it('persists the selected language via setLanguage', async () => {

@@ -11,6 +11,9 @@ import {
   PanelLeftOpen,
   Plus,
   Settings2,
+  Sun,
+  Moon,
+  Monitor,
   Tag,
   UserCheck,
   UserRound,
@@ -19,6 +22,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
+import { useThemeStore, type ThemePreference } from '../../store/useThemeStore';
 import type { ViewKey } from '../../types/ticketing';
 import { APP_TITLE, APP_SUBTITLE } from '../../config/env';
 import LogoMark from '../common/Logo';
@@ -210,6 +214,8 @@ export default function Sidebar() {
         </div>
       )}
 
+      {!collapsed && <ThemeToggle />}
+
       {!collapsed && (
         <div className="border-t border-slate-200 px-3 py-3">
           <div className="flex items-center gap-2">
@@ -225,5 +231,56 @@ export default function Sidebar() {
       )}
     </aside>
     </>
+  );
+}
+
+const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'System', icon: Monitor },
+];
+
+function ThemeToggle() {
+  const preference = useThemeStore((s) => s.preference);
+  const setPreference = useThemeStore((s) => s.setPreference);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const idx = THEME_OPTIONS.findIndex((o) => o.value === preference);
+    const next = THEME_OPTIONS[(idx + dir + THEME_OPTIONS.length) % THEME_OPTIONS.length];
+    setPreference(next.value);
+  };
+
+  return (
+    <div className="border-t border-slate-200 px-3 py-3">
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Theme</div>
+      <div
+        className="flex rounded-md border border-slate-200 p-0.5"
+        role="radiogroup"
+        aria-label="Color theme"
+        onKeyDown={onKeyDown}
+      >
+        {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={preference === value}
+            tabIndex={preference === value ? 0 : -1}
+            title={label}
+            onClick={() => setPreference(value)}
+            className={clsx(
+              'flex flex-1 items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+              preference === value ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100',
+            )}
+          >
+            <Icon size={12} />
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

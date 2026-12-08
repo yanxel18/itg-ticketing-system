@@ -124,6 +124,29 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-08 — TODO_V3 #V3-2: Dark & light theme ✅
+- **Architecture:** semantic CSS-variable tokens (`--c-page`, `--c-card`,
+  `--c-ink`, …) in `frontend/src/index.css`; the neutral Tailwind slate/white
+  utilities are remapped onto those tokens (unlayered rules), and the dark
+  palette is defined once under `.dark` — so **no component needed `dark:`
+  variants**. `tailwind.config.js` sets `darkMode: 'class'`.
+- **Store:** new `frontend/src/store/useThemeStore.ts` (zustand) —
+  Light/Dark/System preference, default `system`, persisted to localStorage
+  (`itsm-theme`), follows OS changes via `matchMedia`.
+- **No flash:** inline script in `index.html` applies the persisted theme
+  before first paint; store imported in `main.tsx`.
+- **UI:** theme segmented control (Light/Dark/System) in the sidebar footer.
+- **Charts:** recharts grid/ticks/tooltips/gauge track read theme chrome
+  colors; AnalyticsView subscribes to the theme store to re-render.
+- **Pastel tints:** `*-50/-100` accent pills get translucent tints + lighter
+  text under `.dark` for legibility.
+- **Tests:** 174/174 (new `test/store/useThemeStore.spec.ts`, 5 tests);
+  `tsc -b` clean.
+- **Verified in browser:** Dark applied site-wide (screenshot), persisted
+  across reload (`itsm-theme=dark`, dark body bg), Light restored, analytics
+  charts render correctly in dark.
+- Docs: CHANGELOG + in-app `changelog.ts` (`2.0.0-dev.14`); TODO_V3 #V3-2 ✅.
+
 ### 2026-12-08 — TODO_V3 #V3-3: Custom SVG icon + favicon ✅
 - **Design:** new `LogoMark` component (`frontend/src/components/common/Logo.tsx`)
   — indigo gradient tile with a notched service-desk ticket and a health

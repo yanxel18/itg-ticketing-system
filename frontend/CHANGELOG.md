@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.14] - 2026-12-08
+
+### Added
+- **Dark & light theme (TODO_V3 #V3-2):** theme system with Light / Dark /
+  System options (default follows the OS), persisted in localStorage and
+  applied before first paint to avoid a flash. Toggle lives in the sidebar
+  footer. Implemented via semantic CSS-variable tokens that remap the neutral
+  Tailwind palette under `.dark`, so no component needed `dark:` variants.
+  Charts (recharts) and pastel status tints are theme-aware as well.
+
 ## [2.0.0-dev.13] - 2026-12-08
 
 ### Added

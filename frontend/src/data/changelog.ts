@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.14',
+    date: '2026-12-08',
+    title: 'Dark & light theme',
+    items: [
+      { type: 'added', text: 'Light / Dark / System theme switcher in the sidebar — defaults to the OS preference and persists your choice across sessions.' },
+      { type: 'changed', text: 'Charts and status pills adapt to the active theme.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.13',
     date: '2026-12-08',
     title: 'Custom brand mark & favicon',

@@ -7,6 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.19] - 2026-12-08
+
+### Security
+- The API now returns standard security headers (TODO_V4 #V4-4): framing is
+  denied, MIME sniffing is blocked, referrers are suppressed, and the API no
+  longer advertises its framework. No UI change was needed, and the app was
+  re-verified end-to-end in the browser with zero console errors.
+
+### Fixed
+- **Resolution statistics are now stable across the 7/30/90-day range**
+  (follow-up to #V3-7). They previously varied with the selected window
+  because the new SQL applied the range filter; resolution time is a
+  lifetime quality metric, so the filter was removed.
+- The dashboard no longer risks showing stale ticket counts for up to a minute
+  after a concurrent mutation (analytics cache-aside race, fixed with an epoch
+  guard).
+
 ## [2.0.0-dev.18] - 2026-12-08
 
 ### Changed

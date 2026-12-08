@@ -6,6 +6,69 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.16] - 2026-12-08
+
+### Added
+- **HTTP security headers (TODO_V4 #V4-4):** the API now sends a full
+  security-header set via `helmet`, installed in `bootstrap()` before any
+  route is registered. New `src/security-headers.ts` exposes `buildHelmetOptions()`
+  and `securityHeaders()`.
+  - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+    `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`,
+    `Cross-Origin-Resource-Policy: same-origin`, `X-DNS-Prefetch-Control: off`,
+    `Origin-Agent-Cluster: ?1`, `X-Permitted-Cross-Domain-Policies: none`,
+    and the `X-Powered-By` fingerprint stripped.
+  - A conservative `Content-Security-Policy` (`default-src 'self'`,
+    `script-src 'self'`, `object-src 'none'`, `base-uri`/`form-action`/
+    `frame-ancestors 'self'`).
+
+### Fixed
+- **Analytics correctness (follow-up to #V3-7):**
+  - Resolution statistics are no longer filtered by the requested range. The
+    DB-side rewrite had added `resolvedAt >= since`, so the
+    average/median/fastest/slowest figures changed when the user switched
+    between the 7/30/90-day windows. Resolution time is a lifetime quality
+    metric and the pre-rewrite implementation always reported all-time
+    figures, so the range predicate was removed and the stats are now cached
+    alongside the other range-independent aggregates.
+  - Cache-aside race: a `summary()` computation that started before a ticket
+    mutation could finish after `invalidate()` and write pre-mutation data
+    back into the cache, leaving the dashboard stale until the TTL expired.
+    Each computation now captures an `epoch` counter on entry and skips its
+    cache write if `invalidate()` bumped it in the meantime.
+
+### Notes
+- **The CSP on this API is defence in depth, not an active control.** Every
+  response is `Content-Type: application/json` (GraphQL POST + the health GET)
+  and the API serves no HTML — no playground, no server-rendered page. Browsers
+  only evaluate a CSP against a document they parse, so they ignore it here. It
+  is still emitted for future HTML surfaces and for proxies/scanners, but no
+  `connect-src`/`script-src` value in it can change what the UI is permitted to
+  do; that belongs to whatever serves the UI's HTML (Vite dev server, or the
+  production web host). The other headers listed above **are** enforced
+  regardless of response type.
+  - Consequence: the policy is environment-independent except for
+    `upgrade-insecure-requests`, which is added only when
+    `NODE_ENV=production` — helmet enables it by default and it would force
+    plaintext LAN/Tailscale deployments onto HTTPS. HSTS is likewise
+    production-only for the same reason.
+- **Tests:** `backend/test/security/security-headers.spec.ts` (7 tests). Four
+  pin the option objects; three drive the real middleware over a local HTTP
+  server and assert the headers a client actually receives, so a helmet
+  upgrade that changes serialisation is caught rather than silently trusted.
+- Backend 247/247, frontend 193/193, `tsc --noEmit` clean on both.
+
+### Verified
+- Live headers on `GET /ticketing-api/v1/health`: `nosniff`, `DENY`,
+  `no-referrer`, COOP/CORP, DNS-prefetch off, and the CSP — with **no**
+  `Strict-Transport-Security` and **no** `upgrade-insecure-requests` outside
+  production.
+- `Content-Type: application/json; charset=utf-8` on both `/health` and
+  `/graphql`, confirming the CSP finding above.
+- Backend 247/247, frontend 193/193, `tsc --noEmit` clean on both.
+- GraphQL login + `analytics` unchanged (`total=10`, resolution 3 samples /
+  avg 2244.6); UI signed in end-to-end in the browser with zero console errors.
+
 ## [2.0.0-dev.15] - 2026-12-08
 
 ### Added

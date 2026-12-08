@@ -82,23 +82,31 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 ## Current Status
 
-**Progress: 22 / 22 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
+**Progress: 22 / 22 v2 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 3 — complete (7/7).** Backlog and workflow: `TODO_V3.md`.
-✅ **#V3-1 i18n (EN/JA)** · ✅ **#V3-2 Dark/light theme** · ✅ **#V3-3 Custom
-SVG icon + favicon** · ✅ **#V3-4 Reference Data CRUD** · ✅ **#V3-5
-Elasticsearch full-text search** · ✅ **#V3-6 kept zustand (no migration)** ·
-⭐ **#V3-7 Analytics DB-side aggregation: DONE** — the analytics query no
-longer loads every ticket into the service; totals/mixes/SLA/workload are
-grouped SQL cached for 60s, the trend is `date_trunc`-bucketed in SQL, and
-resolution stats use SQL aggregates + `PERCENTILE_CONT`. New
-`tickets."resolvedAt"` column replaces the audit-text match for resolution
-time. Every item follows the MANDATORY PER-TASK WORKFLOW above.
+**➡️ Phase: Version 4 — in progress (1/5).** Backlog and workflow: `TODO_V4.md`.
+Version 3 is complete (7/7). V4 items:
+⬜ **#V4-1 No raw SQL in Prisma (going forward)** · ⬜ **#V4-2 Japanese UI layout audit** ·
+⬜ **#V4-3 Rate limiting** · ⭐ **#V4-4 Helmet security headers: DONE** · ⬜ **#V4-5 Zod validation**.
 
-> Earlier phases remain complete: see `PROJECT_STATUS.md` and `TODO_V2.md`
-> (v2 items #5–#18 all done, incl. Tailscale/CLI-only run via `start-dev.cmd`,
-> security audit, subpath deployment, persistence, user management, profile,
-> auth wall, email notifications, settings and the analytics dashboard).
+**✅ #V4-4 Helmet security headers** — `backend/src/security-headers.ts` builds the
+policy and `bootstrap()` installs it before any route. The **enforced** protections are
+`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP,
+DNS-prefetch off and the `X-Powered-By` strip. A conservative CSP is also emitted, but
+**it is defence in depth, not an active control**: every response is
+`Content-Type: application/json` and the API serves no HTML (no playground), and browsers
+only evaluate a CSP against a document they parse. HSTS and `upgrade-insecure-requests`
+are **production-only** — helmet enables both by default, which would force plaintext
+LAN/Tailscale deployments onto HTTPS and break them.
+
+**Decisions recorded in `TODO_V4.md` (2026-12-08):**
+- **V4-1:** existing raw queries in `analytics.service.ts` are **retained** if
+  proven injection-safe; new code must prefer `groupBy`/`aggregate`/`findMany`.
+- **V4-2:** Playwright may be added — jsdom cannot measure layout, which the
+  Japanese overflow audit needs.
+
+> Earlier phases remain complete: see `PROJECT_STATUS.md`, `TODO_V3.md` and
+> `TODO_V2.md` (v2 items #5–#18 all done, v3 items #V3-1–#V3-7 done).
 
 **⚠️ Outstanding (pre-existing):** the backend coverage gate fails on `main`
 (87.3% statements vs the 90% threshold) because several V3-5 search paths and
@@ -142,6 +150,81 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-08 — TODO_V4 #V4-4: HTTP security headers (helmet) ✅
+- **Problem:** `main.ts` set no security headers at all — no CSP, no framing
+  protection, no MIME-sniffing guard, and Express advertised itself via
+  `X-Powered-By`.
+- **Implementation:** new `backend/src/security-headers.ts` exposing
+  `buildHelmetOptions()` and `securityHeaders()`, wired in via
+  `app.use(securityHeaders())` as the first statement of `bootstrap()`, before
+  any route is registered. Adding `helmet@^8.3.0` to the backend dependencies.
+  Enforced on every response: `nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, COOP/CORP `same-origin`, DNS-prefetch off,
+  `Origin-Agent-Cluster`, `X-Permitted-Cross-Domain-Policies: none`, and the
+  `X-Powered-By` strip.
+- **Two deliberate deviations from helmet's defaults**, both because they would
+  break this project's documented plaintext-HTTP deployments (reached directly
+  on LAN/Tailscale IPs with no TLS terminator):
+  - `useDefaults: false`, with the directive list written out explicitly.
+    Helmet's default set includes `upgrade-insecure-requests`, which makes the
+    browser rewrite every `http://` subrequest to `https://` — fatal here. It
+    is therefore re-added only when `NODE_ENV=production`.
+  - HSTS is likewise production-only; pinning HTTPS against a plaintext origin
+    is harmful.
+- **The CSP is defence in depth, not an active control** (found in review —
+  see below). It is emitted anyway, for a future HTML surface and because
+  proxies/scanners read it; no `style-src` allowance is granted, since nothing
+  enforces it today.
+- **Config:** an earlier iteration added a `CSP_CONNECT_SRC` env var and dev-origin
+  `connect-src` entries; **both were removed after review** — see the CSP finding
+  below. Nothing in the API's CSP can influence what the UI may fetch.
+- **Tests:** new `backend/test/security/security-headers.spec.ts` (7 tests).
+  Four pin the option objects; three drive the real middleware over a local HTTP
+  server and assert the headers a client actually receives, so a helmet upgrade
+  that changes serialisation is caught rather than silently trusted. Backend
+  **247/247** passing; `tsc --noEmit` clean. Helmet exports only
+  `HelmetOptions`, so the CSP-directive record type is derived from it rather
+  than imported (there is no `@types/helmet`).
+- **Verified live:** `GET /ticketing-api/v1/health` returns `nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, COOP/CORP,
+  `Origin-Agent-Cluster: ?1`, `X-DNS-Prefetch-Control: off` and the CSP, with
+  **no** `Strict-Transport-Security` and **no** `upgrade-insecure-requests`.
+  GraphQL login + `analytics` still work (`total=10`, resolution 3 samples /
+  avg 2244.6). The UI was signed in end-to-end in the browser with **zero
+  console errors**.
+- **Review findings, both fixed:**
+  1. **The CSP is inert on this API.** Every response is
+     `Content-Type: application/json` (confirmed on `/health` and `/graphql`) and
+     there is no HTML surface — no GraphQL playground, no server-rendered page.
+     Browsers only evaluate a CSP against a parsed document, so the header is
+     never enforced here, and the `connect-src` rationale was backwards:
+     cross-origin fetches from the UI are governed by the *UI's* CSP and the
+     API's CORS headers. Kept the header (defence in depth for a future HTML
+     surface, and proxies/scanners read it) but **removed the dead
+     `CSP_CONNECT_SRC` config and the dev-origin `connect-src` entries**, and
+     documented the limitation in the module header, `TODO_V4.md` and
+     `AGENTS.md` rather than shipping configuration that silently does nothing.
+  2. **Tests never exercised the middleware** — they only asserted builder
+     output, which a browser never consumes. Added real-response tests.
+  An earlier `useDefaults: true` iteration was also caught on the wire and
+  reverted: helmet's default set includes `upgrade-insecure-requests`, which
+  would have forced plaintext LAN/Tailscale access onto HTTPS.
+- **Docs:** `AGENTS.md` (this log + Current Status), `TODO_V4.md`,
+  `backend/.env.example`, `backend/CHANGELOG.md` (2.0.0-dev.16),
+  `frontend/CHANGELOG.md` (2.0.0-dev.19), `frontend/src/data/changelog.ts`.
+
+### 2026-12-08 — TODO_V4: backlog created ✅
+- **What:** wrote `TODO_V4.md` with five items — V4-1 no raw SQL in Prisma,
+  V4-2 Japanese UI layout audit, V4-3 rate limiting, V4-4 helmet security
+  headers, V4-5 zod runtime validation — plus the mandatory per-task workflow,
+  a suggested execution order, and the carried-over backend coverage-gate
+  follow-up from v3.
+- **User decisions recorded:** V4-1 keeps existing raw queries if they are
+  proven injection-safe (audit + document instead of rewrite) and requires
+  non-raw Prisma for new code; Playwright is approved for V4-2 since jsdom
+  cannot measure layout.
+- Session todo board populated with the five items and their dependencies.
 
 ### 2026-12-08 — TODO_V3 #V3-7: Analytics DB-side aggregation ✅
 - **Problem:** `AnalyticsService.summary()` loaded **every** ticket plus one

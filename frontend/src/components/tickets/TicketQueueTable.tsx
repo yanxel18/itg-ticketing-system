@@ -3,6 +3,7 @@ import { clsx } from 'clsx';
 import { MessageSquare, Tag as TagIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore, selectFilteredTickets } from '../../store/useTicketStore';
+import TicketQueueSkeleton from './TicketQueueSkeleton';
 import { type TicketPriority, type TicketStatus } from '../../types/ticketing';
 
 const PRIORITY_STYLES: Record<TicketPriority, string> = {
@@ -103,6 +104,7 @@ export default function TicketQueueTable() {
     selectTicket,
     agents,
     slaAtRiskThresholdMinutes: threshold,
+    ticketsLoading,
   } = state;
 
   const [bulkTag, setBulkTag] = useState('');
@@ -284,6 +286,12 @@ export default function TicketQueueTable() {
               </tr>
             </thead>
           <tbody>
+            {ticketsLoading && (
+              // Skeletons only, not "skeletons plus the empty-state row":
+              // showing "no matches" while data is still loading tells the
+              // user something that is not yet true.
+              <TicketQueueSkeleton />
+            )}
             {tickets.map((ticket) => {
               const assignee = agents.find((a) => a.id === ticket.assigneeId);
               const atRisk = ticket.status !== 'resolved' && ticket.status !== 'closed' && ticket.slaRemainingMinutes <= threshold;
@@ -354,7 +362,7 @@ export default function TicketQueueTable() {
                 </tr>
               );
             })}
-            {tickets.length === 0 && (
+            {tickets.length === 0 && !ticketsLoading && (
               <tr>
                 <td colSpan={7} className="px-3 py-10 text-center text-sm text-slate-400">
                   {t('queue.noMatches')}

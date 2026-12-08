@@ -17,6 +17,8 @@ import AnalyticsView from './components/analytics/AnalyticsView';
 import ChangelogView from './components/changelog/ChangelogView';
 import ToastContainer from './components/common/ToastContainer';
 import LoginScreen from './components/common/LoginScreen';
+import TopProgress from './components/common/TopProgress';
+import { SkeletonKpiRow } from './components/common/Skeleton';
 
 const VIEW_TITLE_KEYS: Record<string, string> = {
   all: 'shell.allTickets',
@@ -38,6 +40,7 @@ export default function App() {
   const tickSla = useTicketStore((s) => s.tickSla);
   const setCreateModalOpen = useTicketStore((s) => s.setCreateModalOpen);
   const bootstrap = useTicketStore((s) => s.bootstrap);
+  const ticketsLoading = useTicketStore((s) => s.ticketsLoading);
   // Auth wall (v2 #12): the workspace only renders for authenticated sessions.
   const connected = useTicketStore((s) => s.apiConnected());
 
@@ -76,6 +79,7 @@ export default function App() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
+      <TopProgress />
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader />
@@ -88,7 +92,12 @@ export default function App() {
               </button>
             )}
           </div>
-          {activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'analytics' && activeView !== 'changelog' && <KpiOverviewBar />}
+          {/* Skeletons stand in for the real widgets on the very first load so
+              the layout is already the right shape, instead of collapsing to
+              empty and reflowing when the API answers. */}
+          {activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'analytics' && activeView !== 'changelog' && (
+            ticketsLoading ? <SkeletonKpiRow /> : <KpiOverviewBar />
+          )}
           <div className="pt-3">
             {activeView === 'kanban' ? <TicketKanbanBoard /> : null}
             {activeView === 'admin' ? <SettingsAndMacrosView /> : null}

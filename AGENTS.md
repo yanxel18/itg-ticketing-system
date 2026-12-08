@@ -98,8 +98,9 @@ Version 3 is complete (7/7). V4 items:
 ⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⭐ **#V4-2 Japanese UI layout audit: DONE** ·
 ⭐ **#V4-3 Rate limiting: DONE** · ⭐ **#V4-4 Helmet security headers: DONE** · ⭐ **#V4-5 Zod validation: DONE**.
 
-Returning to `TODO_V2.md`: #12 Lucide icons DONE (2026-12-09).
-Remaining open work: **#13 skeleton loaders** and **#17 Docusaurus docs site**.
+Returning to `TODO_V2.md`: #12 Lucide icons DONE (2026-12-09),
+#13 skeleton loaders + top progress line DONE (2026-12-09).
+Remaining open work: **#17 Docusaurus documentation site** (the last item).
 
 **✅ #V4-5 Zod runtime validation** — `backend/src/common/schemas.ts` (zod 4.6.7) is now the
 single definition of the identity rules that were duplicated by hand: the `EMAIL_RE` regex
@@ -196,6 +197,72 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V2 #13: skeleton loaders + top progress line ✅
+- **New components.** `common/Skeleton.tsx` (`Skeleton`, `SkeletonKpiRow`),
+  `common/TopProgress.tsx`, `tickets/TicketQueueSkeleton.tsx` (7 columns
+  matching the real table's grid, so swapping placeholders for rows causes no
+  second reflow). `SkeletonKpiRow` mirrors `KpiOverviewBar`'s
+  `grid-cols-2 … xl:grid-cols-5` for the same reason.
+- **Indeterminate, on purpose.** The top line is a sweeping bar, not a
+  percentage: the app fires several independent GraphQL calls at once and
+  there is no way to know how far along any of them is, so a percentage would
+  be a promise the code cannot keep. It holds open for `MIN_VISIBLE_MS = 400`
+  so a fast response does not flicker a 2px line.
+- **First load only.** The store gained `busy` (backed by a `trackBusy`
+  in-flight *counter*), `ticketsLoading` and `ticketsLoaded`. A counter rather
+  than a boolean per action because bootstrap fires several refreshes at once —
+  the last to finish must not clear the indicator while others are still
+  running. Decrementing in `finally` makes it self-correcting on rejection.
+  Skeletons are gated on `!ticketsLoaded`, so a returning visit keeps its rows.
+  Verified: a returning visit renders `pulse: 0, rows: 10`.
+- **Empty state suppressed while loading** — placeholders and "no matches"
+  could otherwise both be on screen at once.
+- **Accessibility + theme.** Every placeholder is `aria-hidden` with
+  `motion-reduce:animate-none`; the progress line too (an unlabelled bar with
+  no value is not actionable — the store's status text is the SR surface).
+  Dark theme comes free from the `index.css` variable overrides; the test
+  asserts *computed* colour, since no component uses Tailwind `dark:`.
+  Confirmed discriminating by printing both: light `rgb(226,232,240)` →
+  dark `rgb(51,65,85)`.
+- **6 Playwright tests** (`e2e/loading-states.spec.ts`), each proven to fail
+  when its feature is removed (drop `SkeletonKpiRow` → KPI test fails; drop
+  `TicketQueueSkeleton` → queue test fails; drop `<TopProgress />` → poll
+  fails). Plus Japanese layout and dark-theme conformance, per the V4-2 bar.
+- **Two traps worth recording, both of which produced false greens:**
+  - **Throttle ordering.** Registering the `page.route` throttle before the
+    first navigation delays that navigation's own boot call, so the login form
+    has not rendered when the test reaches for it — and the test then depends
+    on whether an earlier test already signed in. The shared
+    `startSignedOutLoad` encodes navigate → clear token → sign in → throttle.
+  - **A reload does not re-enter the loading state.** `ticketsLoading` only
+    goes true inside `bootstrap()`, which a reload does not re-run without a
+    fresh session. Signing in is what drives it, for real rather than
+    simulated. An early probe reported 96 pulsing nodes *after* load; chasing
+    that instead of dismissing it exposed both facts.
+  - Also: `page.addInitScript` runs against a document with no storage origin,
+    so a `localStorage.setItem` there throws `SecurityError`. The dark
+    preference is now passed into `startSignedOutLoad` and seeded before boot.
+- **A selector that spelled out an implementation detail broke on refactor.**
+  The progress-line assertion selected
+  `.animate-\[topprogress_1\.1s_ease-in-out_infinite\]`, so replacing the
+  arbitrary value with the named `animate-topprogress` utility failed the
+  test even though the bar was correct. It now asserts on position and role
+  (`.fixed.top-0 > div`) — checking that the bar exists rather than how the
+  class was written. Verified it still fails when `<TopProgress />` is
+  removed. The Tailwind config's `topprogress` keyframe is now actually
+  consumed, instead of being dead config beside an inline arbitrary value.
+- **Verification method note:** the first teeth-check here used
+  `git checkout -- src/App.tsx` to revert, which discarded the whole
+  uncommitted change rather than just the stub. Reapplied from the diff and
+  switched to a temp backup/restore instead — do not use `git checkout` to
+  undo a scratch edit to a file whose real changes are uncommitted.
+- **Tooling incident:** a bulk PowerShell `Set-Content` edit re-encoded UTF-8
+  as ANSI and corrupted `→` into `ↁE` across `useTicketStore.ts`. Caught by
+  diffing, reverted with `git checkout --`, redone with the edit tool, and
+  confirmed by a repo-wide mojibake scan. Use the edit tool for source files.
+- **Verification:** frontend vitest 198/198, backend 277/277, full Playwright
+  25/25, `tsc --noEmit` clean on the frontend.
 
 ### 2026-12-09 — TODO_V2 #12: Lucide icons everywhere ✅
 - **Audited first; the ticket was largely already satisfied.** `lucide-react`

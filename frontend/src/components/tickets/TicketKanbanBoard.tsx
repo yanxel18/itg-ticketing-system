@@ -3,6 +3,7 @@ import { clsx } from 'clsx';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore, selectFilteredTickets } from '../../store/useTicketStore';
+import { Skeleton } from '../common/Skeleton';
 import { type TicketPriority, type TicketStatus } from '../../types/ticketing';
 
 const BOARD_COLUMNS: { status: TicketStatus; accent: string }[] = [
@@ -43,6 +44,17 @@ export default function TicketKanbanBoard() {
             </div>
 
             <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-2 max-h-[calc(100dvh-300px)]">
+              {/* Placeholder cards while the queue loads (TODO_V2 #13), so the
+                  columns are already the right shape instead of appearing
+                  empty and then filling in. */}
+              {state.ticketsLoading &&
+                Array.from({ length: 2 }, (_, i) => (
+                  <div key={`skeleton-${i}`} className="rounded-md border border-slate-200 bg-white p-2.5">
+                    <Skeleton className="h-2.5 w-16" />
+                    <Skeleton className="mt-2 h-3 w-full" />
+                    <Skeleton className="mt-1.5 h-2.5 w-2/3" />
+                  </div>
+                ))}
               {columnTickets.map((ticket) => (
                 <div
                   key={ticket.id}

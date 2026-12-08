@@ -179,6 +179,14 @@ interface TicketState {
   // ---- Full-text search (v3 V3-5) ----
   searchResults: SearchHit[] | null;
   searchLoading: boolean;
+
+  // ---- Loading indicator (v2 #13) ----
+  /** True while any API request is in flight; drives the top progress line. */
+  busy: boolean;
+  /** First ticket load is in progress (drives the queue skeleton). */
+  ticketsLoading: boolean;
+  /** Set once the API has answered for the queue; never reset in-session. */
+  ticketsLoaded: boolean;
   runSearch: (query: string) => Promise<void>;
   clearSearch: () => void;
   reindexSearch: () => Promise<void>;
@@ -244,6 +252,34 @@ function serverIdOf(id: string): string {
 /** Monotonic id for analytics requests so out-of-order responses are dropped. */
 let analyticsRequestId = 0;
 
+/**
+ * In-flight request counter backing `busy` (TODO_V2 #13).
+ *
+ * A boolean per action would not work: the app fires several refreshes at once
+ * during bootstrap, and the last one to finish must not clear the indicator
+ * while others are still running. Counting, and decrementing in `finally`,
+ * makes the indicator self-correcting — including when a request rejects.
+ */
+let inflight = 0;
+
+/** Runs a request while `busy` reflects whether any are outstanding. */
+async function trackBusy<T>(fn: () => Promise<T>): Promise<T> {
+  inflight += 1;
+  useTicketStore.setState((s) => {
+    s.busy = true;
+  });
+  try {
+    return await fn();
+  } finally {
+    inflight -= 1;
+    if (inflight === 0) {
+      useTicketStore.setState((s) => {
+        s.busy = false;
+      });
+    }
+  }
+}
+
 export const useTicketStore = create<TicketState>()(
   immer((set, get) => ({
     tickets: SEED_TICKETS,
@@ -261,6 +297,9 @@ export const useTicketStore = create<TicketState>()(
     referenceValues: [],
     searchResults: null,
     searchLoading: false,
+    busy: false,
+    ticketsLoading: false,
+    ticketsLoaded: false,
     analytics: null,
     analyticsLoading: false,
     toasts: [],
@@ -827,7 +866,7 @@ export const useTicketStore = create<TicketState>()(
 
     refreshEmailOutbox: async () => {
       if (!get().apiConnected()) return;
-      const emailOutbox = await api.apiFetchEmailOutbox();
+      const emailOutbox = await trackBusy(() => api.apiFetchEmailOutbox());
       if (!get().apiConnected()) return;
       set((s) => { s.emailOutbox = emailOutbox; });
     },
@@ -884,7 +923,7 @@ export const useTicketStore = create<TicketState>()(
       const requestId = ++analyticsRequestId;
       set((s) => { s.analyticsLoading = true; });
       try {
-        const analytics = await api.apiFetchAnalytics(rangeDays);
+        const analytics = await trackBusy(() => api.apiFetchAnalytics(rangeDays));
         if (!get().apiConnected()) return; // session ended mid-flight
         if (requestId !== analyticsRequestId) return; // superseded by newer range
         set((s) => { s.analytics = analytics; });
@@ -907,7 +946,7 @@ export const useTicketStore = create<TicketState>()(
     refreshReferenceValues: async () => {
       if (!get().apiConnected()) return;
       try {
-        const referenceValues = await api.apiFetchReferenceValues();
+        const referenceValues = await trackBusy(() => api.apiFetchReferenceValues());
         if (!get().apiConnected()) return;
         set((s) => { s.referenceValues = referenceValues; });
       } catch {
@@ -1002,7 +1041,7 @@ export const useTicketStore = create<TicketState>()(
       }
       set((s) => { s.searchLoading = true; });
       try {
-        const results = await api.apiSearch(q);
+        const results = await trackBusy(() => api.apiSearch(q));
         if (!get().apiConnected()) return;
         // null = ES unavailable/error → keep null so the UI stays on DB filter
         set((s) => { s.searchResults = results; });
@@ -1099,6 +1138,12 @@ export const useTicketStore = create<TicketState>()(
         s.referenceValues = [];
         s.analytics = null;
         s.analyticsLoading = false;
+        // Loading state has to clear too, or the next session opens on a
+        // skeleton that never resolves (v2 #13).
+        s.busy = false;
+        s.ticketsLoading = false;
+        s.ticketsLoaded = false;
+        inflight = 0;
         s.selectedTicketId = null;
         s.createModalOpen = false;
         s.bulkSelection = [];
@@ -1109,31 +1154,47 @@ export const useTicketStore = create<TicketState>()(
 
     refreshTickets: async () => {
       if (!get().apiConnected()) return;
-      const tickets = await api.apiFetchTickets();
-      if (!get().apiConnected()) return; // session ended mid-flight (v2 #12)
-      set((s) => { s.tickets = tickets; });
+      // Only the first load shows skeletons; later refreshes keep the current
+      // rows on screen and rely on the progress line, so the table never
+      // blanks out under the user.
+      //
+      // Gated on an explicit flag rather than inferred from the row count,
+      // which would break as soon as the server returned the same number of
+      // tickets as the seed data.
+      const firstLoad = !get().ticketsLoaded;
+      if (firstLoad) set((s) => { s.ticketsLoading = true; });
+      try {
+        const tickets = await trackBusy(() => api.apiFetchTickets());
+        if (!get().apiConnected()) return; // session ended mid-flight (v2 #12)
+        set((s) => {
+          s.tickets = tickets;
+          s.ticketsLoaded = true;
+        });
+      } finally {
+        if (firstLoad) set((s) => { s.ticketsLoading = false; });
+      }
     },
     refreshMacros: async () => {
       if (!get().apiConnected()) return;
-      const macros = await api.apiFetchMacros();
+      const macros = await trackBusy(() => api.apiFetchMacros());
       if (!get().apiConnected()) return;
       set((s) => { s.macros = macros; });
     },
     refreshRoutingRules: async () => {
       if (!get().apiConnected()) return;
-      const rules = await api.apiFetchRoutingRules();
+      const rules = await trackBusy(() => api.apiFetchRoutingRules());
       if (!get().apiConnected()) return;
       set((s) => { s.routingRules = rules; });
     },
     refreshAgents: async () => {
       if (!get().apiConnected()) return;
-      const agents = await api.apiFetchAgents();
+      const agents = await trackBusy(() => api.apiFetchAgents());
       if (!get().apiConnected()) return;
       set((s) => { s.agents = agents; });
     },
     refreshUsers: async () => {
       if (!get().apiConnected()) return;
-      const users = await api.apiFetchUsers();
+      const users = await trackBusy(() => api.apiFetchUsers());
       if (!get().apiConnected()) return;
       set((s) => { s.users = users; });
     },

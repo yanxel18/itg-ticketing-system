@@ -6,6 +6,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.14] - 2026-12-08
+
+### Added
+- **Elasticsearch full-text search (TODO_V3 #V3-5):** new global `SearchModule`
+  with a `search(query, size)` query (ticket.read guard) and a
+  `reindexSearch` mutation (user.manage guard). Indexes tickets, users,
+  macros and audit logs into `ticketing_search_v1` with relevance ranking,
+  highlighting and fuzzy matching. On-write indexing hooks into ticket
+  create/update/delete (best-effort, fire-and-forget). Configuration via
+  `ELASTICSEARCH_NODE` / `ELASTICSEARCH_ENABLED` env vars; when ES is
+  unreachable every operation degrades gracefully (no-ops for writes, empty
+  result for queries) and the client falls back to DB search.
+
+### Changed
+- `TicketsService` constructor takes a `SearchIndexerService` for on-write
+  index sync; tests updated with a search mock.
+
 ## [2.0.0-dev.13] - 2026-12-08
 
 ### Added

@@ -1,0 +1,189 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { SearchService } from '../../src/search/search.service';
+import { SearchIndexerService } from '../../src/search/search-indexer.service';
+import { createPrismaMock } from '../helpers';
+
+/**
+ * The ES Client is mocked so tests never need a running Elasticsearch.
+ */
+const esMock = {
+  ping: vi.fn(),
+  index: vi.fn().mockResolvedValue({ result: 'created' }),
+  delete: vi.fn().mockResolvedValue({ result: 'deleted' }),
+  search: vi.fn(),
+  bulk: vi.fn().mockResolvedValue({ errors: false }),
+  close: vi.fn().mockResolvedValue(undefined),
+  indices: {
+    exists: vi.fn().mockResolvedValue(true),
+    create: vi.fn().mockResolvedValue(undefined),
+  },
+};
+
+vi.mock('@elastic/elasticsearch', () => ({
+  Client: class {
+    constructor() {
+      return esMock;
+    }
+  },
+}));
+
+function makeService(configOverrides: Record<string, string> = {}) {
+  const config = {
+    get: (key: string) => configOverrides[key],
+  };
+  return new SearchService(config as any);
+}
+
+describe('SearchService (Elasticsearch integration)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    esMock.ping.mockResolvedValue(true);
+    esMock.indices.exists.mockResolvedValue(true);
+  });
+
+  it('is disabled entirely when ELASTICSEARCH_ENABLED=false', async () => {
+    const svc = makeService({ ELASTICSEARCH_ENABLED: 'false' });
+    await svc.onModuleInit();
+    expect(esMock.ping).not.toHaveBeenCalled();
+    await svc.indexDoc({ id: 't1', type: 'ticket', title: 'x', body: '', tags: [], ref: '', createdAt: '' });
+    expect(esMock.index).not.toHaveBeenCalled();
+    expect(await svc.search('anything')).toEqual([]);
+  });
+
+  it('indexes a document when ES is reachable', async () => {
+    const svc = makeService({});
+    await svc.onModuleInit();
+    await svc.indexDoc({
+      id: 't1', type: 'ticket', title: 'VPN down', body: 'split tunnel',
+      tags: ['vpn'], ref: 'INC-4106', createdAt: new Date().toISOString(),
+    });
+    expect(esMock.index).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'ticket:t1',
+        document: expect.objectContaining({ title: 'VPN down', ref: 'INC-4106' }),
+      }),
+    );
+  });
+
+  it('indexDoc never throws when ES is down', async () => {
+    esMock.ping.mockRejectedValue(new Error('ECONNREFUSED'));
+    const svc = makeService({});
+    await svc.onModuleInit();
+    await expect(
+      svc.indexDoc({ id: 't1', type: 'ticket', title: 'x', body: '', tags: [], ref: '', createdAt: '' }),
+    ).resolves.toBeUndefined();
+    expect(esMock.index).not.toHaveBeenCalled();
+  });
+
+  it('search returns [] when ES is unavailable', async () => {
+    esMock.ping.mockResolvedValue(false);
+    const svc = makeService({});
+    await svc.onModuleInit();
+    expect(await svc.search('vpn')).toEqual([]);
+  });
+
+  it('search maps hits with snippets', async () => {
+    esMock.search.mockResolvedValue({
+      hits: {
+        hits: [
+          {
+            _id: 'ticket:t1',
+            _score: 3.2,
+            _source: { id: 't1', type: 'ticket', title: 'VPN down', ref: 'INC-4106' },
+            highlight: { body: ['split tunnel <em>failure</em>'] },
+          },
+        ],
+      },
+    });
+    const svc = makeService({});
+    await svc.onModuleInit();
+    const hits = await svc.search('vpn');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ id: 't1', type: 'ticket', ref: 'INC-4106', score: 3.2 });
+    expect(hits[0].snippet).toBe('split tunnel failure');
+  });
+
+  it('unindex ignores 404 (doc never indexed)', async () => {
+    const err = Object.assign(new Error('not found'), { statusCode: 404 });
+    esMock.delete.mockRejectedValueOnce(err);
+    const svc = makeService({});
+    await svc.onModuleInit();
+    await expect(svc.unindex('ticket', 'gone')).resolves.toBeUndefined();
+  });
+
+  it('reindexAll throws when ES is unavailable', async () => {
+    esMock.ping.mockResolvedValue(false);
+    const svc = makeService({});
+    await svc.onModuleInit();
+    await expect(svc.reindexAll([])).rejects.toThrow('Elasticsearch is not available');
+  });
+
+  it('reindexAll bulk-indexes all loader docs', async () => {
+    const svc = makeService({});
+    await svc.onModuleInit();
+    const count = await svc.reindexAll([
+      async () => [{ id: 't1', type: 'ticket' as const, title: 'a', body: '', tags: [], ref: '', createdAt: '' }],
+      async () => [{ id: 'u1', type: 'user' as const, title: 'b', body: '', tags: [], ref: '', createdAt: '' }],
+    ]);
+    expect(count).toBe(2);
+    expect(esMock.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: true, operations: expect.any(Array) }),
+    );
+  });
+});
+
+describe('SearchIndexerService document mapping', () => {
+  const prisma = createPrismaMock();
+
+  function makeIndexer() {
+    const search = {
+      indexDoc: vi.fn().mockResolvedValue(undefined),
+      unindex: vi.fn().mockResolvedValue(undefined),
+      reindexAll: vi.fn().mockResolvedValue(0),
+      ping: vi.fn().mockResolvedValue(true),
+    };
+    const indexer = new SearchIndexerService(prisma as any, search as any);
+    return { indexer, search };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('indexTicket builds a ticket doc with requester/assignee names', async () => {
+    prisma.ticket.findUnique.mockResolvedValue({
+      id: 't1',
+      subject: 'VPN down',
+      description: 'details',
+      resolutionNotes: null,
+      tags: ['vpn'],
+      ticketNumber: 'INC-4106',
+      status: 'OPEN',
+      priority: 'HIGH',
+      category: 'NETWORK_VPN',
+      assignedTeam: 'NET',
+      createdAt: new Date('2026-01-01'),
+      requester: { name: 'Dan' },
+      assignee: { name: 'Priya' },
+    });
+    const { indexer, search } = makeIndexer();
+    await indexer.indexTicket('t1');
+    expect(search.indexDoc).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 't1',
+        type: 'ticket',
+        title: 'VPN down',
+        ref: 'INC-4106',
+        requesterName: 'Dan',
+        assigneeName: 'Priya',
+      }),
+    );
+  });
+
+  it('indexTicket unindexes when the ticket no longer exists', async () => {
+    prisma.ticket.findUnique.mockResolvedValue(null);
+    const { indexer, search } = makeIndexer();
+    await indexer.indexTicket('gone');
+    expect(search.unindex).toHaveBeenCalledWith('ticket', 'gone');
+  });
+});

@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.17] - 2026-12-08
+
+### Added
+- **Elasticsearch full-text search (TODO_V3 #V3-5):** the global search box
+  now queries Elasticsearch (via the new `search` GraphQL query) with a 300ms
+  debounce, matching across ticket titles, descriptions, tags, ticket
+  numbers, requester/assignee names, teams, macros and audit logs — with
+  fuzzy matching and relevance ranking. When Elasticsearch is unavailable
+  the queue transparently falls back to the previous client-side filter.
+  Admins get a "Rebuild search index" button in Settings → General backed by
+  the `reindexSearch` mutation. All new strings are localized (EN/JA).
+
 ## [2.0.0-dev.16] - 2026-12-08
 
 ### Added

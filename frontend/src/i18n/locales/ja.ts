@@ -214,6 +214,8 @@ export const ja: TranslationResources = {
     refUpdateFailed: '参照値の更新に失敗しました: {{error}}',
     refArchiveFailed: '参照値のアーカイブに失敗しました: {{error}}',
     refRestoreFailed: '参照値の復元に失敗しました: {{error}}',
+    searchReindexed: '検索インデックスを再構築しました（{{count}}件）',
+    searchReindexFailed: '検索インデックスの再構築に失敗しました: {{error}}',
   },
 
   // ---- Inline editing ----
@@ -319,6 +321,9 @@ export const ja: TranslationResources = {
     refArchivedBadge: 'アーカイブ済み',
     refShowArchived: 'アーカイブ済みを表示',
     refEmpty: '値がありません。',
+    searchIndexTitle: '検索インデックス（Elasticsearch）',
+    searchIndexDesc: '全文検索はElasticsearchで動作します。データを一括変更した後はインデックスを再構築してください。',
+    searchReindex: '検索インデックスを再構築',
     routingDefaults: 'チームルーティング＆SLAデフォルト',
     routingDefaultsDesc: '読み取り専用ミラー。マクロ＆管理設定（サイドバー）で編集。',
     noRoutingRules: 'ルーティングルールが読み込まれていません。',

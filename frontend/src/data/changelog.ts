@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.17',
+    date: '2026-12-08',
+    title: 'Elasticsearch full-text search',
+    items: [
+      { type: 'added', text: 'Global search now runs on Elasticsearch — finds tickets by description, tags, ticket number, people and teams, with relevance ranking and fuzzy matching.' },
+      { type: 'added', text: 'Admins can rebuild the search index from Settings → General.' },
+      { type: 'changed', text: 'If Elasticsearch is down, search silently falls back to the previous client-side filter.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.16',
     date: '2026-12-08',
     title: 'Reference Data CRUD',

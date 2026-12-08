@@ -124,6 +124,34 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-08 — TODO_V3 #V3-5: Elasticsearch full-text search ✅
+- **Infrastructure:** Elasticsearch 8.15.3 runs as a local Docker container
+  (`ticketing-elasticsearch`, port 9200, single-node, security disabled for
+  dev). Env-driven: `ELASTICSEARCH_NODE` / `ELASTICSEARCH_ENABLED` in
+  backend `.env` + `.env.example`.
+- **Backend:** new global `backend/src/search/` module — `SearchService`
+  (client with 15s-cached ping, index `ticketing_search_v1`, best-effort
+  indexDoc/unindex, multi_match search with fuzziness AUTO + highlighting,
+  bulk reindexAll), `SearchIndexerService` (doc loaders for tickets/users/
+  macros/audit + `indexTicket`), `search(query, size)` query (ticket.read)
+  and `reindexSearch` mutation (user.manage). On-write hooks in
+  TicketsService create/update/remove (fire-and-forget, never breaks writes).
+- **Frontend:** TopHeader debounces global search (300ms) → `runSearch` store
+  action → `apiSearch` (returns null on error → DB fallback).
+  `selectFilteredTickets` prefers ES ticket hits (matched via `ref`/
+  `serverId`) when results are present, else the old client-side filter.
+  Settings → General gets an admin-only "Rebuild search index" card.
+  EN/JA keys for toasts + settings.
+- **Gotchas:** `multi_match` does NOT accept `fuzzy: {max_edits}` — use
+  `fuzziness: 'AUTO'`. Nest global guards (JwtAuthGuard/PermissionsGuard via
+  APP_GUARD) apply to all resolvers — no per-resolver @UseGuards needed.
+- **Tests:** backend 226/226 (new `test/search/search.service.spec.ts` with
+  mocked ES Client + 3 new TicketsService sync tests); frontend 193/193
+  (6 new search store tests). Live-verified: backfill indexed 44 docs;
+  `search("vpn")` ranks macro > ticket; browser search "vpn" → 2 rows,
+  "kernel panic" → description match INC-4104 (client-side filter would
+  miss it), clear restores all 10.
+
 ### 2026-12-08 — TODO_V3 #V3-4: Reference Data CRUD ✅
 - **Backend:** new `reference/` module (types/service/resolver). Prisma
   `ReferenceValue` model (`reference_values` table, `@@unique([kind, key])`)

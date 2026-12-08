@@ -14,6 +14,10 @@ describe('TicketsService', () => {
   const notifications = {
     notify: vi.fn().mockResolvedValue(undefined),
   };
+  const searchIndexer = {
+    indexTicket: vi.fn().mockResolvedValue(undefined),
+    search: { unindex: vi.fn().mockResolvedValue(undefined) },
+  };
   let service: TicketsService;
 
   beforeEach(() => {
@@ -22,6 +26,7 @@ describe('TicketsService', () => {
       prisma as any,
       permissions as any,
       notifications as any,
+      searchIndexer as any,
     );
   });
 
@@ -374,6 +379,40 @@ describe('TicketsService', () => {
       prisma.ticket.findUnique.mockResolvedValue({ id: 't1' });
       prisma.ticket.delete.mockResolvedValue({});
       await expect(service.remove('t1')).resolves.toBe(true);
+    });
+
+    it('removes the deleted ticket from the search index (V3-5)', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({ id: 't1' });
+      prisma.ticket.delete.mockResolvedValue({});
+      await service.remove('t1');
+      expect(searchIndexer.search.unindex).toHaveBeenCalledWith('ticket', 't1');
+    });
+  });
+
+  describe('search index sync (V3-5)', () => {
+    it('create reindexes the new ticket', async () => {
+      prisma.routingRule.findUnique.mockResolvedValue(null);
+      prisma.ticket.count.mockResolvedValue(0);
+      prisma.ticket.create.mockResolvedValue({ id: 't-new', ticketNumber: 'INC-4109' });
+      prisma.auditLog.create.mockResolvedValue({});
+      prisma.user.findUnique.mockResolvedValue({ email: 'r@x.com' });
+      prisma.user.findMany.mockResolvedValue([]);
+      await service.create(
+        { subject: 's', description: 'd', category: 'NETWORK_VPN' },
+        'req-1',
+      );
+      expect(searchIndexer.indexTicket).toHaveBeenCalledWith('t-new');
+    });
+
+    it('update reindexes the ticket', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 't1', status: 'OPEN', priority: 'LOW', assigneeId: null,
+      });
+      prisma.ticket.update.mockResolvedValue({});
+      prisma.auditLog.create.mockResolvedValue({});
+      prisma.user.findMany.mockResolvedValue([]);
+      await service.update('t1', { status: 'CLOSED' }, 'agent-1');
+      expect(searchIndexer.indexTicket).toHaveBeenCalledWith('t1');
     });
   });
 

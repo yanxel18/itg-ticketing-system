@@ -150,6 +150,11 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
   (7 new store spec cases). Browser-verified live in JA: create → archive →
   show-archived → restore → inline edit (label + sort order), with localized
   toasts at each step.
+- **Review fix (PR #18):** non-admin users saw an empty page — added a
+  built-in `FALLBACK_REFERENCE` constants fallback in ReferenceDataSubPage
+  (read-only rows when the API returns nothing) and granted `reference.read`
+  to the AGENT/REQUESTER baselines (`ROLE_PERMISSIONS` in code + seed +
+  live DB).
 
 ### 2026-12-08 — TODO_V3 #V3-1: Internationalization (EN/JA) ✅
 - **Frontend:** i18next + react-i18next (`src/i18n/`), typed locale bundles

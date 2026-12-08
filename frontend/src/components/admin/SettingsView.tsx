@@ -270,6 +270,17 @@ function PermissionsSubPage() {
   );
 }
 
+/**
+ * Built-in fallback rows used when the API does not return reference values
+ * (e.g. the session lacks `reference.read`). Mirrors the backend seed keys.
+ */
+const FALLBACK_REFERENCE: Record<ReferenceKind, string[]> = {
+  TICKET_STATUS: ['OPEN', 'IN_PROGRESS', 'PENDING_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'],
+  TICKET_PRIORITY: ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'],
+  CATEGORY: ['INFRASTRUCTURE_CLOUD', 'IDENTITY_IAM', 'NETWORK_VPN', 'ENDPOINT_HARDWARE', 'ENTERPRISE_SAAS', 'SECURITY_INCIDENT'],
+  ENVIRONMENT: ['PRODUCTION', 'STAGING', 'CORPORATE_HQ', 'REMOTE'],
+};
+
 function ReferenceDataSubPage() {
   const { t } = useTranslation();
   const referenceValues = useTicketStore((s) => s.referenceValues);
@@ -293,6 +304,21 @@ function ReferenceDataSubPage() {
   }, [referenceValues.length, refreshReferenceValues]);
 
   const kinds: ReferenceKind[] = ['TICKET_STATUS', 'TICKET_PRIORITY', 'CATEGORY', 'ENVIRONMENT'];
+
+  const rowsFor = (kind: ReferenceKind): GqlReferenceValue[] => {
+    const apiRows = referenceValues.filter((v) => v.kind === kind);
+    if (apiRows.length > 0) return apiRows;
+    // API returned nothing (read denied / offline): show built-in defaults
+    // so the page is never empty.
+    return FALLBACK_REFERENCE[kind].map((key, i) => ({
+      id: `fallback-${kind}-${key}`,
+      kind,
+      key,
+      label: key,
+      sortOrder: i,
+      active: true,
+    }));
+  };
 
   const handleCreate = () => {
     const key = newKey.trim();
@@ -377,7 +403,7 @@ function ReferenceDataSubPage() {
       )}
 
       {kinds.map((kind) => {
-        const all = referenceValues.filter((v) => v.kind === kind);
+        const all = rowsFor(kind);
         const visible = showArchived ? all : all.filter((v) => v.active);
         return (
           <Card key={kind} title={t(`settings.refKind_${kind}`)}>

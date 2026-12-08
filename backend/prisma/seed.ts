@@ -56,9 +56,9 @@ async function main() {
     AGENT: [
       'ticket.read', 'ticket.create', 'ticket.update', 'ticket.assign', 'ticket.bulkUpdate',
       'comment.create', 'comment.editOwn', 'comment.readInternal', 'subtask.manage',
-      'macro.read', 'routing.read', 'audit.read', 'analytics.read',
+      'macro.read', 'routing.read', 'audit.read', 'analytics.read', 'reference.read',
     ],
-    REQUESTER: ['ticket.read', 'ticket.create', 'comment.create', 'comment.editOwn', 'macro.read'],
+    REQUESTER: ['ticket.read', 'ticket.create', 'comment.create', 'comment.editOwn', 'macro.read', 'reference.read'],
   };
   for (const [role, keys] of Object.entries(rolePermissions)) {
     for (const key of keys) {

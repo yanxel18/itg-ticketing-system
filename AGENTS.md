@@ -99,8 +99,12 @@ Version 3 is complete (7/7). V4 items:
 ⭐ **#V4-3 Rate limiting: DONE** · ⭐ **#V4-4 Helmet security headers: DONE** · ⭐ **#V4-5 Zod validation: DONE**.
 
 Returning to `TODO_V2.md`: #12 Lucide icons DONE (2026-12-09),
-#13 skeleton loaders + top progress line DONE (2026-12-09).
-Remaining open work: **#17 Docusaurus documentation site** (the last item).
+#13 skeleton loaders + top progress line DONE (2026-12-09),
+#17 Docusaurus documentation site DONE (2026-12-09).
+**No open backlog items remain in `TODO_V2.md`, `TODO_V3.md` or `TODO_V4.md`.**
+Known pre-existing follow-ups (not backlog tickets): backend branch coverage
+~87% against a 90% gate, and the untranslated `Bad Request Exception` returned by
+the global `ValidationPipe` (no `exceptionFactory`).
 
 **✅ #V4-5 Zod runtime validation** — `backend/src/common/schemas.ts` (zod 4.6.7) is now the
 single definition of the identity rules that were duplicated by hand: the `EMAIL_RE` regex
@@ -197,6 +201,81 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V2 #17: Docusaurus documentation site ✅
+- **New `docs/` project** — Docusaurus 3.10.2, `routeBasePath: '/'` so the docs
+  are the site root, blog disabled (this repo's release notes live in the app's
+  changelog view, not a blog). `npm run build` is green and the built site was
+  served and checked page-by-page: **27/27 routes HTTP 200**, every screenshot
+  and the logo 200.
+- **25 content pages** in six sections (intro, getting-started ×2, ui ×11,
+  api ×4, data ×3, operations ×4) plus a changelog. Every factual claim was
+  grounded in source
+  before writing, not written from impression: the resolver/permission tables came
+  from reading all 10 resolvers' `@RequirePermissions` keys, the enum and schema
+  pages from `prisma/schema.prisma`, the role baselines from `permission-keys.ts`,
+  and the error catalog from `api-messages.ts`.
+- **The strict link settings earned their keep.** `onBrokenLinks`,
+  `onBrokenMarkdownImages` and `onDuplicateRoutes` are all `'throw'`, and the build
+  caught a real footer link to `/architecture` that had never existed
+  (`/getting-started/architecture` is the actual page). Three config mistakes were
+  also caught this way — `sitemap.lastVersion` and a top-level
+  `onBrokenMarkdownImages` are not valid Docusaurus keys, and Prism ships **no
+  `prisma` grammar**, so `additionalLanguages: ['prisma']` fails the build.
+  - `onBrokenMarkdownLinks` is deliberately left at `'warn'`: markdown links often
+    point at repository *files*, whose paths legitimately differ from documentation
+    slugs, and failing the build on those would push people to relax the setting
+    wholesale.
+- **Mermaid renders nothing without the official theme.** Two diagrams were
+  published as raw fenced text and looked fine in the source. Docusaurus does not
+  bundle Mermaid; it needs `@docusaurus/theme-mermaid` in `themes`,
+  `markdown.mermaid: true`, and `themeConfig.mermaid.theme` as an **object**
+  (`{ light: 'neutral', dark: 'dark' }` — a plain string is silently ignored).
+  Two wrong config guesses were made before reading the official docs; confirmed
+  rendered in a real browser afterwards, which is the only check that counts.
+- **Screenshots are a committed tool, not exported images.**
+  `docs/screenshots.spec.ts` + `playwright.screenshots.config.ts` recapture all 11
+  from the running app, and `static/img/screenshots/README.md` records the
+  invocation and that all visible data is fictional seed data. Three constraints
+  were found the hard way and are documented rather than worked around:
+  - it must run **from `frontend/`** with `NODE_PATH` set — from anywhere else the
+    dual `@playwright/test` resolution fails with "test() did not expect test()
+    to be called here";
+  - output paths must be absolute (`__dirname`), because Playwright resolves
+    relative screenshot paths against the runner cwd, which follows the
+    invocation directory (this produced stray `frontend/docs/` and
+    `frontend/static/` copies before it was fixed);
+  - one test per screen — a single loop hit the 120s timeout, and nav buttons
+    carry count badges, so `button:has-text()` matched ancestor nodes; use
+    `getByRole('button', { name: /^label/ })`.
+- **A real schema/API discrepancy found while writing, documented not hidden.**
+  `RoutingRule.slaMinutes` is `Number` (Float) in GraphQL but `Int` in Prisma.
+  Probing a rule with `45.7` showed the value **silently truncated to `45`** with
+  no error. That probe overwrote all six routing rules' thresholds as a side
+  effect; the exact seed values (60/45/90/30/240/480) were restored and the full
+  record state (teams + assignees) re-verified against `prisma/seed.ts`.
+- **Second mojibake incident, same root cause.** Rewriting the site config through
+  PowerShell `Set-Content` turned the footer's `©` into `ﾂｩ`. Fixed with the edit
+  tool, then all 37 docs files were scanned (clean; 9 Japanese labels and 59 em
+  dashes intact). Both hazards are now written into
+  `docs/docs/operations/development.md`: never write source through a PowerShell
+  redirect, and always scan after one.
+- **Changelog scope decision:** the app is untouched by #17, so
+  `frontend/CHANGELOG.md` and `frontend/src/data/changelog.ts` get **no** entry —
+  an in-app changelog entry for a docs site would be noise. The site keeps its own
+  `docs/docs/CHANGELOG.md`, linked from the Operations section of the sidebar.
+  Root `README.md` gained a Documentation section.
+  - **Two build failures from that changelog page, both self-inflicted and both
+    caught by the strict settings.** Placing it at `docs/CHANGELOG.md` gave it no
+    doc id (Docusaurus derives ids from the `docs/` content folder), and its
+    relative links to `../../frontend/CHANGELOG.md` are dead *in the built site*:
+    with `routeBasePath: '/'` the repository's folder layout is not a URL
+    namespace. Those files are now named as plain paths.
+- Verified: docs build SUCCESS; served build checked **27/27 routes HTTP 200**
+  plus all 12 screenshot assets 200, and the sidebar link to the changelog
+  confirmed in the served HTML; frontend `tsc` clean and **198/198**
+  (unaffected, re-run anyway). `.gitignore` confirmed to exclude
+  `docs/node_modules`, `docs/build` and `docs/.docusaurus`.
 
 ### 2026-12-09 — TODO_V2 #13: skeleton loaders + top progress line ✅
 - **New components.** `common/Skeleton.tsx` (`Skeleton`, `SkeletonKpiRow`),

@@ -92,7 +92,8 @@ Version 3 is complete (7/7). V4 items:
 **✅ #V4-3 Rate limiting** — `backend/src/common/rate-limit.module.ts` registers a global
 `GraphqlThrottlerGuard`; `common/skip-rate-limit.decorator.ts` opts routes out; `src/trust-proxy.ts`
 resolves the client IP behind a reverse proxy. Limits (env-overridable): **600/min** default,
-**240/min** mutations, **10/min** on `login`; the health probe is exempt. Verified live:
+**10/min** on `login`, **240/min** on `reindexSearch` (the only mutation needing a tighter
+cap — it scans every table and pushes to Elasticsearch); the health probe is exempt. Verified live:
 exactly the 11th login in a window is refused, with a localized EN/JA message, and two
 different `X-Forwarded-For` clients get independent buckets.
 *Two deliberate deviations from the stock library, both forced by this API's shape:*

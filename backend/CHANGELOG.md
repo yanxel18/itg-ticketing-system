@@ -26,8 +26,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   - New env vars: `RATE_LIMIT_DEFAULT` (600/min), `RATE_LIMIT_MUTATION`
     (240/min), `RATE_LIMIT_AUTH` (10/min), `RATE_LIMIT_TTL_MS` (60000) and
     `TRUST_PROXY` (default `loopback`).
-  - `@Throttle({ default: { limit: AUTH_LIMIT } })` on `AuthResolver.login`;
-    `@SkipRateLimit()` on `HealthController.check()`.
+  - Per-route caps: `@Throttle({ default: { limit: AUTH_LIMIT } })` on
+    `AuthResolver.login`, `@Throttle({ default: { limit: MUTATION_LIMIT } })`
+    on `reindexSearch`, and `@SkipRateLimit()` on `HealthController.check()`.
+    `MUTATION_LIMIT` is applied to `reindexSearch` only — it is the one
+    mutation that scans every table and pushes to Elasticsearch, so repeated
+    clicks stack concurrent rebuilds. Ordinary mutations stay on the global
+    default; capping each individually would be a large diff for no real gain.
 
 ### Notes
 - **Two deliberate deviations from the stock library**, both forced by the fact

@@ -27,7 +27,16 @@ import { SKIP_RATE_LIMIT_KEY } from './skip-rate-limit.decorator';
 export const DEFAULT_LIMIT = Number(process.env.RATE_LIMIT_DEFAULT ?? 600);
 /** Window for the default throttler, in milliseconds. */
 export const DEFAULT_TTL = Number(process.env.RATE_LIMIT_TTL_MS ?? 60_000);
-/** Requests per minute for mutations — tighter than reads, still ample. */
+/**
+ * Requests per minute for the expensive write paths.
+ *
+ * Applied per-resolver with `@Throttle()` to the one mutation that genuinely
+ * needs it — `reindexSearch`, which scans every table and pushes to
+ * Elasticsearch, so repeated clicks stack concurrent rebuilds. Ordinary
+ * mutations stay on the default limit: capping each one individually would be
+ * a large diff for no real protection, and the global default already bounds
+ * a runaway client.
+ */
 export const MUTATION_LIMIT = Number(process.env.RATE_LIMIT_MUTATION ?? 240);
 /** Requests per minute for credential endpoints (login/register). */
 export const AUTH_LIMIT = Number(process.env.RATE_LIMIT_AUTH ?? 10);

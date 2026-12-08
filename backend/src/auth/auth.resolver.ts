@@ -39,9 +39,11 @@ export class AuthResolver {
 
   @Mutation(() => LoginResult)
   @Public()
-  // Tightest tier (V4-3): credentials are the brute-force target. Complements
-  // the per-account lockout in AuthService.login, which is keyed on email
-  // rather than IP.
+  // Tightest tier (V4-3): credentials are the brute-force target. This is a
+  // second, independent layer over the per-IP failure counter in
+  // AuthService.login — that one trips only after 10 *failed* attempts and
+  // holds the IP for 15 minutes, whereas this throttles request volume and
+  // recovers with the window, so sustained guessing is cut off much earlier.
   @Throttle({ default: { limit: AUTH_LIMIT } })
   async login(
     @Args('email', { type: () => String }) email: string,

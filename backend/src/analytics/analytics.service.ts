@@ -49,10 +49,11 @@ interface MixPayload {
  *
  * Two kinds of aggregates are computed:
  *  - range-independent (totals, status/priority/category mix, SLA split,
- *    per-agent workload) 窶・cached, since they ignore `rangeDays`;
- *  - range-dependent (created/resolved trend, resolution stats) 窶・bucketed
- *    with `date_trunc` and aggregated with SQL aggregates/percentiles, so
- *    only one row per active day crosses the wire.
+ *    per-agent workload, resolution stats) — cached, since they ignore
+ *    `rangeDays`;
+ *  - range-dependent (the created/resolved trend) — bucketed with
+ *    `date_trunc` and summed in SQL, so only one row per active day crosses
+ *    the wire.
  *
  * Resolution time reads the `resolvedAt` column rather than pattern-matching
  * audit-log text, so the database can aggregate it directly.
@@ -64,8 +65,18 @@ export class AnalyticsService {
   /** Range-independent aggregates, cached until the TTL expires. */
   private mixCache: CacheEntry<MixPayload> | null = null;
 
+  /** Resolution stats: lifetime, so they are range-independent too. */
+  private resolutionCache: CacheEntry<GqlResolutionStats> | null = null;
+
   /** Per-range trend, keyed by the clamped range in days. */
   private trendCache = new Map<number, CacheEntry<GqlTrendPoint[]>>();
+
+  /**
+   * Bumped on every invalidation. A computation that started before an
+   * invalidation must not write its (pre-mutation) results back into the
+   * cache, so each writer compares the epoch it started with.
+   */
+  private epoch = 0;
 
   async summary(rangeDays: number): Promise<GqlAnalyticsSummary> {
     const days = Math.min(Math.max(Math.trunc(rangeDays) || 30, 1), 365);
@@ -76,21 +87,28 @@ export class AnalyticsService {
         ? this.mixCache.value
         : await this.computeMix(now);
 
+    const resolution =
+      this.resolutionCache && now - this.resolutionCache.at < CACHE_TTL_MS
+        ? this.resolutionCache.value
+        : await this.resolutionFor(now);
+
     const trend = await this.trendFor(days, now);
-    const resolution = await this.resolutionFor(days, now);
 
     return this.assemble(mix, trend, resolution);
   }
 
   /** Drops cached aggregates. Called after any ticket mutation. */
   invalidate(): void {
+    this.epoch++;
     this.mixCache = null;
+    this.resolutionCache = null;
     this.trendCache.clear();
   }
 
   // ---- range-independent aggregates ----
 
   private async computeMix(now: number): Promise<MixPayload> {
+    const startedAt = this.epoch;
     const [statusRows, priorityRows, categoryRows, agents, workloadRows, slaRows] =
       await Promise.all([
         this.groupCount('status'),
@@ -152,8 +170,12 @@ export class AnalyticsService {
       sla: { met: asNumber(sla.met), breached: asNumber(sla.breached) },
       workload,
     };
-    this.mixCache = { value: payload, at: now };
-    this.trendCache.clear();
+    // A mutation may have landed while these queries were in flight; in that
+    // case drop the result instead of caching pre-mutation data.
+    if (startedAt === this.epoch) {
+      this.mixCache = { value: payload, at: now };
+      this.trendCache.clear();
+    }
     return payload;
   }
 
@@ -184,6 +206,7 @@ export class AnalyticsService {
     const cached = this.trendCache.get(days);
     if (cached && now - cached.at < CACHE_TTL_MS) return cached.value;
 
+    const startedAt = this.epoch;
     const since = new Date(now - days * DAY_MS);
     const rows = await this.prisma.$queryRaw<
       { bucket: Date; created: number; resolved: number }[]
@@ -217,7 +240,7 @@ export class AnalyticsService {
       const key = dayKey(new Date(today.getTime() - i * DAY_MS));
       points.push({ day: key, created: created.get(key) ?? 0, resolved: resolved.get(key) ?? 0 });
     }
-    this.trendCache.set(days, { value: points, at: now });
+    if (startedAt === this.epoch) this.trendCache.set(days, { value: points, at: now });
     return points;
   }
 
@@ -225,9 +248,15 @@ export class AnalyticsService {
    * Resolution-time statistics computed entirely in SQL: the average and the
    * fastest/slowest/median durations come from aggregate + percentile
    * functions, so individual tickets are never loaded into the service.
+   *
+   * Deliberately **not** filtered by the requested range: resolution time is
+   * a lifetime quality metric, and the previous implementation accumulated
+   * durations for every terminal ticket regardless of `rangeDays`. Keeping
+   * that behaviour means the stats stay stable across range switches (and are
+   * therefore cached alongside the other range-independent aggregates).
    */
-  private async resolutionFor(days: number, now: number): Promise<GqlResolutionStats> {
-    const since = new Date(now - days * DAY_MS);
+  private async resolutionFor(now: number): Promise<GqlResolutionStats> {
+    const startedAt = this.epoch;
     const rows = await this.prisma.$queryRaw<
       {
         samples: number;
@@ -246,7 +275,6 @@ export class AnalyticsService {
         SELECT EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")) / 60.0 AS dur
         FROM tickets
         WHERE "resolvedAt" IS NOT NULL
-          AND "resolvedAt" >= ${since}
           AND "resolvedAt" >= "createdAt"
       ) AS d
     `;
@@ -254,21 +282,25 @@ export class AnalyticsService {
     const row = rows[0];
     const samples = Number(row?.samples ?? 0);
     if (!samples) {
-      return {
+      const empty: GqlResolutionStats = {
         averageMinutes: 0,
         medianMinutes: 0,
         fastestMinutes: 0,
         slowestMinutes: 0,
         samples: 0,
       };
+      if (startedAt === this.epoch) this.resolutionCache = { value: empty, at: now };
+      return empty;
     }
-    return {
+    const stats: GqlResolutionStats = {
       averageMinutes: round1(Number(row!.avg ?? 0)),
       medianMinutes: round1(Number(row!.median ?? 0)),
       fastestMinutes: round1(Number(row!.fastest ?? 0)),
       slowestMinutes: round1(Number(row!.slowest ?? 0)),
       samples,
     };
+    if (startedAt === this.epoch) this.resolutionCache = { value: stats, at: now };
+    return stats;
   }
 
   private assemble(

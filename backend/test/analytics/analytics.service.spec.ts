@@ -171,6 +171,28 @@ describe('AnalyticsService', () => {
     });
   });
 
+  it('does not filter resolution statistics by the requested range', async () => {
+    // Regression guard: the previous implementation accumulated durations for
+    // every terminal ticket regardless of rangeDays, so the stats stay stable
+    // when the user switches the 7/30/90-day window.
+    const seen: string[] = [];
+    prisma.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('PERCENTILE_CONT')) {
+        seen.push(text);
+        return [{ samples: 2n, avg: 100, median: 100, fastest: 50, slowest: 150 }];
+      }
+      return [];
+    });
+
+    const a = await service.summary(7);
+    const b = await service.summary(90);
+    expect(a.resolution.samples).toBe(2);
+    expect(b.resolution.samples).toBe(2);
+    // The resolution query must not carry a range predicate.
+    expect(seen[0]).not.toMatch(/resolvedAt"\s*>=\s*\$\{/);
+  });
+
   it('rounds resolution statistics to one decimal place', async () => {
     stubRaw(
       [],

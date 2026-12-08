@@ -23,7 +23,7 @@ import type {
   UserUpsertInput,
   ViewKey,
 } from '../types/ticketing';
-import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seedData';
+import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seed';
 import * as api from '../api/ticketingApi';
 import { getToken } from '../api/client';
 import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';

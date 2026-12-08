@@ -36,7 +36,7 @@ For each todo item below, in order:
 | 10 | User management system | Users: username (GID format like `jt0191340`, not enforced), password, base (JTY/CGTY/KKTY/MSTY/CCTY), email, fullname | ✅ Done (2026-12-07) — User Management view (admin CRUD + password reset + activate/deactivate); `username`/`base` on User model; validated GraphQL inputs; browser-verified |
 | 11 | User profile view | Normal users can view their profile and change their password | ✅ Done (2026-12-07) |
 | 12 | Lucide icons everywhere | Replace all icons with lucide | ✅ Done (2026-12-09) — **already satisfied when audited**: `lucide-react` is the only icon source (18 components), no `react-icons`/heroicons/font-awesome, and the single inline `<svg>` is the deliberate AcmeCorp brand mark (`common/Logo.tsx`, V3-3), not a substitute icon. Remaining gap closed: the internal-note hint used a 🔒 emoji embedded in the translated string, which renders differently per platform font — now a Lucide `<Lock>` icon beside the text (EN + JA). Verified by rendering the drawer: exactly 1 lock `<svg>`, 0 emoji. A repo-wide search for emoji/pseudo-icon glyphs now finds none outside source comments. |
-| 13 | Skeleton + page loaders | Skeleton loaders; top progress line on refresh/route change/loading | ⬜ Pending |
+| 13 | Skeleton + page loaders | Skeleton loaders; top progress line on refresh/route change/loading | ✅ Done (2026-12-09) — `Skeleton`/`SkeletonKpiRow` + `TopProgress` (indeterminate) + `TicketQueueSkeleton` (7 columns matching the real table so the swap causes no reflow). Store gained an in-flight `trackBusy` counter behind `busy`, plus `ticketsLoading`/`ticketsLoaded` so skeletons show on the *first* load only — a returning visit keeps its rows instead of flashing placeholders. Empty-state row suppressed while loading, so placeholders and "no matches" can never both show. `aria-hidden` + `motion-reduce:animate-none` on every placeholder; dark theme comes free from the `index.css` variable overrides (verified by computed colour: light `rgb(226,232,240)` → dark `rgb(51,65,85)`). 6 Playwright tests in `e2e/loading-states.spec.ts`, each verified to fail when its feature is removed. |
 | 14 | Env-configurable title | System title changeable via env | ✅ Done (VITE_APP_TITLE, with #8) |
 | 15 | ~~Mantine UI migration~~ | **Cancelled 2026-12-06** — replaced by #15b (analytics dashboard); UI framework stays as-is | ❌ Cancelled |
 | 15b | Analytics dashboard page | Ticket analytics dashboard using chart libraries (line, pie, bar, gauge, combinations): volumes/trends, status & priority mix, category breakdown, SLA performance, agent workload, resolution times, CSAT if available. Design left to the implementer — must be informative and explain the data | ✅ Done (2026-12-08) — recharts dashboard: KPIs, trend, SLA gauge, status/priority donuts, resolution stats, category + agent workload; `analytics` query guarded by new `analytics.read` permission |
@@ -60,7 +60,7 @@ For each todo item below, in order:
 9. **#10** User management → then **#11** profile → then **#9** email
 10. **#16** Settings page (builds on #10 user management)
 11. **#15b** Analytics dashboard (needs data from tickets; benefits from #7 persistence)
-12. **#12** Lucide icons → **#13** loaders
+12. **#12** Lucide icons ✅ → **#13** loaders ✅
 13. **#17** Docusaurus docs site (last — documents the finished system)
 
 ### Todo #4 — GraphQL type metadata: won't do (verified 2026-12-06)

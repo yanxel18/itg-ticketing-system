@@ -17,6 +17,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.24',
+    date: '2026-12-09',
+    title: 'Loading skeletons',
+    items: [
+      { type: 'added', text: 'The ticket queue, board and summary cards now show a placeholder outline while the first load is in progress, instead of an empty page.' },
+      { type: 'added', text: 'A thin progress line runs across the top of the window whenever the app is waiting on the server.' },
+      { type: 'fixed', text: 'Going back to a page you have already loaded keeps your list on screen — placeholders now appear only on the first load.' },
+      { type: 'fixed', text: 'The "no matches" message no longer flashes alongside the placeholders while data loads.' },
+      { type: 'changed', text: 'Placeholders hold their space so the page does not jump twice when the real content arrives, and they stay still if you have reduced motion turned on.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.23',
     date: '2026-12-09',
     title: 'Email outbox fix & consistent icons',

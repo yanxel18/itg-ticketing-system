@@ -7,6 +7,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.24] - 2026-12-09
+
+### Added
+- **Loading skeletons and a top progress line.** The ticket queue, Kanban
+  board and KPI row now render placeholder structure while the first load is
+  in flight, and a thin indeterminate line runs across the top of the viewport
+  whenever a request is outstanding.
+  - The queue placeholder mirrors the real table's seven columns, and the KPI
+    placeholder mirrors the real card grid, so content swaps in without the
+    page shifting a second time.
+  - The progress line is **indeterminate by design**: several independent
+    requests run at once, so a percentage would be a promise the app cannot
+    keep. It also stays visible for at least 400ms, so a fast response no
+    longer flashes a two-pixel line.
+  - Placeholders appear on the **first** load only. Navigating back to an
+    already-loaded view keeps your rows instead of blanking them.
+
+### Fixed
+- **The "no matches" message no longer appears during loading.** It and the
+  skeletons could previously be on screen at the same time.
+
+### Accessibility
+- Every placeholder is hidden from assistive technology and stops animating
+  under `prefers-reduced-motion`. The progress line is likewise decorative —
+  the status text is what a screen reader announces, and an unlabelled bar
+  with no value is not actionable.
+
 ## [2.0.0-dev.23] - 2026-12-09
 
 ### Fixed

@@ -124,6 +124,20 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-08 — TODO_V3 #V3-3: Custom SVG icon + favicon ✅
+- **Design:** new `LogoMark` component (`frontend/src/components/common/Logo.tsx`)
+  — indigo gradient tile with a notched service-desk ticket and a health
+  pulse line ("IT service ticket"). Rendered inline as SVG so it scales and
+  theme-inherits.
+- **Wiring:** sidebar header shows the mark left of the system title (centered
+  when collapsed); login screen uses it above the title (replacing the generic
+  LifeBuoy tile) and the title is now env-driven (`APP_TITLE`). Custom
+  `public/favicon.svg` replaces the placeholder bolt.
+- **Tests:** frontend 169/169; build OK.
+- **Verified in browser:** logo renders in sidebar + login; favicon served
+  (200, gradient present); signed out/in round-trip clean.
+- Docs: CHANGELOG + in-app `changelog.ts` (`2.0.0-dev.13`); TODO_V3 #V3-3 ✅.
+
 ### 2026-12-08 — v2 #15b: Analytics dashboard ✅
 - **Backend:** new `analytics` module. `AnalyticsService.summary(rangeDays)`
   aggregates totals + status/priority/category mixes, a continuous

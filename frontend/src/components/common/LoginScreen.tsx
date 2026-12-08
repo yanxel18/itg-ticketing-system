@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { LifeBuoy, Lock, Mail } from 'lucide-react';
+import { Lock, Mail } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
+import LogoMark from './Logo';
+import { APP_TITLE } from '../../config/env';
 
 /**
  * Full-screen login gate (v2 #12): the only surface visible when signed out.
@@ -28,10 +30,8 @@ export default function LoginScreen() {
     <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-2 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600 text-white">
-            <LifeBuoy size={24} />
-          </div>
-          <h1 className="text-lg font-semibold text-slate-900">AcmeCorp ITSM</h1>
+          <LogoMark size={48} />
+          <h1 className="text-lg font-semibold text-slate-900">{APP_TITLE}</h1>
           <p className="text-xs text-slate-500">
             Sign in to access the ticketing workspace. All data is restricted to
             authenticated sessions.

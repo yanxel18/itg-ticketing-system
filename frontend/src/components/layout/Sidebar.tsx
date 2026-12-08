@@ -21,6 +21,7 @@ import {
 import { useTicketStore } from '../../store/useTicketStore';
 import type { ViewKey } from '../../types/ticketing';
 import { APP_TITLE, APP_SUBTITLE } from '../../config/env';
+import LogoMark from '../common/Logo';
 
 const NAV_ITEMS: { key: ViewKey; label: string; icon: typeof Inbox }[] = [
   { key: 'all', label: 'All Tickets', icon: LayoutDashboard },
@@ -93,11 +94,16 @@ export default function Sidebar() {
         )}
       >
       <div className="flex items-center justify-between border-b border-slate-200 px-3 py-3">
-        {!collapsed && (
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-slate-900">{APP_TITLE}</div>
-            <div className="truncate text-[11px] text-slate-500">{APP_SUBTITLE}</div>
+        {!collapsed ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <LogoMark size={28} />
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-slate-900">{APP_TITLE}</div>
+              <div className="truncate text-[11px] text-slate-500">{APP_SUBTITLE}</div>
+            </div>
           </div>
+        ) : (
+          <LogoMark size={28} className="mx-auto" />
         )}
         {/* Mobile: close the drawer. Desktop: collapse / expand. */}
         <button

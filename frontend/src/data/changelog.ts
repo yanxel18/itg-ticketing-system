@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.13',
+    date: '2026-12-08',
+    title: 'Custom brand mark & favicon',
+    items: [
+      { type: 'added', text: 'New custom SVG logo (ticket + pulse mark) shown beside the system title in the sidebar and on the login screen; replaced the placeholder favicon.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.12',
     date: '2026-12-08',
     title: 'Analytics dashboard',

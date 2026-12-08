@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.13] - 2026-12-08
+
+### Added
+- **Custom brand mark + favicon (TODO_V3 #V3-3):** new `LogoMark` component
+  (indigo tile with a service-desk ticket and health pulse line) rendered in
+  the sidebar header (left of the system title, and centered when collapsed)
+  and on the login screen. The generic placeholder favicon was replaced with
+  the matching custom `favicon.svg`.
+
 ## [2.0.0-dev.12] - 2026-12-08
 
 ### Added

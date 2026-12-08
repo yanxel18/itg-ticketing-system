@@ -506,7 +506,7 @@ export async function apiUpdateSmtpSettings(input: {
 }): Promise<SmtpSettings> {
   const result = await apolloClient.mutate<{ updateSmtpSettings: SmtpSettings }>({
     mutation: gql`
-      mutation UpdateSmtpSettings($host: String, $port: Float, $secure: Boolean, $user: String, $password: String, $fromEmail: String, $fromName: String) {
+      mutation UpdateSmtpSettings($host: String, $port: Int, $secure: Boolean, $user: String, $password: String, $fromEmail: String, $fromName: String) {
         updateSmtpSettings(host: $host, port: $port, secure: $secure, user: $user, password: $password, fromEmail: $fromEmail, fromName: $fromName) { ${SMTP_FIELDS} }
       }
     `,
@@ -552,7 +552,7 @@ export async function apiUpdateEmailTemplate(
 export async function apiFetchEmailOutbox(limit = 50): Promise<EmailMessage[]> {
   const result = await apolloClient.query<{ emailOutbox: EmailMessage[] }>({
     query: gql`
-      query EmailOutbox($limit: Float) {
+      query EmailOutbox($limit: Int) {
         emailOutbox(limit: $limit) {
           id
           eventKey

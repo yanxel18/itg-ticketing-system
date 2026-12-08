@@ -13,7 +13,7 @@ _Created: 2026-12-08. This file is the authoritative v4 backlog. Track status he
 | # | Todo | Scope | Status |
 |---|------|-------|--------|
 | V4-1 | No raw SQL in Prisma (going forward) | **Decision (user, 2026-12-08):** existing raw queries stay *if* they are proven safe against SQL injection. So: audit and document the safety of the 5 existing `$queryRaw`/`$queryRawUnsafe` calls in `backend/src/analytics/analytics.service.ts`, but do **not** rewrite them. From now on prefer the typed Prisma client (`groupBy`, `aggregate`, `findMany`) over any new raw SQL. | ✅ Done (2026-12-09) — audited all 5 call sites (a repo-wide search for `queryRaw`/`executeRaw`/`Prisma.raw` found no others, all in `analytics.service.ts`). Documented per-query in the table above and corrected this file's earlier claim of a "fixed allowlist": the grouped-count safety is a **compile-time** guard (private method + literal union), not a runtime one. Added three tests in `test/analytics/analytics.service.spec.ts` that capture the emitted SQL and assert no caller-controlled text reaches it; confirmed both guards fail by temporarily injecting a value. Backend 277/277 (3 new tests). No query rewritten, per the decision. |
-| V4-2 | Japanese UI layout audit | Every UI component must be verified in **Japanese** and fixed where the translation overflows, wraps badly, or becomes unreadable. JA strings are consistently longer than EN, so fixed widths / `truncate` / non-wrapping rows break. Cover sidebar, top header, KPI bar, ticket queue table, kanban board, detail drawer, conversation thread, create-ticket modal, analytics dashboard, login, settings/reference data, user management, email notifications, profile, changelog, toasts, badges, buttons and form labels. Both light and dark themes. | ⬜ Pending |
+| V4-2 | Japanese UI layout audit | Every UI component must be verified in **Japanese** and fixed where the translation overflows, wraps badly, or becomes unreadable. JA strings are consistently longer than EN, so fixed widths / `truncate` / non-wrapping rows break. Cover sidebar, top header, KPI bar, ticket queue table, kanban board, detail drawer, conversation thread, create-ticket modal, analytics dashboard, login, settings/reference data, user management, email notifications, profile, changelog, toasts, badges, buttons and form labels. Both light and dark themes. | ✅ Done (2026-12-09) — `frontend/e2e/japanese-layout.spec.ts` + `playwright.config.ts` (Playwright added as a devDependency, `npm run test:e2e`). Drives the real app at 1440×900 / `ja-JP` and measures geometry, since jsdom cannot: 19 tests covering the login screen, the persistent chrome, all 11 nav screens, 4 screens under the **dark** theme, and the ticket table. Screenshots land in `frontend/test-results/` for manual review. **Two real defects found and fixed:** (1) `index.html` ships `lang="en"` and only `setLanguage()` ever updated it, so a *stored* JA preference left the document claiming English — assistive tech would read Japanese with an English voice; `src/i18n/index.ts` now mirrors the resolved language at init and on `languageChanged`. (2) A routing-rule category on the macros screen (`"Infrastructure & Cloud"`, 121px in a 110px box) was `truncate`d with no tooltip and no in-place edit, so it was unreadable; now `break-words`. **Scoped to app chrome, not record data** — see the decision note below for why the first two drafts were wrong. Backend untouched; frontend vitest still 193/193. |
 | V4-3 | Rate limiting | Add real HTTP-level throttling. Today only `auth.service.ts` has an in-memory per-IP login-attempt block, which does not survive restarts and does not cover GraphQL mutations, search, reindex or file-free bulk reads. Introduce `@nestjs/throttler` with per-route limits (login/register strictest, mutations medium, queries relaxed), a sensible default global limit, correct client-IP resolution behind reverse proxies (`trust proxy`), `Retry-After`/`429` responses localized through the existing `RATE_LIMITED` i18n message, and a bypass for the health endpoint. | ✅ Done (2026-12-08) — `common/rate-limit.module.ts` + `common/graphql-throttler.guard.ts` + `common/skip-rate-limit.decorator.ts` + `src/trust-proxy.ts`. Global default 600/min per client, `AUTH_LIMIT` 10/min on `login`, `MUTATION_LIMIT` 240/min on `reindexSearch` (the only mutation that scans every table and pushes to ES), `@SkipRateLimit()` on health. Tracker reads the left-most `req.ips` entry (falling back to `X-Forwarded-For`) so clients behind a proxy get separate buckets. 429 + localized message verified live in EN and JA. **Two documented deviations:** the stock `X-RateLimit-*` headers are disabled because `@nestjs/apollo` never exposes the Express response to a GraphQL context, and the 429 is reported in the GraphQL payload (`extensions.status`) rather than as the HTTP status because Apollo resets an executed operation's status to 200. 12 new tests drive the real guard through `canActivate` |
 | V4-4 | Helmet security headers | `backend/src/main.ts` sets no security headers at all. Wire `helmet` with an explicit CSP that still allows the Vite dev server and inline boot script, plus HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`/`frame-ancestors`, `Cross-Origin-Opener-Policy` and sensible permissions-policy. Must not break the GraphQL POST, static favicon, or the theme no-flash boot script. | ✅ Done (2026-12-08) — `src/security-headers.ts` + `app.use()` in bootstrap. `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, COOP/CORP, DNS-prefetch off, `X-Powered-By` stripped, plus a conservative CSP. **CSP is defence in depth only** — every response is `application/json` and the API serves no HTML, so browsers ignore it; the enforced value is in the other headers. HSTS + `upgrade-insecure-requests` are production-only so plaintext LAN/Tailscale deploys keep working. 7 tests, 3 of them driving the real middleware |
 | V4-5 | Zod runtime validation | Introduce `zod` as the single runtime validation layer. GraphQL code-first inputs are currently only enforced by Nest's GraphQL schema and a global `ValidationPipe` (`whitelist: true`) — there is no runtime shape check on the raw values reaching services, and no shared types. Define zod schemas for ticket/comment/user/reference/macro/settings inputs and for the REST surface, derive TypeScript types from them (`z.infer`), map `ZodError` into the existing localized error format (`common/api-messages.ts`), and remove duplicated manual checks. Consider `nestjs-zod` or a thin custom pipe to keep it Nest-native. | ✅ Done (2026-12-09) — `backend/src/common/schemas.ts` (zod 4.6.7) + `test/common/schemas.spec.ts`. Covers the identity rules that actually had duplicated definitions: `email` (the regex was declared twice), `password` (an 8-char floor existed in both `assertStrongPassword` and an inline check in `register`), `name` (a bare `length` comparison), plus the composed `registerSchema`/`createUserSchema`. Failures map to the existing `ApiErrorCode` catalog so clients get the same localized message. `EMAIL_RE` deleted from `auth.service.ts`, and `parseField` replaces the two hand-rolled checks in `users.service.ts`. Scoped narrower than the original ticket on purpose: ticket/comment/macro/reference inputs already have `class-validator` DTOs enforced by the global `ValidationPipe`, and adding zod on top would be a second validator rather than a single one. 15 new tests, including ones that pin `ROLES`/`USER_BASES` against `prisma/schema.prisma` and derive the `ApiErrorCode` whitelist from the catalog so neither can silently drift. |
@@ -58,6 +58,33 @@ an interpolation test covering the new shape.
 at `http://localhost:5173/ticketing/`, switch to JA, and assert on measured geometry
 (`scrollWidth > clientWidth`, unexpected line wrapping, clipped buttons) plus screenshots
 for manual review.
+
+**Outcome (2026-12-09) — what the audit actually measures.** The obvious implementation was
+wrong twice, and both failures are recorded in the spec's header comment so they are not repeated:
+
+1. Flagging *every* overflowing element produced a wall of false positives — seeded English
+  ticket titles, which are `truncate`d deliberately.
+2. Excluding only elements carrying a `title` still flagged every truncated ticket
+  *description*, because the table truncates those without a tooltip.
+
+Both are **record data**, and truncating a long title in a table column is correct behaviour in
+any language. So the audit is scoped to **app-authored chrome** (sidebar, header, labels,
+buttons) via `RECORD_SELECTORS`, and a clipped value only counts as a defect when the user has
+no recovery path — no `title` and no way to reveal or edit it.
+
+**Every guard is verified to fail.** A `scrollWidth` audit that silently stops matching anything
+still passes, so each check is paired with an assertion that the region is populated, and the
+fixes were confirmed by reverting them: the macros test fails on the original `truncate`, and the
+dark-theme tests fail when `ThemeToggle` is hidden. The dark-theme tests drive the real
+radiogroup (via its Japanese label `テーマ` / `ダーク`) rather than writing `localStorage` and
+reloading — a reload re-runs the store init, which restores the light preference baked into the
+persisted session state, so that version quietly re-checked the light layout and reported green.
+
+Signs in **once** for the whole file (`test.describe.configure({ mode: 'serial' })` plus a
+persisted `storageState`): signing in per test tripped the login throttle added in V4-3, and
+later tests then failed on a stuck login screen rather than on anything layout-related. Runtime
+went from 1.4m with failures to ~39s. `frontend/e2e/.auth/` and `test-results/` are gitignored —
+the former holds a live access token.
 
 ### V4-3 / V4-4 — dependencies (both installed)
 - `@nestjs/throttler` 6.8.0 — supports the Nest 12 line.
@@ -134,10 +161,12 @@ from the `@nestjs/throttler` docs:
 1. ~~**V4-4** Helmet~~ — done (PR #21).
 2. ~~**V4-3** Rate limiting~~ — done.
 3. ~~**V4-5** Zod validation~~ — done (scoped to the identity inputs with real duplication).
-4. **V4-2** Japanese UI audit — largest surface area; benefits from stable component
-   structure and needs the Playwright decision above.
-5. **V4-1** Raw-SQL safety audit — do last; it is documentation-only now that existing
+4. ~~**V4-2** Japanese UI audit~~ — done. Largest surface area, and it found two real
+   defects (the `lang` attribute and the macros truncation).
+5. ~~**V4-1** Raw-SQL safety audit~~ — done; documentation-only now that existing
    queries are retained.
+
+**All five v4 items are complete.**
 
 ## Carried-over follow-up from v3
 

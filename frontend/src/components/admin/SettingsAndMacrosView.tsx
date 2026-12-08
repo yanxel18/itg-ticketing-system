@@ -118,7 +118,14 @@ export default function SettingsAndMacrosView() {
           {macros.map((macro) => (
             <div key={macro.id} className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5 last:border-0">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-medium text-slate-800">{macro.title}</div>
+                {/* Kept truncated, with `title` as the hover hint: unlike a
+                    routing-rule category, the full value is always recoverable
+                    here because the edit dialog opens pre-filled. The edit and
+                    delete buttons carry the title in `aria-label` (assistive
+                    tech only), so a visible tooltip was still needed. */}
+                <div className="truncate text-xs font-medium text-slate-800" title={macro.title}>
+                  {macro.title}
+                </div>
                 <div className="font-mono text-[11px] text-indigo-600">{macro.shortcut}</div>
               </div>
               <button
@@ -155,7 +162,16 @@ export default function SettingsAndMacrosView() {
           {routingRules.map((rule) => (
             <div key={rule.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-4 py-3">
               <div className="min-w-0">
-                <div className="truncate text-xs font-medium text-slate-800">{rule.category}</div>
+                {/*
+                  Wraps rather than truncates (TODO_V4 #V4-2). The column is only
+                  ~110px at the default width, and a category such as
+                  "Infrastructure & Cloud" was clipped with no way to reveal the
+                  rest — there was no `title` and the value is not editable here.
+                  `break-words` keeps an unbroken token inside the box.
+                */}
+                <div className="break-words text-xs font-medium text-slate-800">
+                  {rule.category}
+                </div>
                 <div className="text-[11px] text-slate-400">{t('macros.slaTarget', { minutes: rule.slaTargetMinutes })}</div>
               </div>
               <div className="space-y-1.5">

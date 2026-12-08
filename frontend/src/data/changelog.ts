@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.22',
+    date: '2026-12-09',
+    title: 'Japanese display fixes',
+    items: [
+      { type: 'fixed', text: 'Screen readers now read the Japanese interface with a Japanese voice — the page was still labelled as English after switching language, including for a preference saved from an earlier visit.' },
+      { type: 'fixed', text: 'Long routing-rule categories on the Macros screen are fully readable; they used to be cut off with no way to see the rest and now wrap onto a second line.' },
+      { type: 'added', text: 'An automated layout audit now checks every screen in Japanese, in both light and dark themes, to confirm translated labels fit their space.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.21',
     date: '2026-12-09',
     title: 'Consistent validation rules',

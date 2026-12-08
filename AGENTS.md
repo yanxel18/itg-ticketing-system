@@ -203,6 +203,42 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-09 — Git workflow: branch/PR cleanup, and an orphan PR found ✅
+- **Triggered by a request to "do the git workflow"** with nothing uncommitted —
+  so the work was auditing the repository state, not making changes.
+- **`main` was already correct**: tree clean, `HEAD == origin/main` (`3f67b66`).
+  Everything from the three backlogs had landed.
+- **An orphan pull request: #19 (`v3/v3-5-elasticsearch`) was still OPEN** even
+  though the Elasticsearch feature was long since on `main`. It had been merged
+  through a *different* PR — the indexer first appears on `main` in `df56b52`
+  (V3-7 analytics) — so the original PR was never closed.
+  - Verified it was safe to close before touching it: `main` is **strictly ahead**
+    of that branch for the search files (+224 lines, including the whole
+    `search-indexer.service.spec.ts`). Merging it would have *reverted* later work.
+    Closed with a note rather than merged.
+  - **This is the kind of thing that silently rots**: an open PR whose branch is
+    behind `main` invites someone to merge it and undo a week of work.
+- **Branch hygiene.** 10 local and 6 remote branches remained from completed work.
+  `git branch --no-merged main` listed 7 as "not merged", which **looks** alarming
+  but is a squash-merge artifact — squashing rewrites commits, so the originals
+  can never be ancestors of `main` even though their content is all there.
+  - Verified by content, not ancestry: confirmed the distinctive files of each
+    branch exist on `main` (`common/Skeleton.tsx`, `common/schemas.ts`,
+    `rate-limit.module.ts`, `japanese-layout.spec.ts`,
+    `test/api/schemaContract.spec.ts` — the contract test re-run, 5/5 passing —
+    `src/search/*`, `src/notifications/*`).
+  - Deleted all of them; `git remote prune origin` cleared 12 stale refs.
+  - Repository now holds exactly one branch, `main`, on both sides.
+- **Two false alarms from my own checking, both caught by not concluding:**
+  - A `glob` for `**/schemaContract.spec.ts` returned nothing and `grep` for
+    `schemaContract` found no matches, so I briefly believed a merged test had
+    gone missing. The file is there and passing; the search was wrong, not the
+    repo. Re-checked with a directory listing and `git ls-files --error-unmatch`.
+  - `Skeleton.tsx` reported MISSING because I guessed `components/tickets/` and
+    it actually lives in `components/common/`.
+  - Lesson: a failed search is evidence about my query, not about the codebase.
+- Also removed the `seeder_test` database used to verify schema creation.
+
 ### 2026-12-09 — Audit: from-nothing install/seeding is broken, and my own docs said otherwise ✅
 - **Triggered by a user question** ("is the seeding there if I install from
   nothing?"). Answered by **running the commands** instead of reading them, which

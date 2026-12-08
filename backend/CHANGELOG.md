@@ -6,6 +6,63 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.18] - 2026-12-09
+
+### Added
+- **Zod runtime validation (TODO_V4 #V4-5):** new `src/common/schemas.ts`
+  (zod 4.6.7) defining the shared input rules and their TypeScript types.
+  - `emailSchema` — the pattern previously declared twice, now with trim and
+    lowercase folded in so a value cannot be validated in one form and stored
+    in another.
+  - `passwordSchema` — the 8-character floor from security audit v2 #5.
+  - `nameSchema` — trim, then 1–100.
+  - `registerSchema` and `createUserSchema`, the composed inputs the two
+    service entry points actually receive.
+  - `parseInput`/`parseField`/`throwZodError` — map a failure onto the existing
+    `ApiErrorCode` catalog so clients still receive a localized message rather
+    than a raw `ZodError`.
+  - `ROLES`/`USER_BASES` literals mirroring `prisma/schema.prisma`, pinned by a
+    test that reads the schema file so they cannot silently drift. `USER_BASES`
+    was previously declared twice; `users.resolver.ts` now imports this one.
+
+### Changed
+- `AuthService.register` and `UsersService.create`/`update` now validate through
+  the shared schemas. The duplicate `EMAIL_RE` in `auth.service.ts` was removed
+  and the hand-rolled checks in `users.service.ts` replaced with `parseField`.
+- Removes an observable inconsistency: `register` rejected a malformed email as
+  `EMAIL_REQUIRED` while `createUser` used `EMAIL_INVALID` for identical input.
+  Each endpoint keeps its previous code so no client-visible behaviour changes.
+
+### Notes
+- **Scope is deliberately narrower than the ticket.** Ticket/comment/macro/
+  reference inputs already have `class-validator` DTOs enforced by the global
+  `ValidationPipe`; adding zod on top would have produced a second validator
+  rather than a single one, and the code already carries comments recording that
+  a naive second layer strips properties lacking validator metadata.
+- `assertStrongPassword` remains the single source for password policy, so a
+  partial `updateUser` cannot disagree with `createUser` about the minimum.
+- **Gotcha:** zod's `.parse()` throws a raw `ZodError`. Four pre-existing
+  `users.service` tests caught it immediately; the shared `parseInput` wrapper
+  is the fix and should be used instead of `.parse()` in service code.
+- **Ordering caveat:** Nest's global `ValidationPipe` runs before the service, so
+  a DTO violation never reaches zod. The pipe has no `exceptionFactory`, which is
+  a **pre-existing** defect unrelated to this change: DTO failures return the
+  untranslated `Bad Request Exception` even under `accept-language: ja`, while
+  the zod path localizes correctly. Fixing it affects every DTO-based resolver
+  and is tracked separately.
+- Backend 274/274 (was 259), `tsc --noEmit` clean.
+
+### Verified
+- `register` with a short password, a blank name, and a malformed email each
+  returned the correct **Japanese** message, confirming the localized error path
+  survives the change.
+- A successful `createUser` with an uppercase email stored `upper@x.com`,
+  confirming normalization. Test user deleted afterwards.
+- An earlier note claiming *padded* email input is normalized did not survive
+  re-testing: padded input is rejected by `@IsEmail()` on the DTO before the
+  service is entered. The normalization is a guarantee for callers that bypass
+  the DTO.
+
 ## [2.0.0-dev.17] - 2026-12-08
 
 ### Added

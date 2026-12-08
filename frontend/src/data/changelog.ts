@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.21',
+    date: '2026-12-09',
+    title: 'Consistent validation rules',
+    items: [
+      { type: 'changed', text: 'Sign-up and user forms now share one set of validation rules. The same checks were previously written more than once and had started to disagree between forms; the messages you see are unchanged and still shown in your language.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.20',
     date: '2026-12-08',
     title: 'API rate limiting',

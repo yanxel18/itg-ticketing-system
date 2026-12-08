@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { LoginResult } from './auth.resolver';
 import { assertStrongPassword } from '../users/users.service';
 import { localizedBadRequest, localizedConflict, localizedException, localizedUnauthorized } from '../common/localized-errors';
+import { parseInput, registerSchema } from '../common/schemas';
 
 /** Bcrypt work factor (security audit v2 #5: raised from 10 to 12). */
 export const BCRYPT_ROUNDS = 12;
@@ -24,8 +25,6 @@ interface LoginAttempts {
   failures: number;
   blockedUntil?: number;
 }
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 @Injectable()
 export class AuthService {
@@ -84,17 +83,14 @@ export class AuthService {
   }
 
   async register(email: string, name: string, password: string) {
-    const cleanEmail = (email ?? '').trim().toLowerCase();
-    const cleanName = (name ?? '').trim();
-    if (!EMAIL_RE.test(cleanEmail)) {
-      localizedBadRequest('EMAIL_REQUIRED');
-    }
-    if (cleanName.length < 1 || cleanName.length > 100) {
-      localizedBadRequest('NAME_LENGTH');
-    }
-    if ((password ?? '').length < 8) {
-      localizedBadRequest('PASSWORD_MIN');
-    }
+    // Runtime shape check (V4-5). The remap preserves this endpoint's
+    // pre-zod response: a bad address has always been EMAIL_REQUIRED here,
+    // while `createUser` answers EMAIL_INVALID for the same input.
+    const { email: cleanEmail, name: cleanName } = parseInput(
+      registerSchema,
+      { email, name, password },
+      { EMAIL_INVALID: 'EMAIL_REQUIRED' },
+    );
     const existing = await this.prisma.user.findUnique({
       where: { email: cleanEmail },
     });

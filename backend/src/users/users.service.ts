@@ -8,8 +8,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { BCRYPT_ROUNDS } from '../auth/auth.service';
 import { localizedBadRequest, localizedConflict, localizedNotFound } from '../common/localized-errors';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { createUserSchema, emailSchema, nameSchema, parseField, parseInput } from '../common/schemas';
 
 /** Shared password policy (security audit v2 #5): minimum 8 characters. */
 export function assertStrongPassword(password: string | undefined): void {
@@ -77,14 +76,11 @@ export class UsersService {
   }
 
   async create(fields: UserUpsertFields) {
-    const cleanEmail = (fields.email ?? '').trim().toLowerCase();
-    if (!EMAIL_RE.test(cleanEmail)) {
-      localizedBadRequest('EMAIL_INVALID');
-    }
-    assertStrongPassword(fields.password);
-    if (!(fields.name ?? '').trim()) {
-      localizedBadRequest('FULLNAME_REQUIRED');
-    }
+    // Runtime shape check (V4-5). `parseInput` (not zod's `.parse`) so a
+    // failure still raises the localized BadRequestException callers expect.
+    const parsed = parseInput(createUserSchema, fields);
+    // Already trimmed and lowercased by `emailSchema`.
+    const cleanEmail = parsed.email;
     const existing = await this.prisma.user.findUnique({ where: { email: cleanEmail } });
     if (existing) localizedConflict('EMAIL_REGISTERED');
     const username = normalizeUsername(fields.username);
@@ -92,13 +88,13 @@ export class UsersService {
       const clash = await this.prisma.user.findUnique({ where: { username } });
       if (clash) localizedConflict('USERNAME_TAKEN');
     }
-    const passwordHash = await bcrypt.hash(fields.password!, BCRYPT_ROUNDS);
+    const passwordHash = await bcrypt.hash(parsed.password, BCRYPT_ROUNDS);
     return guardWrite(() =>
       this.prisma.user.create({
         data: {
           email: cleanEmail,
           username,
-          name: fields.name!.trim(),
+          name: parsed.name,
           title: fields.title ?? null,
           base: (fields.base as any) ?? 'JTY',
           role: (fields.role as any) ?? 'REQUESTER',
@@ -113,10 +109,9 @@ export class UsersService {
     if (!existing) localizedNotFound('USER_NOT_FOUND', { id });
     const payload: any = {};
     if (data.email !== undefined) {
-      const cleanEmail = data.email.trim().toLowerCase();
-      if (!EMAIL_RE.test(cleanEmail)) {
-        localizedBadRequest('EMAIL_INVALID');
-      }
+      // Field-level parse (V4-5): `update` is a partial patch, so the shared
+      // single-field schema is used rather than a whole-object one.
+      const cleanEmail = parseField(emailSchema, data.email);
       if (cleanEmail !== existing.email) {
         const clash = await this.prisma.user.findUnique({ where: { email: cleanEmail } });
         if (clash) localizedConflict('EMAIL_REGISTERED');
@@ -132,8 +127,7 @@ export class UsersService {
       payload.username = username;
     }
     if (data.name !== undefined) {
-      if (!data.name.trim()) localizedBadRequest('FULLNAME_REQUIRED');
-      payload.name = data.name.trim();
+      payload.name = parseField(nameSchema, data.name);
     }
     if (data.title !== undefined) payload.title = data.title;
     if (data.base !== undefined) payload.base = data.base;

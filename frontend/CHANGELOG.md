@@ -7,6 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.15] - 2026-12-08
+
+### Added
+- **Internationalization EN/JA (TODO_V3 #V3-1):** full English + Japanese UI
+  across every view (queue, kanban, drawer, conversation, analytics, admin,
+  settings, email notifications, profile, login) via i18next/react-i18next
+  with typed locale bundles (`src/i18n/locales/en.ts` + `ja.ts`) and a
+  language switcher in the sidebar footer. The choice persists in
+  localStorage and `<html lang>` is kept in sync. Relative timestamps
+  ("2 days ago" / "2日前") are locale-aware via date-fns. Demo ticket
+  subjects render in the selected language. Backend GraphQL error messages
+  are localized too: the API client sends `accept-language` and the server
+  resolves messages with an i18next instance on the backend.
+
 ## [2.0.0-dev.14] - 2026-12-08
 
 ### Added

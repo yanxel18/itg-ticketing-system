@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { CornerDownLeft, Menu, Plus, Search } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
 import SignInControl from '../common/SignInControl';
 
 export default function TopHeader() {
+  const { t } = useTranslation();
   const globalSearch = useTicketStore((s) => s.filters.globalSearch);
   const setGlobalSearch = useTicketStore((s) => s.setGlobalSearch);
   const agents = useTicketStore((s) => s.agents);
@@ -24,9 +26,9 @@ export default function TopHeader() {
     if (match) {
       selectTicket(match.id);
       setJumpValue('');
-      pushToast(`Opened ${match.id}`, 'info');
+      pushToast(t('header.ticketOpened', { id: match.id }), 'info');
     } else {
-      pushToast(`No ticket found for "${jumpValue}"`, 'error');
+      pushToast(t('header.noTicketFound', { query: jumpValue }), 'error');
     }
   };
 
@@ -37,7 +39,7 @@ export default function TopHeader() {
         type="button"
         onClick={() => setMobileSidebarOpen(true)}
         className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 md:hidden"
-        aria-label="Open navigation menu"
+        aria-label={t('header.openNav')}
       >
         <Menu size={18} />
       </button>
@@ -48,7 +50,7 @@ export default function TopHeader() {
           type="text"
           value={globalSearch}
           onChange={(e) => setGlobalSearch(e.target.value)}
-          placeholder="Search tickets by ID, subject, requester email, asset, or tag…"
+          placeholder={t('shell.searchTickets')}
           className="input-base !pl-9 !pr-16"
         />
         <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 sm:block">
@@ -64,7 +66,7 @@ export default function TopHeader() {
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleJump();
           }}
-          placeholder="Jump to #4108"
+          placeholder={t('header.jumpTo')}
           className="input-base !pr-8 font-mono text-xs"
         />
         <CornerDownLeft size={13} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-300" />
@@ -76,11 +78,11 @@ export default function TopHeader() {
           const user = agents.find((a) => a.id === e.target.value);
           if (user) {
             setCurrentUser(user);
-            pushToast(`Acting as ${user.name}`, 'info');
+            pushToast(t('header.actingAs', { name: user.name }), 'info');
           }
         }}
         className="input-base hidden w-48 !py-1.5 text-xs sm:block"
-        title="Active agent / role"
+        title={t('shell.activeRole')}
       >
         {agents.map((a) => (
           <option key={a.id} value={a.id}>
@@ -95,10 +97,10 @@ export default function TopHeader() {
         type="button"
         className="btn-primary shrink-0"
         onClick={() => setCreateModalOpen(true)}
-        aria-label="New Ticket"
-        title="New Ticket"
+        aria-label={t('shell.newTicket')}
+        title={t('shell.newTicket')}
       >
-        <Plus size={16} /> <span className="hidden sm:inline">New Ticket</span>
+        <Plus size={16} /> <span className="hidden sm:inline">{t('shell.newTicket')}</span>
       </button>
     </header>
   );

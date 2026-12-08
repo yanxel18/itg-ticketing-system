@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { KeyRound, UserRound } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
 
 /**
@@ -10,6 +11,7 @@ export default function ProfileView() {
   const currentUser = useTicketStore((s) => s.currentUser);
   const connected = useTicketStore((s) => s.apiConnected());
   const changeMyPassword = useTicketStore((s) => s.changeMyPassword);
+  const { t } = useTranslation();
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -20,7 +22,7 @@ export default function ProfileView() {
     e.preventDefault();
     if (newPassword.length < 8) return; // input has minlength; belt & braces
     if (newPassword !== confirmPassword) {
-      useTicketStore.getState().pushToast('New passwords do not match', 'error');
+      useTicketStore.getState().pushToast(t('profile.passwordsMismatch'), 'error');
       return;
     }
     setBusy(true);
@@ -37,12 +39,12 @@ export default function ProfileView() {
   };
 
   const rows: { label: string; value: string }[] = [
-    { label: 'Full name', value: currentUser.name },
-    { label: 'Email', value: currentUser.email },
-    { label: 'Username', value: currentUser.username || '—' },
-    { label: 'Base', value: currentUser.base || '—' },
-    { label: 'Role', value: currentUser.role },
-    { label: 'Department', value: currentUser.department },
+    { label: t('profile.fullName'), value: currentUser.name },
+    { label: t('common.email'), value: currentUser.email },
+    { label: t('users.colUsername'), value: currentUser.username || '—' },
+    { label: t('users.base'), value: currentUser.base || '—' },
+    { label: t('common.role'), value: currentUser.role },
+    { label: t('ticket.department'), value: currentUser.department },
   ];
 
   return (
@@ -50,7 +52,7 @@ export default function ProfileView() {
       <section className="rounded-lg border border-slate-200 bg-white">
         <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
           <UserRound size={15} className="text-indigo-600" />
-          <h2 className="text-sm font-semibold text-slate-900">Account Details</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{t('profile.accountDetails')}</h2>
         </div>
         <div className="p-4">
           <div className="mb-4 flex items-center gap-3">
@@ -76,17 +78,17 @@ export default function ProfileView() {
       <section className="rounded-lg border border-slate-200 bg-white">
         <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
           <KeyRound size={15} className="text-indigo-600" />
-          <h2 className="text-sm font-semibold text-slate-900">Change Password</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{t('profile.changePassword')}</h2>
         </div>
         {!connected ? (
           <div className="p-4 text-xs text-amber-700">
-            Password changes require an API connection — sign in first (top right).
+            {t('profile.offlineHint')}
           </div>
         ) : (
           <form onSubmit={(e) => void submit(e)} className="space-y-3 p-4">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="pf-current">
-                Current password
+                {t('profile.currentPassword')}
               </label>
               <input
                 id="pf-current"
@@ -100,7 +102,7 @@ export default function ProfileView() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="pf-new">
-                New password <span className="font-normal text-slate-400">(min 8 characters)</span>
+                {t('profile.newPassword')} <span className="font-normal text-slate-400">{t('profile.minHint')}</span>
               </label>
               <input
                 id="pf-new"
@@ -115,7 +117,7 @@ export default function ProfileView() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="pf-confirm">
-                Confirm new password
+                {t('profile.confirmNewPassword')}
               </label>
               <input
                 id="pf-confirm"
@@ -129,7 +131,7 @@ export default function ProfileView() {
               />
             </div>
             <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? 'Changing…' : 'Change Password'}
+              {busy ? t('profile.changing') : t('profile.changePasswordBtn')}
             </button>
           </form>
         )}

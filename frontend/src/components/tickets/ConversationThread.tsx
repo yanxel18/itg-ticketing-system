@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { formatDistanceToNow } from 'date-fns';
+import { formatRelativeTime } from '../../i18n';
 import { Lock, Pencil, Search, Send, StickyNote } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
 import type { EnterpriseTicket } from '../../types/ticketing';
 
@@ -11,6 +12,7 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
   const macros = useTicketStore((s) => s.macros);
   const renderMacro = useTicketStore((s) => s.renderMacro);
   const pushToast = useTicketStore((s) => s.pushToast);
+  const { t } = useTranslation();
 
   const [mode, setMode] = useState<'public' | 'internal'>('public');
   const [draft, setDraft] = useState('');
@@ -39,7 +41,7 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
     }
     addComment(ticket.id, body, mode === 'internal');
     setDraft('');
-    pushToast(mode === 'public' ? 'Reply sent to requester' : 'Internal note saved', 'success');
+    pushToast(mode === 'public' ? t('conversation.replySent') : t('conversation.noteSaved'), 'success');
   };
 
   const insertMacro = (shortcut: string) => {
@@ -58,7 +60,7 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search comments by keyword or author…"
+          placeholder={t('conversation.searchPlaceholder')}
           className="input-base !pl-8 text-xs"
         />
       </div>
@@ -79,12 +81,12 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
                 <span className="text-[10px] text-slate-400">{c.authorRole}</span>
                 {c.isInternalNote && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                    <Lock size={9} /> Internal
+                    <Lock size={9} /> {t('conversation.internal')}
                   </span>
                 )}
                 <span className="text-[10px] text-slate-400">
-                  {formatDistanceToNow(new Date(c.createdAt), { addSuffix: true })}
-                  {c.editedAt && ' · edited'}
+                  {formatRelativeTime(new Date(c.createdAt))}
+                  {c.editedAt && t('conversation.edited')}
                 </span>
               </div>
               <button
@@ -94,7 +96,7 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
                   setEditDraft(c.body);
                 }}
                 className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-                aria-label="Edit comment"
+                aria-label={t('conversation.editComment')}
               >
                 <Pencil size={12} />
               </button>
@@ -114,13 +116,13 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
                     onClick={() => {
                       if (editDraft.trim()) editComment(ticket.id, c.id, editDraft.trim());
                       setEditingCommentId(null);
-                      pushToast('Comment updated', 'success');
+                      pushToast(t('conversation.commentUpdated'), 'success');
                     }}
                   >
-                    Save
+                    {t('common.save')}
                   </button>
                   <button type="button" className="btn-secondary !px-2 !py-1 text-xs" onClick={() => setEditingCommentId(null)}>
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                 </div>
               </div>
@@ -131,7 +133,7 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
         ))}
         {visibleComments.length === 0 && (
           <div className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-xs text-slate-400">
-            {search ? 'No comments match your search.' : 'No comments yet — start the conversation below.'}
+            {search ? t('conversation.noMatches') : t('conversation.empty')}
           </div>
         )}
       </div>
@@ -148,7 +150,7 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
                 mode === 'public' ? 'bg-white text-indigo-700 shadow-[inset_0_-2px_0_0_theme(colors.indigo.600)]' : 'text-slate-500 hover:text-slate-700',
               )}
             >
-              <Send size={12} /> Public Reply
+              <Send size={12} /> {t('conversation.publicReply')}
             </button>
             <button
               type="button"
@@ -158,7 +160,7 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
                 mode === 'internal' ? 'bg-amber-50 text-amber-700 shadow-[inset_0_-2px_0_0_theme(colors.amber.500)]' : 'text-slate-500 hover:text-slate-700',
               )}
             >
-              <StickyNote size={12} /> Internal Agent Note
+              <StickyNote size={12} /> {t('conversation.internalNoteTab')}
             </button>
           </div>
           <select
@@ -170,7 +172,7 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
             className="mb-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           >
             <option value="" disabled>
-              Insert macro…
+              {t('conversation.insertMacro')}
             </option>
             {macros.map((m) => (
               <option key={m.id} value={m.shortcut}>
@@ -190,8 +192,8 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
             rows={4}
             placeholder={
               mode === 'public'
-                ? `Reply to ${ticket.requester.name}… (type /macro shortcuts, Ctrl+Enter to send)`
-                : 'Internal note — visible to agents only… (Ctrl+Enter to save)'
+                ? t('conversation.publicPlaceholder', { name: ticket.requester.name })
+                : t('conversation.internalPlaceholder')
             }
             className={clsx(
               'input-base resize-y text-xs',
@@ -200,10 +202,10 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
           />
           <div className="mt-2 flex items-center justify-between">
             <span className="text-[10px] text-slate-400">
-              {mode === 'internal' ? '🔒 This note is never shown to the requester.' : 'Sent via email + portal to requester.'}
+              {mode === 'internal' ? t('conversation.internalHint') : t('conversation.publicHint')}
             </span>
             <button type="button" className={clsx(mode === 'internal' ? 'btn-primary !bg-amber-600 hover:!bg-amber-700' : 'btn-primary')} onClick={submit} disabled={!draft.trim()}>
-              {mode === 'public' ? 'Send Reply to Requester' : 'Save Internal Note'}
+              {mode === 'public' ? t('conversation.sendReply') : t('conversation.saveNote')}
             </button>
           </div>
         </div>

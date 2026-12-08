@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { PERMISSIONS } from '../permissions/permission-keys';
 import { NotificationsService, NOTIFY_STATUSES } from '../notifications/notifications.service';
+import { localizedForbidden, localizedNotFound } from '../common/localized-errors';
 
 export const TICKET_INCLUDE = {
   requester: true,
@@ -81,13 +82,13 @@ export class TicketsService {
       where: { id },
       include: TICKET_INCLUDE,
     });
-    if (!ticket) throw new NotFoundException(`Ticket ${id} not found`);
+    if (!ticket) localizedNotFound('TICKET_NOT_FOUND', { id });
     const canSeeAll = await this.permissions.hasPermission(
       userId,
       PERMISSIONS.TICKET_ASSIGN,
     );
     if (!canSeeAll && ticket.requesterId !== userId) {
-      throw new ForbiddenException('You may only view your own tickets');
+      localizedForbidden('OWN_TICKETS_ONLY');
     }
     return ticket;
   }
@@ -138,7 +139,7 @@ export class TicketsService {
     actorId: string,
   ) {
     const existing = await this.prisma.ticket.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException(`Ticket ${id} not found`);
+    if (!existing) localizedNotFound('TICKET_NOT_FOUND', { id });
 
     const changes: string[] = [];
     if (data.status && data.status !== existing.status) {
@@ -165,7 +166,7 @@ export class TicketsService {
 
   async remove(id: string) {
     const existing = await this.prisma.ticket.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException(`Ticket ${id} not found`);
+    if (!existing) localizedNotFound('TICKET_NOT_FOUND', { id });
     await this.prisma.ticket.delete({ where: { id } });
     return true;
   }
@@ -274,14 +275,14 @@ export class TicketsService {
     const ticket = await this.prisma.ticket.findUnique({
       where: { id: ticketId },
     });
-    if (!ticket) throw new NotFoundException(`Ticket ${ticketId} not found`);
+    if (!ticket) localizedNotFound('TICKET_NOT_FOUND', { id: ticketId });
     if (visibility === 'INTERNAL') {
       const canInternal = await this.permissions.hasPermission(
         authorId,
         PERMISSIONS.COMMENT_READ_INTERNAL,
       );
       if (!canInternal) {
-        throw new ForbiddenException('Cannot post internal notes');
+        localizedForbidden('NO_INTERNAL_NOTES');
       }
     }
     const comment = await this.prisma.comment.create({
@@ -296,14 +297,14 @@ export class TicketsService {
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
     });
-    if (!comment) throw new NotFoundException(`Comment ${commentId} not found`);
+    if (!comment) localizedNotFound('COMMENT_NOT_FOUND', { id: commentId });
     const isOwner = comment.authorId === userId;
     const canEditAny = await this.permissions.hasPermission(
       userId,
       PERMISSIONS.COMMENT_EDIT_ANY,
     );
     if (!isOwner && !canEditAny) {
-      throw new ForbiddenException('You can only edit your own comments');
+      localizedForbidden('EDIT_OWN_COMMENTS_ONLY');
     }
     return this.prisma.comment.update({
       where: { id: commentId },
@@ -317,7 +318,7 @@ export class TicketsService {
       userId,
       PERMISSIONS.COMMENT_DELETE_ANY,
     );
-    if (!canDelete) throw new ForbiddenException('Cannot delete comments');
+    if (!canDelete) localizedForbidden('CANNOT_DELETE_COMMENTS');
     await this.prisma.comment.delete({ where: { id: commentId } });
     return true;
   }
@@ -328,7 +329,7 @@ export class TicketsService {
     const ticket = await this.prisma.ticket.findUnique({
       where: { id: ticketId },
     });
-    if (!ticket) throw new NotFoundException(`Ticket ${ticketId} not found`);
+    if (!ticket) localizedNotFound('TICKET_NOT_FOUND', { id: ticketId });
     const subtask = await this.prisma.subtask.create({
       data: { ticketId, title, assigneeId: ticket.assigneeId ?? undefined },
       include: { assignee: true },
@@ -341,7 +342,7 @@ export class TicketsService {
     const subtask = await this.prisma.subtask.findUnique({
       where: { id: subtaskId },
     });
-    if (!subtask) throw new NotFoundException(`Subtask ${subtaskId} not found`);
+    if (!subtask) localizedNotFound('SUBTASK_NOT_FOUND', { id: subtaskId });
     const updated = await this.prisma.subtask.update({
       where: { id: subtaskId },
       data: { completed },

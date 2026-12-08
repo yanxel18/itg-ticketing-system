@@ -11,13 +11,12 @@ import {
   Workflow,
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
+import { useTranslation } from 'react-i18next';
 import {
   CATEGORIES,
   ENVIRONMENTS,
   PRIORITIES,
   STATUSES,
-  STATUS_LABELS,
-  PRIORITY_LABELS,
   USER_BASES,
 } from '../../types/ticketing';
 import { APP_TITLE, APP_SUBTITLE, API_URL } from '../../config/env';
@@ -32,26 +31,27 @@ type SubPage =
   | 'macros'
   | 'email';
 
-const SUB_PAGES: { key: SubPage; label: string; icon: typeof Info }[] = [
-  { key: 'general', label: 'General', icon: Info },
-  { key: 'users', label: 'Users & Roles', icon: Users },
-  { key: 'permissions', label: 'Permissions', icon: ShieldCheck },
-  { key: 'reference', label: 'Reference Data', icon: Database },
-  { key: 'routing', label: 'Routing Rules', icon: Route },
-  { key: 'macros', label: 'Macros', icon: Workflow },
-  { key: 'email', label: 'Email', icon: Mail },
+const SUB_PAGES: { key: SubPage; labelKey: string; icon: typeof Info }[] = [
+  { key: 'general', labelKey: 'settings.general', icon: Info },
+  { key: 'users', labelKey: 'settings.usersRoles', icon: Users },
+  { key: 'permissions', labelKey: 'settings.permissions', icon: ShieldCheck },
+  { key: 'reference', labelKey: 'settings.reference', icon: Database },
+  { key: 'routing', labelKey: 'settings.routing', icon: Route },
+  { key: 'macros', labelKey: 'settings.macros', icon: Workflow },
+  { key: 'email', labelKey: 'settings.email', icon: Mail },
 ];
 
 export default function SettingsView() {
   const [sub, setSub] = useState<SubPage>('general');
   const currentUser = useTicketStore((s) => s.currentUser);
   const isAdmin = currentUser.role === 'admin';
+  const { t } = useTranslation();
 
   return (
     <div className="flex gap-4 px-4 pb-6">
       {/* Sub-page nav */}
-      <nav className="w-48 shrink-0 space-y-0.5" aria-label="Settings sections">
-        {SUB_PAGES.map(({ key, label, icon: Icon }) => (
+      <nav className="w-48 shrink-0 space-y-0.5" aria-label={t('settings.sectionsAria')}>
+        {SUB_PAGES.map(({ key, labelKey, icon: Icon }) => (
           <button
             key={key}
             type="button"
@@ -63,7 +63,7 @@ export default function SettingsView() {
                 : 'text-slate-600 hover:bg-slate-100',
             )}
           >
-            <Icon size={14} className="shrink-0" /> {label}
+            <Icon size={14} className="shrink-0" /> {t(labelKey)}
           </button>
         ))}
       </nav>
@@ -71,7 +71,7 @@ export default function SettingsView() {
       <div className="min-w-0 flex-1">
         {!isAdmin && sub !== 'general' && (
           <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-            Most settings require administrator rights — some sections may show limited data.
+            {t('settings.limitedDataHint')}
           </div>
         )}
         {sub === 'general' && <GeneralSubPage />}
@@ -100,22 +100,23 @@ function Card({ title, description, children }: { title: string; description?: s
 
 function GeneralSubPage() {
   const currentUser = useTicketStore((s) => s.currentUser);
+  const { t } = useTranslation();
   return (
     <div className="space-y-4">
-      <Card title="System" description="Environment-driven configuration (edit via .env / VITE_* variables).">
+      <Card title={t('settings.system')} description={t('settings.systemDesc')}>
         <dl className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
           <div><dt className="font-medium text-slate-500">Title</dt><dd className="text-slate-800">{APP_TITLE}</dd></div>
-          <div><dt className="font-medium text-slate-500">Subtitle</dt><dd className="text-slate-800">{APP_SUBTITLE}</dd></div>
-          <div><dt className="font-medium text-slate-500">API endpoint</dt><dd className="font-mono text-slate-800">{API_URL}</dd></div>
-          <div><dt className="font-medium text-slate-500">Signed in as</dt><dd className="text-slate-800">{currentUser.name} ({currentUser.role})</dd></div>
+          <div><dt className="font-medium text-slate-500">{t('settings.subtitle')}</dt><dd className="text-slate-800">{APP_SUBTITLE}</dd></div>
+          <div><dt className="font-medium text-slate-500">{t('settings.apiEndpoint')}</dt><dd className="font-mono text-slate-800">{API_URL}</dd></div>
+          <div><dt className="font-medium text-slate-500">{t('settings.signedInAs')}</dt><dd className="text-slate-800">{currentUser.name} ({currentUser.role})</dd></div>
         </dl>
       </Card>
-      <Card title="Where to manage what">
+      <Card title={t('settings.whereToManage')}>
         <ul className="list-disc space-y-1 pl-4 text-xs text-slate-600">
-          <li>Accounts: <strong>User Management</strong> (sidebar) — create/edit users, reset passwords, activate/deactivate.</li>
-          <li>Response macros & routing defaults: <strong>Macros &amp; Admin Config</strong> (sidebar).</li>
-          <li>SMTP server, email templates, outbox: <strong>Email</strong> section (this page) or the Email Notifications view.</li>
-          <li>Per-user permission grants: <strong>Permissions</strong> section (this page).</li>
+          <li>{t('settings.manageAccounts')} <strong>User Management</strong> — {t('settings.manageAccountsDetail')}</li>
+          <li>{t('settings.manageMacros')} <strong>Macros &amp; Admin Config</strong> {t('settings.manageMacrosDetail')}</li>
+          <li>{t('settings.manageEmail')} <strong>Email</strong> {t('settings.manageEmailDetail')}</li>
+          <li>{t('settings.managePermissions')} <strong>Permissions</strong> {t('settings.managePermissionsDetail')}</li>
         </ul>
       </Card>
     </div>
@@ -125,10 +126,11 @@ function GeneralSubPage() {
 function UsersRolesSubPage() {
   const users = useTicketStore((s) => s.users);
   const agents = useTicketStore((s) => s.agents);
+  const { t } = useTranslation();
   const byRole = (role: string) => users.filter((u) => u.role === role);
   return (
     <div className="space-y-4">
-      <Card title="Accounts by role" description="Managed in User Management (sidebar). Read-only overview here.">
+      <Card title={t('settings.accountsByRole')} description={t('settings.accountsByRoleDesc')}>
         <div className="grid gap-4 sm:grid-cols-3">
           {(['admin', 'agent', 'requester'] as const).map((role) => (
             <div key={role}>
@@ -143,24 +145,24 @@ function UsersRolesSubPage() {
                       {u.username && <span className="ml-1 font-mono text-[10px] text-slate-400">{u.username}</span>}
                     </span>
                     <span className={clsx('ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-medium', u.active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500')}>
-                      {u.active ? 'active' : 'inactive'}
+                      {u.active ? t('users.active') : t('users.inactive')}
                     </span>
                   </li>
                 ))}
-                {byRole(role).length === 0 && <li className="text-[11px] italic text-slate-400">No accounts</li>}
+                {byRole(role).length === 0 && <li className="text-[11px] italic text-slate-400">{t('settings.noAccounts')}</li>}
               </ul>
             </div>
           ))}
         </div>
       </Card>
-      <Card title="Assignees available for routing" description={`${agents.length} agent(s) can be assigned via routing rules or ticket edits.`}>
+      <Card title={t('settings.assignees')} description={t('settings.assigneesDesc', { count: agents.length })}>
         <div className="flex flex-wrap gap-1.5">
           {agents.map((a) => (
             <span key={a.id} className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600">
               {a.name}
             </span>
           ))}
-          {agents.length === 0 && <span className="text-[11px] italic text-slate-400">No agents loaded</span>}
+          {agents.length === 0 && <span className="text-[11px] italic text-slate-400">{t('settings.noAgentsLoaded')}</span>}
         </div>
       </Card>
     </div>
@@ -177,6 +179,7 @@ function PermissionsSubPage() {
 
   const [selectedUserId, setSelectedUserId] = useState('');
   const [grantKey, setGrantKey] = useState('');
+  const { t } = useTranslation();
 
   useEffect(() => {
     void refreshPermissions().catch(() => undefined);
@@ -186,7 +189,7 @@ function PermissionsSubPage() {
 
   return (
     <div className="space-y-4">
-      <Card title="Role baseline grants" description="Every permission each role has by default (code-defined baseline).">
+      <Card title={t('settings.roleBaseline')} description={t('settings.roleBaselineDesc')}>
         <div className="grid gap-4 sm:grid-cols-3">
           {roleGrants.map((entry) => (
             <div key={entry.role}>
@@ -200,19 +203,19 @@ function PermissionsSubPage() {
               </ul>
             </div>
           ))}
-          {roleGrants.length === 0 && <span className="text-[11px] italic text-slate-400">Load failed or no access.</span>}
+          {roleGrants.length === 0 && <span className="text-[11px] italic text-slate-400">{t('settings.loadFailed')}</span>}
         </div>
       </Card>
 
-      <Card title="User-level grants" description="Extra permissions on top of the role baseline. Select a user, then grant or revoke.">
+      <Card title={t('settings.userGrants')} description={t('settings.userGrantsDesc')}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <select
             value={selectedUserId}
             onChange={(e) => setSelectedUserId(e.target.value)}
             className="input-base !w-64 !py-1 text-xs"
-            aria-label="Select user"
+            aria-label={t('settings.selectUser')}
           >
-            <option value="">Select a user…</option>
+            <option value="">{t('settings.selectUserPlaceholder')}</option>
             {userGrantOverview.map((u) => (
               <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
             ))}
@@ -221,9 +224,9 @@ function PermissionsSubPage() {
             value={grantKey}
             onChange={(e) => setGrantKey(e.target.value)}
             className="input-base !w-56 !py-1 font-mono text-xs"
-            aria-label="Permission to grant"
+            aria-label={t('settings.permissions')}
           >
-            <option value="">Permission…</option>
+            <option value="">{t('settings.permissionPlaceholder')}</option>
             {permissionKeys.map((k) => (
               <option key={k} value={k}>{k}</option>
             ))}
@@ -238,7 +241,7 @@ function PermissionsSubPage() {
               setGrantKey('');
             }}
           >
-            <KeyRound size={12} /> Grant
+            <KeyRound size={12} /> {t('settings.grant')}
           </button>
         </div>
 
@@ -249,7 +252,7 @@ function PermissionsSubPage() {
             </div>
             <ul className="divide-y divide-slate-50">
               {selectedUser.grants.length === 0 && (
-                <li className="px-3 py-2 text-[11px] italic text-slate-400">No extra grants (role baseline only).</li>
+                <li className="px-3 py-2 text-[11px] italic text-slate-400">{t('settings.noExtraGrants')}</li>
               )}
               {selectedUser.grants.map((k) => (
                 <li key={k} className="flex items-center justify-between px-3 py-1.5">
@@ -259,14 +262,14 @@ function PermissionsSubPage() {
                     className="rounded px-1.5 py-0.5 text-[11px] text-red-600 transition-colors hover:bg-red-50"
                     onClick={() => void revokePermission(selectedUser.id, k).catch(() => undefined)}
                   >
-                    Revoke
+                    {t('settings.revoke')}
                   </button>
                 </li>
               ))}
             </ul>
           </div>
         ) : (
-          <p className="text-[11px] italic text-slate-400">Select a user to view or change their extra grants.</p>
+          <p className="text-[11px] italic text-slate-400">{t('settings.selectUserHint')}</p>
         )}
       </Card>
     </div>
@@ -274,30 +277,31 @@ function PermissionsSubPage() {
 }
 
 function ReferenceDataSubPage() {
+  const { t } = useTranslation();
   return (
     <div className="space-y-4">
-      <Card title="Ticket statuses">
+      <Card title={t('settings.ticketStatuses')}>
         <ul className="grid grid-cols-2 gap-1 sm:grid-cols-3">
           {STATUSES.map((s) => (
-            <li key={s} className="text-xs text-slate-600">• {STATUS_LABELS[s]}</li>
+            <li key={s} className="text-xs text-slate-600">• {t(`status.${s}`)}</li>
           ))}
         </ul>
       </Card>
-      <Card title="Priorities">
+      <Card title={t('settings.priorities')}>
         <ul className="grid grid-cols-2 gap-1 sm:grid-cols-4">
           {PRIORITIES.map((p) => (
-            <li key={p} className="text-xs text-slate-600">• {PRIORITY_LABELS[p]}</li>
+            <li key={p} className="text-xs text-slate-600">• {t(`priority.${p}`)}</li>
           ))}
         </ul>
       </Card>
-      <Card title="Categories">
+      <Card title={t('settings.categories')}>
         <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {CATEGORIES.map((c) => (
-            <li key={c} className="text-xs text-slate-600">• {c}</li>
+            <li key={c} className="text-xs text-slate-600">• {t(`category.${c}`)}</li>
           ))}
         </ul>
       </Card>
-      <Card title="Environments & bases">
+      <Card title={t('settings.environmentsBases')}>
         <div className="flex flex-wrap gap-1.5">
           {ENVIRONMENTS.map((e) => (
             <span key={e} className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600">{e}</span>
@@ -307,7 +311,7 @@ function ReferenceDataSubPage() {
           ))}
         </div>
         <p className="mt-3 text-[11px] text-slate-400">
-          These reference values are defined in code (<span className="font-mono">types/ticketing.ts</span>) and shared by all views.
+          {t('settings.referenceNote')} <span className="font-mono">types/ticketing.ts</span> {t('settings.referenceNoteSuffix')}
         </p>
       </Card>
     </div>
@@ -317,8 +321,9 @@ function ReferenceDataSubPage() {
 function RoutingSubPage() {
   const routingRules = useTicketStore((s) => s.routingRules);
   const agents = useTicketStore((s) => s.agents);
+  const { t } = useTranslation();
   return (
-    <Card title="Team routing & SLA defaults" description="Read-only mirror. Edit in Macros & Admin Config (sidebar).">
+    <Card title={t('settings.routingDefaults')} description={t('settings.routingDefaultsDesc')}>
       <div className="divide-y divide-slate-100">
         {routingRules.map((rule) => {
           const assignee = agents.find((a) => a.id === rule.assigneeId);
@@ -327,12 +332,12 @@ function RoutingSubPage() {
               <div className="min-w-0 truncate text-xs font-medium text-slate-800">{rule.category}</div>
               <div className="text-xs text-slate-600">{rule.team}</div>
               <div className="text-[11px] text-slate-400">
-                {assignee ? assignee.name : 'Unassigned'} · SLA {rule.slaTargetMinutes}m
+                {assignee ? assignee.name : t('common.unassigned')} · SLA {rule.slaTargetMinutes}m
               </div>
             </div>
           );
         })}
-        {routingRules.length === 0 && <span className="text-[11px] italic text-slate-400">No routing rules loaded.</span>}
+        {routingRules.length === 0 && <span className="text-[11px] italic text-slate-400">{t('settings.noRoutingRules')}</span>}
       </div>
     </Card>
   );
@@ -340,8 +345,9 @@ function RoutingSubPage() {
 
 function MacrosSubPage() {
   const macros = useTicketStore((s) => s.macros);
+  const { t } = useTranslation();
   return (
-    <Card title="Response macros" description="Read-only mirror. Create/edit in Macros & Admin Config (sidebar).">
+    <Card title={t('settings.responseMacros')} description={t('settings.responseMacrosDesc')}>
       <div className="divide-y divide-slate-100">
         {macros.map((m) => (
           <div key={m.id} className="flex items-center gap-2 py-2">
@@ -351,7 +357,7 @@ function MacrosSubPage() {
             </div>
           </div>
         ))}
-        {macros.length === 0 && <span className="text-[11px] italic text-slate-400">No macros loaded.</span>}
+        {macros.length === 0 && <span className="text-[11px] italic text-slate-400">{t('settings.noMacrosLoaded')}</span>}
       </div>
     </Card>
   );

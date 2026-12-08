@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
+import { useTranslation } from 'react-i18next';
 
 interface InlineEditableTextProps {
   value: string;
@@ -18,10 +19,11 @@ export default function InlineEditableText({
   multiline = false,
   className,
   inputClassName,
-  placeholder = 'Click to edit…',
-  saveLabel = 'Save',
-  cancelLabel = 'Cancel',
+  placeholder,
+  saveLabel,
+  cancelLabel,
 }: InlineEditableTextProps) {
+  const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const ref = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
@@ -58,9 +60,9 @@ export default function InlineEditableText({
           'w-full cursor-text rounded-md border border-transparent px-1.5 py-0.5 text-left transition-colors hover:border-slate-300 hover:bg-slate-50',
           className,
         )}
-        title="Click to edit"
+        title={t('inline.clickToEdit')}
       >
-        {value || <span className="italic text-slate-400">{placeholder}</span>}
+        {value || <span className="italic text-slate-400">{placeholder ?? t('inline.clickToEdit')}</span>}
       </button>
     );
   }
@@ -94,12 +96,12 @@ export default function InlineEditableText({
       )}
       <div className="flex items-center gap-2">
         <button type="button" className="btn-primary !px-2.5 !py-1 text-xs" onClick={commit}>
-          {saveLabel}
+          {saveLabel ?? t('common.save')}
         </button>
         <button type="button" className="btn-secondary !px-2.5 !py-1 text-xs" onClick={cancel}>
-          {cancelLabel}
+          {cancelLabel ?? t('common.cancel')}
         </button>
-        {multiline && <span className="text-[11px] text-slate-400">⌘/Ctrl+Enter to save · Esc to cancel</span>}
+        {multiline && <span className="text-[11px] text-slate-400">{t('inline.saveCancelHint')}</span>}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
+import i18n from '../i18n';
 import type {
   AnalyticsSummary,
   AuditLogEntry,
@@ -305,7 +306,7 @@ export const useTicketStore = create<TicketState>()(
             // Refresh even on partial failure so the UI matches the server.
             await get().refreshTickets().catch(() => undefined);
           }
-          get().pushToast(`Tag "${clean}" applied to ${applied} ticket(s)`, 'success');
+          get().pushToast(i18n.t('store.tagApplied', { tag: clean, count: applied }), 'success');
         })().catch(apiFail(get, 'Bulk tag'));
         return;
       }
@@ -316,7 +317,7 @@ export const useTicketStore = create<TicketState>()(
             audit(t, s.currentUser.name, `Bulk tag "${clean}" applied`);
           }
         });
-        get().pushToast(`Tag "${clean}" applied to ${s.bulkSelection.length} ticket(s)`, 'success');
+        get().pushToast(i18n.t('store.tagApplied', { tag: clean, count: s.bulkSelection.length }), 'success');
       });
     },
     bulkAddNote: (note) => {
@@ -334,7 +335,7 @@ export const useTicketStore = create<TicketState>()(
           } finally {
             await get().refreshTickets().catch(() => undefined);
           }
-          get().pushToast(`Internal note added to ${added} ticket(s)`, 'success');
+          get().pushToast(i18n.t('store.noteAdded', { count: added }), 'success');
         })().catch(apiFail(get, 'Bulk note'));
         return;
       }
@@ -354,7 +355,7 @@ export const useTicketStore = create<TicketState>()(
             audit(t, s.currentUser.name, 'Bulk internal note added');
           }
         });
-        get().pushToast(`Internal note added to ${s.bulkSelection.length} ticket(s)`, 'success');
+        get().pushToast(i18n.t('store.noteAdded', { count: s.bulkSelection.length }), 'success');
       });
     },
 
@@ -423,7 +424,7 @@ export const useTicketStore = create<TicketState>()(
       };
       ticket.auditLogs.push({ id: nextId('al'), timestamp: nowIso(), actorName: get().currentUser.name, actionSummary: 'Ticket created' });
       set((s) => { s.tickets.unshift(ticket); });
-      get().pushToast(`${id} created`, 'success');
+      get().pushToast(i18n.t('store.created', { id }), 'success');
       return id;
     },
     quickCreateTicket: (subject, status) => {
@@ -737,7 +738,7 @@ export const useTicketStore = create<TicketState>()(
       }
       try {
         await api.apiChangeMyPassword(currentPassword, newPassword);
-        get().pushToast('Password changed', 'success');
+        get().pushToast(i18n.t('store.passwordChanged'), 'success');
       } catch (err) {
         get().pushToast(
           `Password change failed: ${err instanceof Error ? err.message : 'unknown error'}`,
@@ -764,7 +765,7 @@ export const useTicketStore = create<TicketState>()(
       try {
         const smtpSettings = await api.apiUpdateSmtpSettings(input);
         if (get().apiConnected()) set((s) => { s.smtpSettings = smtpSettings; });
-        get().pushToast('SMTP settings saved', 'success');
+        get().pushToast(i18n.t('store.smtpSaved'), 'success');
       } catch (err) {
         get().pushToast(
           `Save SMTP settings failed: ${err instanceof Error ? err.message : 'unknown error'}`,
@@ -786,7 +787,7 @@ export const useTicketStore = create<TicketState>()(
             if (idx >= 0) s.emailTemplates[idx] = updated;
           });
         }
-        get().pushToast('Template saved', 'success');
+        get().pushToast(i18n.t('store.templateSaved'), 'success');
       } catch (err) {
         get().pushToast(
           `Save template failed: ${err instanceof Error ? err.message : 'unknown error'}`,
@@ -821,7 +822,7 @@ export const useTicketStore = create<TicketState>()(
       try {
         await api.apiGrantPermission(userId, permissionKey);
         await get().refreshPermissions();
-        get().pushToast(`Granted ${permissionKey}`, 'success');
+        get().pushToast(i18n.t('store.granted', { permission: permissionKey }), 'success');
       } catch (err) {
         get().pushToast(
           `Grant failed: ${err instanceof Error ? err.message : 'unknown error'}`,
@@ -838,7 +839,7 @@ export const useTicketStore = create<TicketState>()(
       try {
         await api.apiRevokePermission(userId, permissionKey);
         await get().refreshPermissions();
-        get().pushToast(`Revoked ${permissionKey}`, 'info');
+        get().pushToast(i18n.t('store.revoked', { permission: permissionKey }), 'info');
       } catch (err) {
         get().pushToast(
           `Revoke failed: ${err instanceof Error ? err.message : 'unknown error'}`,
@@ -911,7 +912,7 @@ export const useTicketStore = create<TicketState>()(
       try {
         const user = await api.apiLogin(email, password);
         set((s) => { s.currentUser = user; });
-        get().pushToast(`Signed in as ${user.name}`, 'success');
+        get().pushToast(i18n.t('store.signedInAs', { name: user.name }), 'success');
         await get().bootstrap();
       } catch (err) {
         get().pushToast(
@@ -945,7 +946,7 @@ export const useTicketStore = create<TicketState>()(
         s.bulkSelection = [];
         s.activeView = 'all';
       });
-      get().pushToast('Signed out', 'info');
+      get().pushToast(i18n.t('store.signedOut'), 'info');
     },
 
     refreshTickets: async () => {
@@ -990,7 +991,7 @@ export const useTicketStore = create<TicketState>()(
         tags: input.tags,
       });
       await get().refreshTickets();
-      get().pushToast(`${created.id} created`, 'success');
+      get().pushToast(i18n.t('store.created', { id: created.id }), 'success');
       return created.id;
     },
 

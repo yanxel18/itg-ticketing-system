@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { clsx } from 'clsx';
 import { Mail, RefreshCw, Save, ServerCog, FileText, Inbox } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
 
 type Tab = 'smtp' | 'templates' | 'outbox';
 
-const TABS: { key: Tab; label: string; icon: typeof Mail }[] = [
-  { key: 'smtp', label: 'SMTP Server', icon: ServerCog },
-  { key: 'templates', label: 'Templates', icon: FileText },
-  { key: 'outbox', label: 'Outbox', icon: Inbox },
+const TABS: { key: Tab; labelKey: string; icon: typeof Mail }[] = [
+  { key: 'smtp', labelKey: 'email.smtpServer', icon: ServerCog },
+  { key: 'templates', labelKey: 'email.templates', icon: FileText },
+  { key: 'outbox', labelKey: 'email.outbox', icon: Inbox },
 ];
 
 export default function EmailNotificationsView() {
@@ -22,6 +23,7 @@ export default function EmailNotificationsView() {
 
   const [tab, setTab] = useState<Tab>('smtp');
   const [loading, setLoading] = useState(true);
+  const { t } = useTranslation();
 
   // SMTP form draft
   const [host, setHost] = useState('');
@@ -69,8 +71,8 @@ export default function EmailNotificationsView() {
 
   useEffect(() => {
     const drafts: Record<string, { subject: string; body: string }> = {};
-    for (const t of emailTemplates) {
-      drafts[t.id] = { subject: t.subject, body: t.body };
+    for (const tpl of emailTemplates) {
+      drafts[tpl.id] = { subject: tpl.subject, body: tpl.body };
     }
     setTemplateDrafts(drafts);
   }, [emailTemplates]);
@@ -103,7 +105,7 @@ export default function EmailNotificationsView() {
       {/* Status banner + tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          {TABS.map(({ key, label, icon: Icon }) => (
+          {TABS.map(({ key, labelKey, icon: Icon }) => (
             <button
               key={key}
               type="button"
@@ -113,7 +115,7 @@ export default function EmailNotificationsView() {
                 tab === key ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200',
               )}
             >
-              <Icon size={13} /> {label}
+              <Icon size={13} /> {t(labelKey)}
             </button>
           ))}
         </div>
@@ -124,62 +126,62 @@ export default function EmailNotificationsView() {
           )}
         >
           <Mail size={12} />
-          {loading ? 'Checking…' : smtpReady ? 'SMTP configured — notifications active' : 'SMTP not configured — notifications skipped'}
+          {loading ? t('email.checking') : smtpReady ? t('email.smtpReady') : t('email.smtpMissing')}
         </div>
       </div>
 
       {loading ? (
         <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-xs text-slate-400">
-          Loading email settings…
+          {t('email.loading')}
         </div>
       ) : tab === 'smtp' ? (
         <section className="rounded-lg border border-slate-200 bg-white">
           <div className="border-b border-slate-200 px-4 py-3">
-            <h2 className="text-sm font-semibold text-slate-900">SMTP Server Settings</h2>
+            <h2 className="text-sm font-semibold text-slate-900">{t('email.smtpSettings')}</h2>
             <p className="text-[11px] text-slate-400">
-              While the host or sender address is empty, notification emails are skipped entirely. The password is stored encrypted and never shown again.
+              {t('email.smtpSettingsDesc')}
             </p>
           </div>
           <div className="grid gap-3 p-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">SMTP Host</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">{t('email.smtpHost')}</label>
               <input type="text" value={host} onChange={(e) => setHost(e.target.value)} placeholder="smtp.acmecorp.com" className="input-base text-xs" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">Port</label>
+                <label className="mb-1 block text-xs font-medium text-slate-600">{t('email.port')}</label>
                 <input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(Number(e.target.value))} className="input-base font-mono text-xs" />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600">TLS (implicit)</label>
+                <label className="mb-1 block text-xs font-medium text-slate-600">{t('email.tlsImplicit')}</label>
                 <select value={secure ? '1' : '0'} onChange={(e) => setSecure(e.target.value === '1')} className="input-base text-xs">
-                  <option value="0">STARTTLS / none</option>
-                  <option value="1">Implicit TLS</option>
+                  <option value="0">{t('email.starttlsNone')}</option>
+                  <option value="1">{t('email.implicitTls')}</option>
                 </select>
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Username</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">{t('email.username')}</label>
               <input type="text" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" className="input-base text-xs" />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">
-                Password {smtpSettings?.hasPassword && <span className="font-normal text-emerald-600">(saved — leave blank to keep)</span>}
+                {t('common.password')} {smtpSettings?.hasPassword && <span className="font-normal text-emerald-600">{t('email.passwordSaved')}</span>}
               </label>
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className="input-base text-xs" />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">From Email</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">{t('email.fromEmail')}</label>
               <input type="email" value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} placeholder="itsm@acmecorp.com" className="input-base text-xs" />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">From Name</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">{t('email.fromName')}</label>
               <input type="text" value={fromName} onChange={(e) => setFromName(e.target.value)} className="input-base text-xs" />
             </div>
           </div>
           <div className="flex gap-2 border-t border-slate-200 px-4 py-3">
             <button type="button" className="btn-primary" onClick={saveSmtp} disabled={saving}>
-              <Save size={13} /> {saving ? 'Saving…' : 'Save Settings'}
+              <Save size={13} /> {saving ? t('users.saving') : t('email.saveSettings')}
             </button>
           </div>
         </section>
@@ -201,17 +203,17 @@ export default function EmailNotificationsView() {
                       checked={tpl.enabled}
                       onChange={(e) => void saveEmailTemplate(tpl.id, { enabled: e.target.checked })}
                     />
-                    Enabled
+                    {t('email.enabled')}
                   </label>
                 </div>
                 <div className="space-y-3 p-4">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600">Subject</label>
+                    <label className="mb-1 block text-xs font-medium text-slate-600">{t('email.subject')}</label>
                     <input type="text" value={draft.subject} onChange={(e) => setTemplateDrafts((d) => ({ ...d, [tpl.id]: { ...draft, subject: e.target.value } }))} className="input-base text-xs" />
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-medium text-slate-600">
-                      Body <span className="font-normal text-slate-400">(supports {'{{placeholders}}'})</span>
+                      {t('email.body')} <span className="font-normal text-slate-400">{t('email.bodyHint')}</span>
                     </label>
                     <textarea rows={8} value={draft.body} onChange={(e) => setTemplateDrafts((d) => ({ ...d, [tpl.id]: { ...draft, body: e.target.value } }))} className="input-base resize-y font-mono text-xs" />
                   </div>
@@ -229,7 +231,7 @@ export default function EmailNotificationsView() {
                       }
                     }}
                   >
-                    <Save size={13} /> {savedTemplateId === tpl.id ? 'Saved' : 'Save Template'}
+                    <Save size={13} /> {savedTemplateId === tpl.id ? t('email.saved') : t('email.saveTemplate')}
                   </button>
                 </div>
               </section>
@@ -240,16 +242,16 @@ export default function EmailNotificationsView() {
         <section className="rounded-lg border border-slate-200 bg-white">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Email Outbox</h2>
-              <p className="text-[11px] text-slate-400">Audit log of sent and failed notification emails.</p>
+              <h2 className="text-sm font-semibold text-slate-900">{t('email.outboxTitle')}</h2>
+              <p className="text-[11px] text-slate-400">{t('email.outboxDesc')}</p>
             </div>
             <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => void refreshEmailOutbox()}>
-              <RefreshCw size={12} /> Refresh
+              <RefreshCw size={12} /> {t('email.refresh')}
             </button>
           </div>
           {emailOutbox.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-400">
-              No emails yet. Emails appear here once SMTP is configured and a ticket event fires.
+              {t('email.outboxEmpty')}
             </div>
           ) : (
             <div className="divide-y divide-slate-100">

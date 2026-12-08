@@ -11,6 +11,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginResult } from './auth.resolver';
 import { assertStrongPassword } from '../users/users.service';
+import { localizedBadRequest, localizedConflict, localizedException, localizedUnauthorized } from '../common/localized-errors';
 
 /** Bcrypt work factor (security audit v2 #5: raised from 10 to 12). */
 export const BCRYPT_ROUNDS = 12;
@@ -45,10 +46,7 @@ export class AuthService {
     if (attempts?.blockedUntil && attempts.blockedUntil > Date.now()) {
       const waitMin = Math.ceil((attempts.blockedUntil - Date.now()) / 60000);
       // Nest 12 dropped TooManyRequestsException; 429 via HttpException.
-      throw new HttpException(
-        `Too many failed login attempts. Try again in ${waitMin} minute(s).`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      localizedException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, { minutes: waitMin });
     }
 
     const fail = (): never => {
@@ -60,7 +58,7 @@ export class AuthService {
       }
       this.loginAttempts.set(ip, rec);
       // Same message for unknown user / inactive / wrong password: no account enumeration.
-      throw new UnauthorizedException('Invalid credentials');
+      localizedUnauthorized('INVALID_CREDENTIALS');
     };
 
     const user = await this.prisma.user.findUnique({ where: { email } });
@@ -89,19 +87,19 @@ export class AuthService {
     const cleanEmail = (email ?? '').trim().toLowerCase();
     const cleanName = (name ?? '').trim();
     if (!EMAIL_RE.test(cleanEmail)) {
-      throw new BadRequestException('A valid email address is required');
+      localizedBadRequest('EMAIL_REQUIRED');
     }
     if (cleanName.length < 1 || cleanName.length > 100) {
-      throw new BadRequestException('Name must be 1-100 characters');
+      localizedBadRequest('NAME_LENGTH');
     }
     if ((password ?? '').length < 8) {
-      throw new BadRequestException('Password must be at least 8 characters');
+      localizedBadRequest('PASSWORD_MIN');
     }
     const existing = await this.prisma.user.findUnique({
       where: { email: cleanEmail },
     });
     if (existing) {
-      throw new ConflictException('Email already registered');
+      localizedConflict('EMAIL_REGISTERED');
     }
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const user = await this.prisma.user.create({
@@ -118,7 +116,7 @@ export class AuthService {
   async validateUserById(id: string) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user || !user.active) {
-      throw new UnauthorizedException('User not found or inactive');
+      localizedUnauthorized('USER_NOT_FOUND_OR_INACTIVE');
     }
     return user;
   }
@@ -131,11 +129,11 @@ export class AuthService {
     assertStrongPassword(newPassword);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || !user.active) {
-      throw new UnauthorizedException('User not found or inactive');
+      localizedUnauthorized('USER_NOT_FOUND_OR_INACTIVE');
     }
     const ok = await bcrypt.compare(currentPassword ?? '', user.passwordHash);
     if (!ok) {
-      throw new UnauthorizedException('Current password is incorrect');
+      localizedUnauthorized('PASSWORD_INCORRECT');
     }
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     await this.prisma.user.update({

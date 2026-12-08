@@ -7,6 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { localizedUnauthorized } from '../../common/localized-errors';
 
 export interface AuthedUser {
   sub: string;
@@ -34,14 +35,14 @@ export class JwtAuthGuard implements CanActivate {
 
     const token = this.extractToken(context);
     if (!token) {
-      throw new UnauthorizedException('Authentication required');
+      localizedUnauthorized('AUTH_REQUIRED');
     }
     try {
       const payload = await this.jwtService.verifyAsync<AuthedUser>(token);
       this.attachUser(context, payload);
       return true;
     } catch {
-      throw new UnauthorizedException('Invalid or expired token');
+      localizedUnauthorized('TOKEN_INVALID');
     }
   }
 

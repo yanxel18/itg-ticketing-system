@@ -124,6 +124,35 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-08 — TODO_V3 #V3-1: Internationalization (EN/JA) ✅
+- **Frontend:** i18next + react-i18next (`src/i18n/`), typed locale bundles
+  `locales/en.ts` + `locales/ja.ts` (ja typed against en so missing keys fail
+  tsc). Language toggle (EN / 日本語) in the sidebar footer; persisted in
+  localStorage (`itsm-lang`); `<html lang>` kept in sync.
+- **Coverage:** every view translated — Sidebar, TopHeader (incl. `header.*`
+  keys), LoginScreen/SignInControl, TicketQueueTable, TicketDetailDrawer,
+  ConversationThread, TicketKanbanBoard, CreateTicketModal, KpiOverviewBar,
+  AnalyticsView (status/priority/category label helpers for UPPERCASE API
+  slice keys), UserManagementView, ProfileView, SettingsView,
+  SettingsAndMacrosView, EmailNotificationsView, InlineEditableText, App view
+  titles. Store toasts localized via direct `i18n.t()` in useTicketStore.
+  ChangelogView intentionally stays English (historical release data).
+- **API localization:** api client sends `accept-language`; backend resolves
+  GraphQL error messages with a server-side i18next instance (backend part
+  shipped earlier the same day and verified with curl).
+- **Dates:** `formatRelativeTime()` helper in `src/i18n/index.ts` wraps
+  date-fns `formatDistanceToNow` with the ja locale; used by drawer + thread.
+  Gotcha: importing `ja` from `date-fns/locale` into `i18n/index.ts` shadowed
+  the app `ja` bundle in `init({resources})` — always alias it
+  (`ja as dateFnsJa`).
+- **Tests:** `frontend/test/i18n/i18n.spec.ts` (bundle-level key parity,
+  interpolation, persistence). `npx tsc -b --force` clean; 180/180 tests
+  pass (9 files). Browser-verified EN↔JA across queue, drawer, analytics
+  (incl. JA category labels), sidebar, header.
+- **Gotcha (repeat offender):** stale Vite module cache after large refactors
+  serves old modules and silently breaks HMR — clear `node_modules/.vite` and
+  restart the dev server before trusting browser verification.
+
 ### 2026-12-08 — TODO_V3 #V3-2: Dark & light theme ✅
 - **Architecture:** semantic CSS-variable tokens (`--c-page`, `--c-card`,
   `--c-ink`, …) in `frontend/src/index.css`; the neutral Tailwind slate/white

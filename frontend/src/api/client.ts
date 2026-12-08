@@ -6,6 +6,7 @@ import {
 } from '@apollo/client';
 import { setContext } from '@apollo/client/link/context';
 import { API_URL } from '../config/env';
+import i18n from '../i18n';
 
 const TOKEN_KEY = 'itsm.token';
 
@@ -28,6 +29,8 @@ const authLink = setContext((_, { headers }) => {
     headers: {
       ...headers,
       ...(token ? { authorization: `Bearer ${token}` } : {}),
+      // Localize API error messages server-side (TODO_V3 #V3-1).
+      'accept-language': i18n.language,
     },
   };
 });

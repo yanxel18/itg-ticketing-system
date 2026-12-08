@@ -3,6 +3,7 @@ import { Args, Mutation, Query, Resolver, Context } from '@nestjs/graphql';
 import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { Public } from './decorators/public.decorator';
+import { localizedUnauthorized } from '../common/localized-errors';
 
 @ObjectType()
 export class AuthUser {
@@ -69,7 +70,7 @@ export class AuthResolver {
     @Args('newPassword', { type: () => String }) newPassword: string,
     @Context('req') req: any,
   ) {
-    if (!req?.user) throw new UnauthorizedException('Authentication required');
+    if (!req?.user) localizedUnauthorized('AUTH_REQUIRED');
     return this.authService.changeMyPassword(
       req.user.sub,
       currentPassword,

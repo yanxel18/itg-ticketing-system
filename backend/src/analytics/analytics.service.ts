@@ -181,8 +181,17 @@ export class AnalyticsService {
 
   /**
    * Grouped count for one enum column via `GROUP BY`, ordered by frequency.
-   * `column` is interpolated from a fixed allowlist (never user input), so the
-   * identifier cannot be injected; the count itself is a bound-free aggregate.
+   *
+   * The only `$queryRawUnsafe` in the codebase, so the safety argument matters:
+   * `column` is interpolated into an identifier position, where parameters are
+   * not allowed. It cannot be injected because every guard is closed — the
+   * method is `private`, its argument is the literal union
+   * `'status' | 'priority' | 'category'`, and all three call sites above pass
+   * string literals. No value from a resolver reaches it.
+   *
+   * Note this is a *compile-time* guard, not a runtime allowlist. A future
+   * `as any` at a call site would defeat it silently, so keep the union narrow
+   * and re-check this comment if a dynamic column is ever needed.
    */
   private async groupCount(column: 'status' | 'priority' | 'category'): Promise<GroupRow[]> {
     const rows = await this.prisma.$queryRawUnsafe<

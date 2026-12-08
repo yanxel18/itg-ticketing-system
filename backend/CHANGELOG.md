@@ -6,6 +6,28 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.19] - 2026-12-09
+
+### Documentation
+- **Raw-SQL safety audit (TODO_V4 #V4-1).** No behavioural change — the user
+  decided on 2026-12-08 to keep existing raw queries once proven safe. All 5
+  `$queryRaw`/`$queryRawUnsafe` call sites in `src/analytics/analytics.service.ts`
+  are the only ones in the repository and are now documented per-query.
+  - The single `$queryRawUnsafe` interpolates into an **identifier** position,
+    where parameters are not possible. Its guard is a `private` method plus the
+    literal union `'status' | 'priority' | 'category'` — a **compile-time**
+    guarantee. An earlier note in `TODO_V4.md` described a runtime "fixed
+    allowlist" that does not exist; the source comment and the table now state
+    what is actually true, since an over-stated safety note is worse than none.
+  - The trend query binds its date through the tagged template, so it becomes a
+    bound parameter rather than spliced text. The other three are literals.
+
+### Tests
+- Two tests capture the SQL each call emits and assert that no
+  caller-controlled text reaches it: the only quoted identifiers are the three
+  enum columns, and the trend's dates appear as placeholders. The guard was
+  verified to fail by temporarily injecting an identifier. Backend 276/276.
+
 ## [2.0.0-dev.18] - 2026-12-09
 
 ### Added

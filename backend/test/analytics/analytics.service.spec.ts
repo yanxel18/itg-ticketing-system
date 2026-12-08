@@ -240,6 +240,50 @@ describe('AnalyticsService', () => {
     expect(statusQueries()).toBe(2);
   });
 
+  /**
+   * TODO_V4 #V4-1 is an audit, not a rewrite: the decision was to keep the raw
+   * queries *provided they are proven safe*. These tests are what makes that
+   * claim checkable rather than asserted — if a future change starts
+   * interpolating caller-controlled text, the captured SQL stops matching.
+   */
+  describe('raw SQL is free of caller-controlled interpolation', () => {
+    it('only ever interpolates the three fixed column names', async () => {
+      stubRaw([]);
+      await service.summary(30);
+
+      const unsafe = prisma.$queryRawUnsafe.mock.calls.map(([sql]) => String(sql));
+      expect(unsafe.length).toBeGreaterThan(0);
+      for (const sql of unsafe) {
+        // The identifier position is quoted as "${column}". Anything but the
+        // three known enum columns here means untrusted text reached SQL.
+        const identifiers = [...sql.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+        const allowed = new Set(['status', 'priority', 'category', 'key', 'count']);
+        expect(identifiers.filter((id) => !allowed.has(id))).toEqual([]);
+      }
+    });
+
+    it('passes every parameterised value through the tagged template, never string-built SQL', async () => {
+      stubRaw([]);
+      await service.summary(30);
+
+      // `$queryRaw` (tagged) binds interpolated values as parameters; a value
+      // spliced into `$queryRawUnsafe` would not appear as a placeholder.
+      const tagged = prisma.$queryRaw.mock.calls.map(([sql]) =>
+        Array.isArray(sql) ? sql.join('?') : String(sql),
+      );
+      const trend = tagged.find((s) => s.includes('date_trunc')) ?? '';
+      expect(trend).toContain('createdAt" >= ?');
+      expect(trend).toContain('resolvedAt" >= ?');
+
+      // The only unsafe call in the codebase is the grouped count; it takes no
+      // values, only the fixed column identifier.
+      expect(prisma.$queryRawUnsafe).toHaveBeenCalled();
+      for (const [sql] of prisma.$queryRawUnsafe.mock.calls) {
+        expect(String(sql)).not.toMatch(/\$\d+/); // no positional params needed
+      }
+    });
+  });
+
   it('converts bigint counts into plain numbers for GraphQL', async () => {
     // Postgres COUNT() arrives as bigint, which GraphQL Int cannot serialize.
     prisma.$queryRawUnsafe.mockImplementation(async (sql: string) =>

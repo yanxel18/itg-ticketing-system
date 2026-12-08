@@ -59,6 +59,15 @@
 10. **Merge** to `main` only when everything is green; delete the branch.
 11. **Update `TODO_V2.md`** status for the item, then proceed to the next item.
 
+## Standing code rules
+
+- **No new raw SQL.** Use the typed Prisma client (`findMany`, `groupBy`,
+  `aggregate`) instead of `$queryRaw`/`$queryRawUnsafe`. The 5 existing call
+  sites in `backend/src/analytics/analytics.service.ts` are retained under the
+  user's 2026-12-08 decision, audited for injection safety and pinned by tests
+  — see the table in `TODO_V4.md`. A new raw query must carry a comment proving
+  its inputs are not caller-controlled plus an interpolation test.
+
 ## Project Overview
 
 Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
@@ -84,9 +93,9 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 v2 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 4 — in progress (3/5).** Backlog and workflow: `TODO_V4.md`.
+**➡️ Phase: Version 4 — in progress (4/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
-⬜ **#V4-1 No raw SQL in Prisma (going forward)** · ⬜ **#V4-2 Japanese UI layout audit** ·
+⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⬜ **#V4-2 Japanese UI layout audit** ·
 ⭐ **#V4-3 Rate limiting: DONE** · ⭐ **#V4-4 Helmet security headers: DONE** · ⭐ **#V4-5 Zod validation: DONE**.
 
 **✅ #V4-5 Zod runtime validation** — `backend/src/common/schemas.ts` (zod 4.6.7) is now the
@@ -184,6 +193,34 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V4 #V4-1: Raw-SQL safety audit ✅
+- **Task shape:** documentation-only by the user's 2026-12-08 decision — prove
+  the existing raw queries safe rather than rewrite them.
+- **Audit:** confirmed exactly 5 call sites, all in
+  `backend/src/analytics/analytics.service.ts`; a repo-wide search for
+  `queryRaw`/`executeRaw`/`Prisma.sql`/`Prisma.raw` found no others. Each is
+  documented per-query in `TODO_V4.md`. Three are literal SQL with no
+  interpolation; the trend binds its date as a tagged-template parameter; the
+  grouped count is the only `$queryRawUnsafe`, and it interpolates into an
+  *identifier* position where parameters are impossible.
+- **Corrected a wrong claim already written in `TODO_V4.md`.** The grouped-count
+  row said the column was checked against a "fixed allowlist". There is no
+  runtime allowlist — the guarantee is a `private` method plus the literal union
+  `'status' | 'priority' | 'category'`, i.e. a **compile-time** guard that a
+  future `as any` would defeat silently. The comment in the source and the table
+  now say so, because an over-stated safety note is worse than none.
+- **Made the audit checkable.** Two new tests in
+  `test/analytics/analytics.service.spec.ts` capture the SQL each call actually
+  emits and assert (a) the only quoted identifiers are the three enum columns
+  and (b) the trend's dates arrive as placeholders, not spliced text.
+- **Verified the guard can fail.** Temporarily injected a fourth identifier into
+  the grouped-count SQL: the new test failed with
+  `expected [ 'INJECTED' ] to deeply equal []`, then passed again on revert. A
+  safety test that cannot fail would have been decoration.
+- **Added a standing rule** to this file's new "Standing code rules" section so
+  "no new raw SQL" survives beyond this task.
+- **Tests total:** backend **276/276** (was 274). `tsc --noEmit` clean.
 
 ### 2026-12-09 — TODO_V4 #V4-5: Zod runtime validation ✅
 - **Problem:** the same validation rules were written by hand in several places

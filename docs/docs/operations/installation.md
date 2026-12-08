@@ -70,14 +70,72 @@ deployment. See [Configuration](./configuration) for a subpath deployment.
 
 ## 5. Apply the schema
 
+### CLI route (what this page walks through)
+
+This repository ships **`prisma/schema.prisma` only — there is no
+`prisma/migrations/` directory**, and the schema has never been baselined into a
+migration. That has two consequences you have to work around:
+
 ```bash
 cd ../backend
-npx prisma migrate deploy
-npx prisma db seed
+npx prisma db push      # creates the tables — this is what actually works
+npm run prisma:seed     # demo data — see the warning below
 ```
 
-Seeding creates the demo users, tickets, macros and routing rules. **Skip the
-seed on a real deployment** — it inserts demo data.
+- **`npx prisma migrate deploy` fails.** It exits with **`P3005 — No migration
+  found in prisma/migrations`** because there are no migration files. Verified
+  against a live database that has all 14 tables: `db push` created them and left
+  **no `_prisma_migrations` table behind**. Use `db push` for a fresh install.
+  Before adopting migrations on an existing database, run
+  `prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script`
+  and baseline it deliberately — `db push` cannot evolve an existing schema safely.
+- **`npx prisma db seed` is a silent no-op.** `backend/package.json` declares no
+  `prisma` → `seed` block, so Prisma has no seed command to run: it exits `0` and
+  prints nothing. **The working command is the npm script:**
+
+  ```bash
+  npm run prisma:seed     # runs: ts-node prisma/seed.ts
+  ```
+
+  Verified: `prisma db seed` produced no seed output and no rows; the npm script is
+  the real path.
+
+Seeding creates the demo users (password `Passw0rd!`), tickets, comments,
+subtasks, macros, routing rules, permissions and email templates. It is
+**idempotent by design** — users, permissions, role grants, macros, routing rules,
+reference values and email templates are `upsert`ed, and the ticket block runs
+only when `ticket.count() === 0`. **Skip the seed on a real deployment** — it
+inserts demo data and a known password.
+
+### Docker route (`docker compose up --build`)
+
+The `api` container creates the schema itself — its `CMD` runs
+`npx prisma db push` before starting the API — but it **does not seed**. A
+from-nothing Docker install comes up with **zero users**, and every sign-in
+attempt fails until you seed it.
+
+**You cannot seed from inside the container.** `prisma:seed` runs `ts-node`, and
+`ts-node` is a **devDependency** that the Dockerfile's
+`npm prune --omit=dev` removes from the run stage. Verified against the built
+image: `node_modules/ts-node` is **absent**. So seed against the *published*
+database port from the host instead:
+
+```bash
+docker compose up -d postgres
+cd backend
+npm install                       # needs ts-node, i.e. not --omit=dev
+npx prisma db push                # the container may have done this already
+npm run prisma:seed               # DATABASE_URL from backend/.env -> localhost:5432
+docker compose up --build -d
+```
+
+The Dockerfile comment claiming the seed "is run manually via
+`docker compose exec`" is **wrong** — it documents a command that fails in that
+image.
+
+`docker-compose.yml` also sets `JWT_SECRET: change-me-in-production`. The API
+**refuses to start** on a weak secret, so override it before the full stack will
+come up — see [Configuration](./configuration).
 
 ## 6. Run it
 
@@ -135,7 +193,8 @@ gitignored — never commit them.
 | API will not start | Missing or weak `JWT_SECRET` | Generate a strong secret |
 | `Can't reach database` | PostgreSQL not running | `docker compose up -d postgres` |
 | `/graphql` returns 404 | A prefix is configured | Use `<prefix>/graphql` |
-| Login fails for everyone | Seed not applied | `npx prisma db seed` |
+| Login fails for everyone | Seed not applied | `npm run prisma:seed` (not `prisma db seed` — see [step 5](#5-apply-the-schema)) |
+| `P3005 — No migration found` | No `migrations/` directory exists | `npx prisma db push` |
 | Search returns nothing | Elasticsearch down | Expected; check `ELASTICSEARCH_NODE` |
 | Outbox is empty | SMTP not configured | Normal — see [Email](../ui/email-notifications) |
 | Sign-in rate limited | 10 attempts/min | Wait, or check `RATE_LIMIT_AUTH` |

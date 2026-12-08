@@ -18,5 +18,11 @@ COPY --from=build /app/dist ./dist
 COPY package*.json ./
 COPY prisma ./prisma
 EXPOSE 4000
-# Push schema then start the API; seed is run manually via `docker compose exec`.
+# Push schema then start the API.
+#
+# Seeding is deliberately NOT done here, and it CANNOT be done in this image:
+# `npm run prisma:seed` runs `ts-node`, which is a devDependency removed by the
+# `npm prune --omit=dev` in the build stage (verified: node_modules/ts-node is
+# absent from the built image). Seed against the published database port from
+# the host instead — see docs/docs/operations/installation.md.
 CMD ["sh", "-c", "npx prisma db push --skip-generate && node dist/src/main.js"]

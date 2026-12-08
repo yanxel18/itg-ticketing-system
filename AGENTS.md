@@ -206,22 +206,26 @@ tracked as follow-up work, not a V3-7 regression.
 - **New `docs/` project** — Docusaurus 3.10.2, `routeBasePath: '/'` so the docs
   are the site root, blog disabled (this repo's release notes live in the app's
   changelog view, not a blog). `npm run build` is green and the built site was
-  served and checked page-by-page: **26/26 routes HTTP 200**, every screenshot
+  served and checked page-by-page: **27/27 routes HTTP 200**, every screenshot
   and the logo 200.
-- **20 content pages** in six sections (intro, getting-started ×2, ui ×11,
-  api ×4, data ×3, operations ×4). Every factual claim was grounded in source
+- **25 content pages** in six sections (intro, getting-started ×2, ui ×11,
+  api ×4, data ×3, operations ×4) plus a changelog. Every factual claim was
+  grounded in source
   before writing, not written from impression: the resolver/permission tables came
   from reading all 10 resolvers' `@RequirePermissions` keys, the enum and schema
   pages from `prisma/schema.prisma`, the role baselines from `permission-keys.ts`,
   and the error catalog from `api-messages.ts`.
-- **The strict link settings earned their keep.** With
-  `onBrokenLinks`/`onBrokenMarkdownLinks`/`onBrokenMarkdownImages`/
-  `onDuplicateRoutes`/`onBrokenAnchors` all `'throw'`, the build caught a real
-  footer link to `/architecture` that had never existed (`/getting-started/architecture`
-  is the actual page). Three config mistakes were also caught this way —
-  `sitemap.lastVersion` and a top-level `onBrokenMarkdownImages` are not valid
-  Docusaurus keys, and Prism ships **no `prisma` grammar**, so
-  `additionalLanguages: ['prisma']` fails the build.
+- **The strict link settings earned their keep.** `onBrokenLinks`,
+  `onBrokenMarkdownImages` and `onDuplicateRoutes` are all `'throw'`, and the build
+  caught a real footer link to `/architecture` that had never existed
+  (`/getting-started/architecture` is the actual page). Three config mistakes were
+  also caught this way — `sitemap.lastVersion` and a top-level
+  `onBrokenMarkdownImages` are not valid Docusaurus keys, and Prism ships **no
+  `prisma` grammar**, so `additionalLanguages: ['prisma']` fails the build.
+  - `onBrokenMarkdownLinks` is deliberately left at `'warn'`: markdown links often
+    point at repository *files*, whose paths legitimately differ from documentation
+    slugs, and failing the build on those would push people to relax the setting
+    wholesale.
 - **Mermaid renders nothing without the official theme.** Two diagrams were
   published as raw fenced text and looked fine in the source. Docusaurus does not
   bundle Mermaid; it needs `@docusaurus/theme-mermaid` in `themes`,

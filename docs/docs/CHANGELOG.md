@@ -13,7 +13,7 @@ not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 ### Added
 
 - **Docusaurus 3.10.2 site** in `docs/`, served at the root path (`routeBasePath: '/'`).
-- **20 documentation pages** across six sections:
+- **25 documentation pages** across six sections (plus this changelog):
   - **Introduction** — what the system does, who it is for, and what it cannot do
     (no SLA breach notifications, no attachments, no audit log, no REST, one ticket
     category, Japanese-only UI).
@@ -41,9 +41,11 @@ not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
 ### Notes
 
-- Build runs with `onBrokenLinks`, `onBrokenMarkdownLinks`, `onDuplicateRoutes`,
-  `onBrokenMarkdownImages` and `onBrokenAnchors` all set to `'throw'`. Every content
-  change must build cleanly; this caught two genuine broken links during authoring.
+- Build runs with `onBrokenLinks`, `onDuplicateRoutes` and `onBrokenMarkdownImages`
+  set to `'throw'`; `onBrokenMarkdownLinks` stays a warning on purpose, since
+  markdown links often point at repository files whose paths legitimately differ
+  from documentation slugs. Every content change must build cleanly; this caught
+  two genuine broken links during authoring.
 - Known type discrepancy, documented rather than papered over: `RoutingRule.slaMinutes`
   is `Number` (Float) in the GraphQL API but `Int` in Prisma, so fractional values are
   silently truncated. See the schema and macros pages.

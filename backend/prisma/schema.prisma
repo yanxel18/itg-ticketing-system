@@ -210,6 +210,36 @@ model Macro {
   @@map("macros")
 }
 
+/// Kinds of editable reference data (V3-4). The GraphQL enum names
+/// (TicketStatus, TicketPriority, ...) select which values apply.
+enum ReferenceKind {
+  TICKET_STATUS
+  TICKET_PRIORITY
+  CATEGORY
+  ENVIRONMENT
+}
+
+/// Editable reference values (V3-4). Seeds mirror the built-in Prisma
+/// enums; new values can be added and used on tickets going forward.
+/// Legacy enum values stored on existing tickets keep working because the
+/// frontend falls back to the built-in constant lists for unknown values.
+model ReferenceValue {
+  id        String        @id @default(uuid())
+  kind      ReferenceKind
+  /// Machine key used in API payloads and i18n bundle lookups (e.g. "open").
+  key       String
+  /// Display label (defaults to key when empty; frontend may localize).
+  label     String        @default("")
+  sortOrder Int           @default(0)
+  active    Boolean       @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, key])
+  @@map("reference_values")
+}
+
 model RoutingRule {
   id         String @id @default(uuid())
   category   Category @unique

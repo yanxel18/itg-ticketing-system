@@ -33,6 +33,9 @@ export const PERMISSIONS = {
   EMAIL_OUTBOX_READ: 'email.outboxRead',
   // Analytics dashboard (v2 #15b)
   ANALYTICS_READ: 'analytics.read',
+  // Reference data CRUD (V3-4)
+  REFERENCE_READ: 'reference.read',
+  REFERENCE_MANAGE: 'reference.manage',
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

@@ -7,6 +7,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.16] - 2026-12-08
+
+### Added
+- **Reference Data CRUD (TODO_V3 #V3-4):** the Settings → Reference Data page
+  is now editable for administrators instead of a read-only mirror of
+  code constants. Backed by a new `reference_values` table and GraphQL API
+  (`referenceValues` query + `createReferenceValue` / `updateReferenceValue`
+  / `archiveReferenceValue` / `restoreReferenceValue` mutations, guarded by
+  `reference.read` / `reference.manage` permissions). The page groups values
+  by kind (Ticket Status, Priority, Category, Environment), supports adding
+  new keys, inline label/sort-order editing, and soft archive/restore with an
+  optional "show archived" toggle. All UI strings are localized (EN/JA) and
+  mutation results surface as localized toasts. Views fall back to the
+  built-in constants for any values the API does not return.
+
 ## [2.0.0-dev.15] - 2026-12-08
 
 ### Added

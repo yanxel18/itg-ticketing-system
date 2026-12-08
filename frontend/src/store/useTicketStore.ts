@@ -26,6 +26,7 @@ import type {
 import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seedData';
 import * as api from '../api/ticketingApi';
 import { getToken } from '../api/client';
+import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';
 
 let idCounter = 1000;
 const nextId = (prefix: string) => `${prefix}-${++idCounter}`;
@@ -158,6 +159,22 @@ interface TicketState {
   analyticsLoading: boolean;
   refreshAnalytics: (rangeDays?: number) => Promise<void>;
 
+  // ---- Reference data CRUD (v3 V3-4) ----
+  referenceValues: GqlReferenceValue[];
+  refreshReferenceValues: () => Promise<void>;
+  createReferenceValue: (input: {
+    kind: ReferenceKind;
+    key: string;
+    label?: string;
+    sortOrder?: number;
+  }) => Promise<void>;
+  updateReferenceValue: (
+    id: string,
+    patch: { label?: string; sortOrder?: number; active?: boolean },
+  ) => Promise<void>;
+  archiveReferenceValue: (id: string) => Promise<void>;
+  restoreReferenceValue: (id: string) => Promise<void>;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -233,6 +250,7 @@ export const useTicketStore = create<TicketState>()(
     permissionKeys: [],
     roleGrants: [],
     userGrantOverview: [],
+    referenceValues: [],
     analytics: null,
     analyticsLoading: false,
     toasts: [],
@@ -874,6 +892,96 @@ export const useTicketStore = create<TicketState>()(
       }
     },
 
+    // ---- Reference data CRUD (v3 V3-4) ----
+
+    refreshReferenceValues: async () => {
+      if (!get().apiConnected()) return;
+      try {
+        const referenceValues = await api.apiFetchReferenceValues();
+        if (!get().apiConnected()) return;
+        set((s) => { s.referenceValues = referenceValues; });
+      } catch {
+        // Non-fatal: UI falls back to built-in constants when empty.
+      }
+    },
+
+    createReferenceValue: async (input) => {
+      if (!get().apiConnected()) {
+        throw new Error('Reference data changes require an API connection');
+      }
+      try {
+        const created = await api.apiCreateReferenceValue(input);
+        set((s) => { s.referenceValues.push(created); });
+        get().pushToast(i18n.t('store.refCreated', { key: created.key }), 'success');
+      } catch (err) {
+        get().pushToast(
+          i18n.t('store.refCreateFailed', { error: err instanceof Error ? err.message : 'unknown error' }),
+          'error',
+        );
+        throw err;
+      }
+    },
+
+    updateReferenceValue: async (id, patch) => {
+      if (!get().apiConnected()) {
+        throw new Error('Reference data changes require an API connection');
+      }
+      try {
+        const updated = await api.apiUpdateReferenceValue(id, patch);
+        set((s) => {
+          const idx = s.referenceValues.findIndex((v) => v.id === id);
+          if (idx >= 0) s.referenceValues[idx] = updated;
+        });
+        get().pushToast(i18n.t('store.refUpdated', { key: updated.key }), 'success');
+      } catch (err) {
+        get().pushToast(
+          i18n.t('store.refUpdateFailed', { error: err instanceof Error ? err.message : 'unknown error' }),
+          'error',
+        );
+        throw err;
+      }
+    },
+
+    archiveReferenceValue: async (id) => {
+      if (!get().apiConnected()) {
+        throw new Error('Reference data changes require an API connection');
+      }
+      try {
+        const archived = await api.apiArchiveReferenceValue(id);
+        set((s) => {
+          const idx = s.referenceValues.findIndex((v) => v.id === id);
+          if (idx >= 0) s.referenceValues[idx] = archived;
+        });
+        get().pushToast(i18n.t('store.refArchived', { key: archived.key }), 'info');
+      } catch (err) {
+        get().pushToast(
+          i18n.t('store.refArchiveFailed', { error: err instanceof Error ? err.message : 'unknown error' }),
+          'error',
+        );
+        throw err;
+      }
+    },
+
+    restoreReferenceValue: async (id) => {
+      if (!get().apiConnected()) {
+        throw new Error('Reference data changes require an API connection');
+      }
+      try {
+        const restored = await api.apiRestoreReferenceValue(id);
+        set((s) => {
+          const idx = s.referenceValues.findIndex((v) => v.id === id);
+          if (idx >= 0) s.referenceValues[idx] = restored;
+        });
+        get().pushToast(i18n.t('store.refRestored', { key: restored.key }), 'success');
+      } catch (err) {
+        get().pushToast(
+          i18n.t('store.refRestoreFailed', { error: err instanceof Error ? err.message : 'unknown error' }),
+          'error',
+        );
+        throw err;
+      }
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -899,6 +1007,7 @@ export const useTicketStore = create<TicketState>()(
           get().refreshRoutingRules(),
           get().refreshAgents(),
           get().refreshUsers().catch(() => undefined),
+          get().refreshReferenceValues().catch(() => undefined),
         ]);
       } catch (err) {
         get().pushToast(
@@ -939,6 +1048,7 @@ export const useTicketStore = create<TicketState>()(
         s.permissionKeys = [];
         s.roleGrants = [];
         s.userGrantOverview = [];
+        s.referenceValues = [];
         s.analytics = null;
         s.analyticsLoading = false;
         s.selectedTicketId = null;

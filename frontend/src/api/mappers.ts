@@ -290,6 +290,19 @@ export interface GqlRoutingRule {
   slaMinutes: number;
 }
 
+// ---- Reference data (V3-4) ----
+
+export type ReferenceKind = 'TICKET_STATUS' | 'TICKET_PRIORITY' | 'CATEGORY' | 'ENVIRONMENT';
+
+export interface GqlReferenceValue {
+  id: string;
+  kind: ReferenceKind;
+  key: string;
+  label: string;
+  sortOrder: number;
+  active: boolean;
+}
+
 export function mapRoutingRule(r: GqlRoutingRule): RoutingRule {
   return {
     id: r.id,

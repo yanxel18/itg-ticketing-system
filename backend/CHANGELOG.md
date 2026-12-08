@@ -6,6 +6,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.13] - 2026-12-08
+
+### Added
+- **Reference Data CRUD (TODO_V3 #V3-4):** new `ReferenceValue` model
+  (`reference_values` table, unique per kind+key) with a `referenceValues`
+  query and `createReferenceValue` / `updateReferenceValue` /
+  `archiveReferenceValue` / `restoreReferenceValue` mutations. Reads are
+  guarded by the new `reference.read` permission; writes by
+  `reference.manage` (ADMIN baseline). The service seeds 20 built-in
+  defaults (statuses, priorities, categories, environments) on startup and
+  validates keys (`[A-Za-z0-9_]{1,64}`, stored uppercased). Archive is a
+  soft delete via the `active` flag. Localized error codes: `REF_KEY_EXISTS`,
+  `REF_VALUE_NOT_FOUND`, `REF_KEY_INVALID`.
+
+### Changed
+- New `reference.read` / `reference.manage` permission keys added to the
+  catalog; seed updated (ADMIN inherits all keys).
+
 ## [2.0.0-dev.12] - 2026-12-08
 
 ### Added

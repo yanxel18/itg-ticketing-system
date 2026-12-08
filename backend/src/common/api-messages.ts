@@ -19,6 +19,9 @@ export type ApiErrorCode =
   | 'MISSING_PERMISSIONS'
   | 'MACRO_SHORTCUT_EXISTS'
   | 'MACRO_NOT_FOUND'
+  | 'REF_KEY_EXISTS'
+  | 'REF_VALUE_NOT_FOUND'
+  | 'REF_KEY_INVALID'
   | 'PORT_RANGE'
   | 'TEMPLATE_NOT_FOUND'
   | 'ROUTING_RULE_NOT_FOUND'
@@ -62,6 +65,9 @@ export const API_ERROR_MESSAGES: Record<ApiErrorCode, CatalogEntry> = {
   MISSING_PERMISSIONS: { en: 'Missing permissions: {permissions}', ja: '権限がありません: {permissions}' },
   MACRO_SHORTCUT_EXISTS: { en: 'Shortcut {shortcut} already exists', ja: 'ショートカット {shortcut} は既に存在します' },
   MACRO_NOT_FOUND: { en: 'Macro {id} not found', ja: 'マクロ {id} が見つかりません' },
+  REF_KEY_EXISTS: { en: 'Reference value "{key}" already exists in this list', ja: '参照値「{key}」はこの一覧に既に存在します' },
+  REF_VALUE_NOT_FOUND: { en: 'Reference value {id} not found', ja: '参照値 {id} が見つかりません' },
+  REF_KEY_INVALID: { en: 'Reference key must be 1-64 letters, digits, or underscores', ja: '参照キーは1〜64文字の英数字またはアンダースコアで入力してください' },
   PORT_RANGE: { en: 'Port must be between 1 and 65535', ja: 'ポートは1〜65535の範囲で指定してください' },
   TEMPLATE_NOT_FOUND: { en: 'Template {id} not found', ja: 'テンプレート {id} が見つかりません' },
   ROUTING_RULE_NOT_FOUND: { en: 'Routing rule {id} not found', ja: 'ルーティングルール {id} が見つかりません' },

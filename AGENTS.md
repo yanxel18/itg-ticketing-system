@@ -124,6 +124,33 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-08 — TODO_V3 #V3-4: Reference Data CRUD ✅
+- **Backend:** new `reference/` module (types/service/resolver). Prisma
+  `ReferenceValue` model (`reference_values` table, `@@unique([kind, key])`)
+  + `ReferenceKind` enum. ⚠️ No `backend/prisma/migrations` folder exists —
+  `prisma migrate dev` demands a reset; DDL was applied manually via
+  `docker exec ticketing-postgres psql`. `prisma generate` fails with EPERM
+  while the backend dev server runs — stop it first. Nest GraphQL
+  ObjectTypes need `@Field()` on every property (boot fails otherwise).
+- **API:** `referenceValues(kind?)` query (`reference.read` guard) +
+  create/update/archive/restore mutations (`reference.manage` guard, ADMIN
+  baseline). Service seeds 20 built-in defaults on startup (upsert by
+  compound unique `kind_key`); keys validated `[A-Za-z0-9_]{1,64}` and
+  stored uppercased; archive is a soft delete via `active`. Localized error
+  codes REF_KEY_EXISTS / REF_VALUE_NOT_FOUND / REF_KEY_INVALID.
+- **Frontend:** `GqlReferenceValue` + 5 api functions in `ticketingApi.ts`;
+  `referenceValues` store slice in useTicketStore (fetched in bootstrap,
+  wiped on logout, localized toasts); `ReferenceDataSubPage` in SettingsView
+  rewritten as full CRUD — add form (kind/key/label), inline label/sort
+  editing, archive/restore, show-archived toggle; admin-only controls;
+  falls back to built-in constants when the API is unreachable. EN/JA keys
+  added to both bundles (`settings.ref*`, `store.ref*`).
+- **Tests:** backend 213/213 (new `test/reference/reference.service.spec.ts`
+  + referenceValue in test helpers mock); frontend `tsc -b` clean, 187/187
+  (7 new store spec cases). Browser-verified live in JA: create → archive →
+  show-archived → restore → inline edit (label + sort order), with localized
+  toasts at each step.
+
 ### 2026-12-08 — TODO_V3 #V3-1: Internationalization (EN/JA) ✅
 - **Frontend:** i18next + react-i18next (`src/i18n/`), typed locale bundles
   `locales/en.ts` + `locales/ja.ts` (ja typed against en so missing keys fail

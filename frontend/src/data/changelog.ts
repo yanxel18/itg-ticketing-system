@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.16',
+    date: '2026-12-08',
+    title: 'Reference Data CRUD',
+    items: [
+      { type: 'added', text: 'Settings → Reference Data is now editable for admins: add keys per kind, edit labels/sort order, and archive or restore values (soft delete).' },
+      { type: 'added', text: 'New reference_values API — statuses, priorities, categories, and environments are stored server-side and shared across views.' },
+      { type: 'changed', text: 'All reference-data UI strings and toasts are localized (English / Japanese).' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.15',
     date: '2026-12-08',
     title: 'English / Japanese localization',

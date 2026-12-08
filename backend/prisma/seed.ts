@@ -39,6 +39,7 @@ async function main() {
     'comment.deleteAny', 'comment.readInternal', 'subtask.manage', 'macro.read',
     'macro.manage', 'routing.read', 'routing.manage', 'user.manage', 'permission.manage',
     'audit.read', 'email.settingsManage', 'email.outboxRead', 'analytics.read',
+    'reference.read', 'reference.manage',
   ];
   const permissions: Record<string, any> = {};
   for (const key of permissionKeys) {
@@ -406,6 +407,21 @@ async function main() {
       where: { eventKey: t.eventKey },
       update: {},
       create: t,
+    });
+  }
+
+  // ---- Reference values (V3-4): mirror the built-in enum members ----
+  const referenceDefaults: { kind: 'TICKET_STATUS' | 'TICKET_PRIORITY' | 'CATEGORY' | 'ENVIRONMENT'; key: string; sortOrder: number }[] = [
+    ...['OPEN', 'IN_PROGRESS', 'PENDING_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'].map((key, i) => ({ kind: 'TICKET_STATUS' as const, key, sortOrder: i })),
+    ...['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((key, i) => ({ kind: 'TICKET_PRIORITY' as const, key, sortOrder: i })),
+    ...['INFRASTRUCTURE_CLOUD', 'IDENTITY_IAM', 'NETWORK_VPN', 'ENDPOINT_HARDWARE', 'ENTERPRISE_SAAS', 'SECURITY_INCIDENT'].map((key, i) => ({ kind: 'CATEGORY' as const, key, sortOrder: i })),
+    ...['PRODUCTION', 'STAGING', 'CORPORATE_HQ', 'REMOTE'].map((key, i) => ({ kind: 'ENVIRONMENT' as const, key, sortOrder: i })),
+  ];
+  for (const rv of referenceDefaults) {
+    await prisma.referenceValue.upsert({
+      where: { kind_key: { kind: rv.kind, key: rv.key } },
+      update: {},
+      create: rv,
     });
   }
 

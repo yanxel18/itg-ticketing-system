@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { localizedBadRequest } from './localized-errors';
-import type { ApiErrorCode } from './api-messages';
+import { API_ERROR_MESSAGES, type ApiErrorCode } from './api-messages';
 
 /**
  * Runtime input validation (TODO_V4 #V4-5).
@@ -75,52 +75,34 @@ export const registerSchema = z.object({
   name: nameSchema,
   password: passwordSchema,
 });
-export type RegisterInput = z.infer<typeof registerSchema>;
 
 /**
- * Login input. Email is validated for shape only — a malformed email must not
- * be distinguishable from a wrong password, or the endpoint becomes an account
- * enumeration oracle. So the parse result is used for the *type*, and a shape
- * failure degrades to the same `INVALID_CREDENTIALS` path the service takes.
- */
-export const loginSchema = z.object({
-  email: z.string(),
-  password: z.string(),
-});
-export type LoginInput = z.infer<typeof loginSchema>;
-
-/** Self-service password change. */
-export const changePasswordSchema = z.object({
-  currentPassword: z.string(),
-  newPassword: passwordSchema,
-});
-export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
-
-/**
- * Enumerated values mirrored from `prisma/schema.prisma`. Kept as literal
- * unions so a bad value is rejected here with a clear message rather than
- * surfacing later as an opaque Prisma constraint error. If Prisma gains a
- * value, these must be updated — `test/common/schemas.spec.ts` pins them
- * against the schema file.
+ * Enumerated values mirrored from `prisma/schema.prisma`.
+ *
+ * Previously declared twice — `USER_BASES` in `users.resolver.ts` with the
+ * role list hardcoded inline in the `@IsIn` decorators. `test/common/
+ * schemas.spec.ts` pins both against the Prisma schema file, because a drift
+ * here is invisible: the API keeps accepting a stale list right up until
+ * Prisma rejects a value with an opaque constraint error.
  */
 export const ROLES = ['ADMIN', 'AGENT', 'REQUESTER'] as const;
 export const USER_BASES = ['JTY', 'CGTY', 'KKTY', 'MSTY', 'CCTY'] as const;
 
 /**
- * Admin user creation. `username` is optional and blank-is-null, matching
- * `normalizeUsername`, so an empty string means "not set" rather than failing.
+ * Admin user creation — the fields `UsersService.create` actually reads.
+ *
+ * Deliberately narrower than the `CreateUserInput` GraphQL DTO: `base`/`role`
+ * are already constrained by the DTO's `@IsIn`, and `username`/`title` need a
+ * uniqueness read or pass through untouched, so re-checking them here would be
+ * a second validator with no effect. `password` is required by the schema even
+ * though the DTO allows `undefined`, because the service would otherwise hand
+ * `undefined` to `bcrypt.hash`.
  */
 export const createUserSchema = z.object({
   email: emailSchema,
   name: nameSchema,
   password: passwordSchema,
-  username: z.string().trim().max(NAME_MAX).optional(),
-  title: z.string().trim().max(NAME_MAX).optional(),
-  base: z.enum(USER_BASES).optional(),
-  role: z.enum(ROLES).optional(),
-  active: z.boolean().optional(),
 });
-export type CreateUserInput = z.infer<typeof createUserSchema>;
 
 /**
  * Maps the first zod issue onto the matching catalog code and throws the same
@@ -130,31 +112,44 @@ export type CreateUserInput = z.infer<typeof createUserSchema>;
  * site-specific (e.g. `EMAIL_REQUIRED` vs `EMAIL_INVALID`) while still
  * reusing one translation path. An unrecognised message falls back to
  * `GENERIC_ERROR` rather than leaking a raw schema string to the client.
+ *
+ * `remap` covers the one case where two endpoints share a schema but answered
+ * differently before zod (`register` reports `EMAIL_REQUIRED`, `createUser`
+ * reports `EMAIL_INVALID` for the same bad address).
  */
-export function throwZodError(error: z.ZodError): never {
+export function throwZodError(error: z.ZodError, remap?: Record<string, ApiErrorCode>): never {
   const first = error.issues[0];
-  const code = (first?.message ?? '') as ApiErrorCode;
+  const raw = first?.message ?? '';
+  const code = remap?.[raw] ?? raw;
   localizedBadRequest(isApiErrorCode(code) ? code : 'GENERIC_ERROR');
 }
 
+/**
+ * Keys of `API_ERROR_MESSAGES` rather than a hand-written list.
+ *
+ * `API_ERROR_MESSAGES` is typed `Record<ApiErrorCode, CatalogEntry>`, so its keys
+ * are exactly the union by construction. A hand-written list compiles fine and
+ * then silently degrades to `GENERIC_ERROR` the moment a code is added — nothing
+ * breaks loudly, the client just gets a worse message.
+ */
+const API_ERROR_CODES: ReadonlySet<string> = new Set(Object.keys(API_ERROR_MESSAGES));
+
 /** Narrows an arbitrary string to a known `ApiErrorCode`. */
 export function isApiErrorCode(value: string): value is ApiErrorCode {
-  return (
-    value === 'EMAIL_REQUIRED' ||
-    value === 'EMAIL_INVALID' ||
-    value === 'PASSWORD_MIN' ||
-    value === 'NAME_LENGTH' ||
-    value === 'FULLNAME_REQUIRED'
-  );
+  return API_ERROR_CODES.has(value);
 }
 
 /**
  * Parse-or-throw for a resolver/service input. Returns the parsed (and
  * transformed — trimmed) value, so callers stop re-trimming by hand.
  */
-export function parseInput<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
+export function parseInput<T extends z.ZodType>(
+  schema: T,
+  value: unknown,
+  remap?: Record<string, ApiErrorCode>,
+): z.infer<T> {
   const result = schema.safeParse(value);
-  if (!result.success) throwZodError(result.error);
+  if (!result.success) throwZodError(result.error, remap);
   return result.data;
 }
 

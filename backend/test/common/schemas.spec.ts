@@ -2,15 +2,19 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BadRequestException } from '@nestjs/common';
+import { z } from 'zod';
+import { API_ERROR_MESSAGES } from '../../src/common/api-messages';
 import {
   createUserSchema,
   emailSchema,
+  isApiErrorCode,
   nameSchema,
   passwordSchema,
   parseField,
   parseInput,
   registerSchema,
   ROLES,
+  throwZodError,
   USER_BASES,
 } from '../../src/common/schemas';
 
@@ -78,35 +82,83 @@ describe('registerSchema', () => {
 
   it('keeps EMAIL_REQUIRED for a malformed email on this endpoint', () => {
     // Register historically answered EMAIL_REQUIRED where createUser answers
-    // EMAIL_INVALID for the same input. auth.service maps it explicitly; this
-    // pins that the shared schema does not silently change the response.
+    // EMAIL_INVALID for the same input; the remap preserves that.
     const err = (() => {
       try {
-        parseInput(registerSchema, { email: 'bad', name: 'A', password: 'passw0rd!' });
+        parseInput(registerSchema, { email: 'bad', name: 'A', password: 'passw0rd!' }, {
+          EMAIL_INVALID: 'EMAIL_REQUIRED',
+        });
         return null;
       } catch (e) {
         return e;
       }
     })();
     expect(err).toBeInstanceOf(BadRequestException);
-    expect((err as BadRequestException).getStatus()).toBe(400);
+    expect((err as BadRequestException).message).toBe(API_ERROR_MESSAGES.EMAIL_REQUIRED.en);
+  });
+
+  it('reports EMAIL_INVALID when no remap is given', () => {
+    // createUser shares the schema without the remap, so the two endpoints
+    // must not collapse into one message by accident.
+    let caught: unknown;
+    try {
+      parseInput(registerSchema, { email: 'bad', name: 'A', password: 'passw0rd!' });
+    } catch (e) {
+      caught = e;
+    }
+    expect((caught as BadRequestException).message).toBe(API_ERROR_MESSAGES.EMAIL_INVALID.en);
+  });
+});
+
+describe('throwZodError', () => {
+  it('throws a localized error even when the issue carries no message', () => {
+    // `throwZodError` returns `never`, so the interesting question is not
+    // "does it throw" (it always does) but whether an empty issue list still
+    // yields a usable code instead of crashing on `first?.message`.
+    let caught: unknown;
+    try {
+      throwZodError(new z.ZodError([]));
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(BadRequestException);
+    // `localizedBadRequest` formats a message rather than carrying a code, so
+    // the fallback is observable only as the catalog's GENERIC_ERROR text.
+    expect((caught as BadRequestException).message).toBe(
+      API_ERROR_MESSAGES.GENERIC_ERROR.en,
+    );
+  });
+
+  it('recognises every code the message catalog defines', () => {
+    // Guards the whitelist itself. A hand-maintained list compiles fine and
+    // then silently degrades to GENERIC_ERROR the moment a code is added, so
+    // the check is derived from `API_ERROR_MESSAGES` and pinned here.
+    for (const code of Object.keys(API_ERROR_MESSAGES)) {
+      expect(isApiErrorCode(code)).toBe(true);
+    }
+    expect(isApiErrorCode('NOT_A_CODE')).toBe(false);
   });
 });
 
 describe('createUserSchema', () => {
-  it('requires the three mandatory fields and nothing else', () => {
-    expect(() =>
-      createUserSchema.pick({ email: true, name: true, password: true }).parse({
-        email: 'a@b.co',
-        name: 'A',
-      }),
-    ).toThrow();
+  it('requires the three mandatory fields', () => {
+    expect(() => createUserSchema.parse({ email: 'a@b.co', name: 'A' })).toThrow();
+    expect(() => createUserSchema.parse({ email: 'a@b.co', password: 'passw0rd!' })).toThrow();
+    expect(() => createUserSchema.parse({ name: 'A', password: 'passw0rd!' })).toThrow();
   });
 
-  it('leaves optional fields optional', () => {
-    const out = createUserSchema.parse({ email: 'a@b.co', name: 'A', password: 'passw0rd!' });
-    expect(out.username).toBeUndefined();
-    expect(out.role).toBeUndefined();
+  it('accepts the fields the service reads and ignores the rest', () => {
+    // Deliberately narrow: `base`/`role` are already constrained by the
+    // GraphQL DTO's @IsIn, and `username`/`title` need a uniqueness read, so
+    // a second validator here would only be dead code.
+    const out = createUserSchema.parse({
+      email: ' a@b.co ',
+      name: ' Aisha ',
+      password: 'passw0rd!',
+      base: 'JTY',
+      role: 'ADMIN',
+    });
+    expect(out).toEqual({ email: 'a@b.co', name: 'Aisha', password: 'passw0rd!' });
   });
 });
 

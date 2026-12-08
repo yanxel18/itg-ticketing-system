@@ -102,6 +102,12 @@ have been a second validator, not a single one. `assertStrongPassword` was kept 
 single source for password policy so partial updates cannot disagree with creates.
 **Gotcha:** zod's `.parse()` throws a raw `ZodError`, not a localized `BadRequestException` —
 4 pre-existing tests caught it. Use `parseInput`/`parseField`.
+**Ordering caveat:** Nest's global `ValidationPipe` runs *before* the service, so a
+`createUser` DTO violation never reaches zod. Verified live that the zod path localizes
+correctly and the DTO path does **not** — the pipe has no `exceptionFactory`, so DTO
+failures return the untranslated string `Bad Request Exception` even under
+`accept-language: ja`. Pre-existing, affects every DTO-based resolver; left as a
+follow-up rather than widening this PR.
 
 **✅ #V4-3 Rate limiting** — `backend/src/common/rate-limit.module.ts` registers a global
 `GraphqlThrottlerGuard`; `common/skip-rate-limit.decorator.ts` opts routes out; `src/trust-proxy.ts`
@@ -189,11 +195,10 @@ tracked as follow-up work, not a V3-7 regression.
   identical input.
 - **Implementation:** installed `zod@4.6.7`. New `backend/src/common/schemas.ts`
   with `emailSchema` (trim + lowercase folded in), `passwordSchema`,
-  `nameSchema`, `registerSchema`, `loginSchema`, `changePasswordSchema`,
-  `createUserSchema`, and the `parseInput`/`parseField`/`throwZodError`
-  helpers that map a failure onto the existing `ApiErrorCode` catalog. Wired
-  into `AuthService.register` and `UsersService.create`/`update`; `EMAIL_RE`
-  deleted from `auth.service.ts`.
+  `nameSchema`, `registerSchema`, `createUserSchema`, and the
+  `parseInput`/`parseField`/`throwZodError` helpers that map a failure onto
+  the existing `ApiErrorCode` catalog. Wired into `AuthService.register` and
+  `UsersService.create`/`update`; `EMAIL_RE` deleted from `auth.service.ts`.
 - **Scope narrowed on purpose.** The ticket asked for ticket/comment/user/
   reference/macro/settings inputs. Those already have `class-validator` DTOs
   enforced by the global `ValidationPipe`, and the code carries two comments
@@ -210,16 +215,38 @@ tracked as follow-up work, not a V3-7 regression.
      cannot be validated in one form and stored in another.
   Both were pre-existing tests doing their job; neither was caught by reading
   the diff.
-- **Tests:** new `backend/test/common/schemas.spec.ts` (12 tests) covering the
-  rules, the localized-failure contract, and one that pins `ROLES`/`USER_BASES`
-  against `prisma/schema.prisma` so the hand-copied enums cannot drift.
+- **Tests:** new `backend/test/common/schemas.spec.ts` (15 tests) covering the
+  rules, the localized-failure contract, one that pins `ROLES`/`USER_BASES`
+  against `prisma/schema.prisma` so the hand-copied enums cannot drift, and one
+  that derives the `ApiErrorCode` whitelist from `API_ERROR_MESSAGES` so it
+  cannot drift either.
+- **Self-review found three defects in my own work** (committed as a follow-up
+  on the same branch):
+  1. `loginSchema`, `changePasswordSchema` and three `z.infer` aliases were
+     written but wired to nothing — dead code. Deleted.
+  2. `createUserSchema` declared `base`/`role` enums the service never read, so
+     the schema claimed a guarantee it did not make. Narrowed it to the three
+     fields the service actually consumes; the DTO's `@IsIn` already constrains
+     the enums. Also removed the duplicate `USER_BASES` declaration by having
+     `users.resolver.ts` import the pinned one.
+  3. `isApiErrorCode` was a hand-written list of five codes. It compiles and
+     then silently degrades to `GENERIC_ERROR` when a code is added, so it now
+     derives from `Object.keys(API_ERROR_MESSAGES)` (a `Record<ApiErrorCode, …>`,
+     so the keys *are* the union).
 - **Runtime verification:** login ok; `register` with a short password, a blank
   name and a malformed email each returned the correct **Japanese** message
   (`パスワードは8文字以上である必要があります`, `氏名を入力してください`,
-  `有効なメールアドレスが必要です`); a successful register with padded/uppercase
-  input stored `new@x.com` / trimmed name, confirming normalization. Test user
-  deleted afterwards.
-- **Tests total:** backend **271/271** (was 259). `tsc --noEmit` clean.
+  `有効なメールアドレスが必要です`). `createUser` with an uppercase email stored
+  `upper@x.com` (lowercased) and the test user was deleted afterwards.
+- **A verification claim of mine did not survive re-testing.** I had recorded
+  that a *padded* email is normalized. Re-running it, padded input is rejected
+  before the service is entered — the stack trace shows Nest's global
+  `ValidationPipe.exceptionFactory`, i.e. `@IsEmail()` on the DTO. The same
+  run exposed a **pre-existing bug**: the global pipe has no `exceptionFactory`,
+  so DTO violations return the untranslated `Bad Request Exception` even under
+  `accept-language: ja`, while the zod path localizes correctly. Left unfixed —
+  it affects every DTO-based resolver and would widen this PR well beyond zod.
+- **Tests total:** backend **274/274** (was 259). `tsc --noEmit` clean.
 - **Docs:** `AGENTS.md`, `TODO_V4.md`, `PROJECT_STATUS.md`,
   `backend/CHANGELOG.md`, `frontend/CHANGELOG.md`,
   `frontend/src/data/changelog.ts`.

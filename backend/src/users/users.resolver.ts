@@ -5,8 +5,7 @@ import { GqlUserAccount, GqlUserRole, GqlUserBase } from './users.types';
 import { UsersService } from './users.service';
 import { RequirePermissions } from '../permissions/decorators/require-permissions.decorator';
 import { PERMISSIONS } from '../permissions/permission-keys';
-
-export const USER_BASES = ['JTY', 'CGTY', 'KKTY', 'MSTY', 'CCTY'] as const;
+import { ROLES, USER_BASES } from '../common/schemas';
 
 @InputType()
 export class CreateUserInput {
@@ -39,7 +38,7 @@ export class CreateUserInput {
 
   @Field(() => GqlUserRole, { nullable: true })
   @IsOptional()
-  @IsIn(['ADMIN', 'AGENT', 'REQUESTER'])
+  @IsIn(ROLES as unknown as string[])
   role?: GqlUserRole;
 
   @Field()
@@ -88,7 +87,7 @@ export class UpdateUserInput {
 
   @Field(() => GqlUserRole, { nullable: true })
   @IsOptional()
-  @IsIn(['ADMIN', 'AGENT', 'REQUESTER'])
+  @IsIn(ROLES as unknown as string[])
   role?: GqlUserRole;
 
   @Field({ nullable: true })

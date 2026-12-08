@@ -76,14 +76,9 @@ export class UsersService {
   }
 
   async create(fields: UserUpsertFields) {
-    // Runtime shape check (V4-5). `createUserSchema` covers the required
-    // fields; the optional ones keep their own handling below because they
-    // each need a uniqueness read. `parseInput` (not zod's `.parse`) so a
+    // Runtime shape check (V4-5). `parseInput` (not zod's `.parse`) so a
     // failure still raises the localized BadRequestException callers expect.
-    const parsed = parseInput(
-      createUserSchema.pick({ email: true, name: true, password: true }),
-      fields,
-    );
+    const parsed = parseInput(createUserSchema, fields);
     // Already trimmed and lowercased by `emailSchema`.
     const cleanEmail = parsed.email;
     const existing = await this.prisma.user.findUnique({ where: { email: cleanEmail } });

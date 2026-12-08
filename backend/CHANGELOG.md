@@ -16,13 +16,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
     in another.
   - `passwordSchema` — the 8-character floor from security audit v2 #5.
   - `nameSchema` — trim, then 1–100.
-  - `registerSchema`, `loginSchema`, `changePasswordSchema`, `createUserSchema`,
-    with types via `z.infer`.
+  - `registerSchema` and `createUserSchema`, the composed inputs the two
+    service entry points actually receive.
   - `parseInput`/`parseField`/`throwZodError` — map a failure onto the existing
-    `ApiErrorCode` catalog so clients still receive a localized
-    `{ code, message }` rather than a raw `ZodError`.
+    `ApiErrorCode` catalog so clients still receive a localized message rather
+    than a raw `ZodError`.
   - `ROLES`/`USER_BASES` literals mirroring `prisma/schema.prisma`, pinned by a
-    test that reads the schema file so they cannot silently drift.
+    test that reads the schema file so they cannot silently drift. `USER_BASES`
+    was previously declared twice; `users.resolver.ts` now imports this one.
 
 ### Changed
 - `AuthService.register` and `UsersService.create`/`update` now validate through
@@ -43,15 +44,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 - **Gotcha:** zod's `.parse()` throws a raw `ZodError`. Four pre-existing
   `users.service` tests caught it immediately; the shared `parseInput` wrapper
   is the fix and should be used instead of `.parse()` in service code.
-- Backend 271/271 (was 259), `tsc --noEmit` clean.
+- **Ordering caveat:** Nest's global `ValidationPipe` runs before the service, so
+  a DTO violation never reaches zod. The pipe has no `exceptionFactory`, which is
+  a **pre-existing** defect unrelated to this change: DTO failures return the
+  untranslated `Bad Request Exception` even under `accept-language: ja`, while
+  the zod path localizes correctly. Fixing it affects every DTO-based resolver
+  and is tracked separately.
+- Backend 274/274 (was 259), `tsc --noEmit` clean.
 
 ### Verified
 - `register` with a short password, a blank name, and a malformed email each
   returned the correct **Japanese** message, confirming the localized error path
   survives the change.
-- A successful register with padded, uppercase input stored
-  `zodok-…@acmecorp.com` and a trimmed name, confirming normalization. Test user
-  deleted afterwards.
+- A successful `createUser` with an uppercase email stored `upper@x.com`,
+  confirming normalization. Test user deleted afterwards.
+- An earlier note claiming *padded* email input is normalized did not survive
+  re-testing: padded input is rejected by `@IsEmail()` on the DTO before the
+  service is entered. The normalization is a guarantee for callers that bypass
+  the DTO.
 
 ## [2.0.0-dev.17] - 2026-12-08
 

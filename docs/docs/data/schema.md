@@ -26,22 +26,40 @@ erDiagram
 
 ## Tables
 
+`prisma db push` creates **all 14 tables, 9 PostgreSQL enums and 18 non-primary
+indexes**. Verified by pushing the schema into an empty database and counting the
+objects PostgreSQL reported back. The four models without an explicit `@@map`
+still get a table — Prisma derives the name from the model.
+
 | Model | Table | Purpose |
 |---|---|---|
 | `User` | `users` | Accounts: identity, role, base, status |
 | `Permission` | `permissions` | The permission catalogue |
-| `RolePermission` | — | Role baseline mapping (also held in code) |
-| `PermissionAssignment` | — | Per-user permission grants |
+| `RolePermission` | `role_permissions` | Role baseline mapping (also held in code) |
+| `PermissionAssignment` | `permission_assignments` | Per-user permission grants |
 | `Ticket` | `tickets` | Incidents |
 | `Comment` | `comments` | Public and internal notes |
 | `Subtask` | `subtasks` | Checklists |
 | `AuditLog` | `audit_logs` | Change history |
 | `Macro` | `macros` | Reusable action bundles |
-| `ReferenceValue` | — | Dropdown and reference data |
+| `ReferenceValue` | `reference_values` | Dropdown and reference data |
 | `RoutingRule` | `routing_rules` | Automatic assignment |
 | `SmtpSettings` | `smtp_settings` | Singleton mail configuration |
-| `EmailTemplate` | — | Editable notification templates |
+| `EmailTemplate` | `email_templates` | Editable notification templates |
 | `EmailMessage` | `email_messages` | Outbox |
+
+The enums are created with the Prisma names — `Role`, `UserBase`, `TicketStatus`,
+`TicketPriority`, `Category`, `Environment`, `CommentVisibility`, `ReferenceKind`,
+`EmailDeliveryStatus` — so they appear in `pg_type` in PascalCase, unlike the
+snake_case tables.
+
+### Indexes worth knowing about
+
+`tickets` carries 5 non-primary indexes (including a composite
+`(status, priority, category)` and a descending `(resolvedAt)` used by the
+analytics trend), `email_messages` 2, and `comments` / `subtasks` / `audit_logs`
+1 each. `role_permissions` has **no index beyond its primary key** — it is a
+small baseline table read in full, so this is deliberate rather than an omission.
 
 ## Ticket
 
@@ -163,11 +181,28 @@ newest-first query.
 
 ## Migrations
 
-Prisma manages the schema. Applying them:
+**There is no `prisma/migrations/` directory**, so there are no migrations to
+apply. The schema is pushed straight to the database:
 
 ```bash
-npx prisma migrate deploy
+npx prisma db push
 ```
+
+`npx prisma migrate deploy` **fails with `P3005 — No migration found in
+prisma/migrations`** on this repository. Verified: a database built with
+`db push` has all 14 tables and **no `_prisma_migrations` table**.
+
+`db push` diffs the schema against the live database and applies the difference.
+That is fine for development, but it means **destructive changes are applied
+without warning** — dropping a field, for instance, will not prompt. Before
+adopting migrations on a database that already has data, baseline it:
+
+```bash
+npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script
+```
+
+See [Installation](../operations/installation) for the full from-nothing
+procedure.
 
 Raw SQL appears in five places in the codebase, all documented per-query in the
 repository's audit. There is a standing rule against introducing new raw SQL; the

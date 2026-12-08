@@ -1,0 +1,25 @@
+const bundle = {
+  title: '新規チケット',
+  heading: '新規チケット作成',
+  subject: '件名',
+  subjectPlaceholder: 'インシデントの簡潔な概要（5文字以上）',
+  description: '説明',
+  descriptionPlaceholder: '何が起きましたか？何を試しましたか？',
+  detailedDescription: '詳細説明',
+  detailedDescriptionPlaceholder: '何が起きましたか？いつ始まりましたか？誰が影響を受けていますか？（Markdown対応）',
+  submit: 'チケットを作成',
+  submitting: '作成中…',
+  requesterName: '起票者名',
+  requesterEmail: '起票者メールアドレス',
+  affectedAsset: '影響を受ける資産／CI ID',
+  assetPlaceholder: '例: VPN-GW-EU-01',
+  initialTags: '初期タグ',
+  removeTag: '{{tag}} を削除',
+  tagPlaceholder: 'タグを入力してEnterまたはカンマ…',
+  errSubject: '件名は5文字以上で入力してください。',
+  errRequesterName: '起票者名は必須です。',
+  errRequesterEmail: '有効なメールアドレスを入力してください。',
+  errDescription: '説明は必須です。',
+};
+
+export default bundle;

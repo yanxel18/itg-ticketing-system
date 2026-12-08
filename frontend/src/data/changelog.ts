@@ -21,7 +21,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-08',
     title: 'Security headers & analytics fixes',
     items: [
-      { type: 'security', text: 'The API now sends standard security headers (Content-Security-Policy, X-Frame-Options: DENY, nosniff, Referrer-Policy, Cross-Origin-Opener/Resource-Policy) and no longer advertises its framework.' },
+      { type: 'security', text: 'The API now sends standard security headers — framing denied, MIME sniffing blocked, referrers suppressed — and no longer advertises its framework.' },
       { type: 'fixed', text: 'Resolution statistics on the Analytics Dashboard no longer change when you switch between the 7/30/90-day range — they report all-time figures, as they should.' },
       { type: 'fixed', text: 'The dashboard can no longer briefly show stale ticket counts after a change made by another user.' },
     ],

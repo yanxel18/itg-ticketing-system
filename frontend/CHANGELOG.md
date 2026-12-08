@@ -10,10 +10,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 ## [2.0.0-dev.19] - 2026-12-08
 
 ### Security
-- The API now returns standard security headers (TODO_V4 #V4-4). No UI change
-  was needed, but the Content-Security-Policy was verified not to interfere
-  with the Vite dev server, the inline theme no-flash boot script, or the
-  GraphQL calls — confirmed by signing in end-to-end with zero console errors.
+- The API now returns standard security headers (TODO_V4 #V4-4): framing is
+  denied, MIME sniffing is blocked, referrers are suppressed, and the API no
+  longer advertises its framework. No UI change was needed, and the app was
+  re-verified end-to-end in the browser with zero console errors.
 
 ### Fixed
 - **Resolution statistics are now stable across the 7/30/90-day range**

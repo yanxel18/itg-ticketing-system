@@ -27,6 +27,7 @@ import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } f
 import * as api from '../api/ticketingApi';
 import { getToken } from '../api/client';
 import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';
+import type { SearchHit } from '../api/ticketingApi';
 
 let idCounter = 1000;
 const nextId = (prefix: string) => `${prefix}-${++idCounter}`;
@@ -175,6 +176,13 @@ interface TicketState {
   archiveReferenceValue: (id: string) => Promise<void>;
   restoreReferenceValue: (id: string) => Promise<void>;
 
+  // ---- Full-text search (v3 V3-5) ----
+  searchResults: SearchHit[] | null;
+  searchLoading: boolean;
+  runSearch: (query: string) => Promise<void>;
+  clearSearch: () => void;
+  reindexSearch: () => Promise<void>;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -251,6 +259,8 @@ export const useTicketStore = create<TicketState>()(
     roleGrants: [],
     userGrantOverview: [],
     referenceValues: [],
+    searchResults: null,
+    searchLoading: false,
     analytics: null,
     analyticsLoading: false,
     toasts: [],
@@ -982,6 +992,44 @@ export const useTicketStore = create<TicketState>()(
       }
     },
 
+    // ---- Full-text search (v3 V3-5) ----
+
+    runSearch: async (query) => {
+      const q = query.trim();
+      if (!q || !get().apiConnected()) {
+        set((s) => { s.searchResults = null; });
+        return;
+      }
+      set((s) => { s.searchLoading = true; });
+      try {
+        const results = await api.apiSearch(q);
+        if (!get().apiConnected()) return;
+        // null = ES unavailable/error → keep null so the UI stays on DB filter
+        set((s) => { s.searchResults = results; });
+      } finally {
+        if (get().apiConnected()) set((s) => { s.searchLoading = false; });
+      }
+    },
+
+    clearSearch: () =>
+      set((s) => { s.searchResults = null; }),
+
+    reindexSearch: async () => {
+      if (!get().apiConnected()) {
+        throw new Error('Reindex requires an API connection');
+      }
+      try {
+        const count = await api.apiReindexSearch();
+        get().pushToast(i18n.t('store.searchReindexed', { count }), 'success');
+      } catch (err) {
+        get().pushToast(
+          i18n.t('store.searchReindexFailed', { error: err instanceof Error ? err.message : 'unknown error' }),
+          'error',
+        );
+        throw err;
+      }
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -1215,10 +1263,23 @@ export function selectFilteredTickets(state: TicketState): EnterpriseTicket[] {
   const reqQ = filters.requesterDept.trim().toLowerCase();
   const assetQ = filters.assetEnv.trim().toLowerCase();
 
+  // Elasticsearch results (V3-5) take precedence over client-side matching:
+  // map ticket hits to their store ids. null = ES unavailable → DB filter.
+  const esTicketIds: Set<string> | null =
+    state.searchResults !== null
+      ? new Set(
+          state.searchResults
+            .filter((h) => h.type === 'ticket')
+            .map((h) => tickets.find((t) => t.id === h.ref || t.serverId === h.id)?.id ?? ''),
+        )
+      : null;
+
   return tickets.filter((t) => {
     if (activeView === 'my_queue' && t.assigneeId !== currentUser.id) return false;
     if (activeView === 'sla_risk' && !(t.slaRemainingMinutes <= state.slaAtRiskThresholdMinutes && t.status !== 'resolved' && t.status !== 'closed')) return false;
-    if (q) {
+    if (esTicketIds !== null) {
+      if (filters.globalSearch.trim() && !esTicketIds.has(t.id)) return false;
+    } else if (q) {
       const hay = [t.id, t.subject, t.requester.email, t.affectedAssetId, ...t.tags].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }

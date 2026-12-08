@@ -6,6 +6,79 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.15] - 2026-12-08
+
+### Added
+- **Analytics DB-side aggregation (TODO_V3 #V3-7):** `AnalyticsService` no
+  longer loads every ticket (and its audit-log rows) into the service to
+  count them in JavaScript. Aggregation is pushed into PostgreSQL:
+  - range-independent aggregates (totals, status/priority/category mix,
+    SLA met/breached split, per-agent workload) are computed with grouped
+    SQL and **cached for 60s**, so switching the 7/30/90-day range no longer
+    re-scans the table;
+  - the created-vs-resolved trend is bucketed in SQL with `date_trunc`, so
+    only days with activity cross the wire (zero-filled for a continuous axis);
+  - resolution statistics use SQL aggregates plus `PERCENTILE_CONT` for the
+    median, so individual tickets are never transferred.
+- **`Ticket.resolvedAt`** column: set when a ticket first reaches a terminal
+  state, preserved across RESOLVED → CLOSED, cleared when reopened. Replaces
+  pattern-matching audit-log text (`→ RESOLVED`), which the database could
+  not aggregate on. Applied via `backend/prisma/v3-7-analytics.sql` (the
+  project has no `prisma/migrations` folder) together with a
+  `(status, priority, category)` index and a `resolvedAt DESC` index; the
+  created-trend needs no new index because the existing
+  `tickets_status_createdAt_idx` already leads with `createdAt`.
+- `AnalyticsService.invalidate()` — drops cached aggregates. `AnalyticsModule`
+  is now `@Global()` and exports it so `TicketsService` can call it.
+- Seed sets `resolvedAt` for terminal seed tickets so a fresh database has
+  realistic resolution times.
+
+### Changed
+- `TicketsService` create/update/delete/`tickSla` invalidate the analytics
+  cache, so the dashboard cannot serve stale aggregates after a mutation.
+- `TicketsService` constructor takes an `AnalyticsService`; tests updated
+  with an analytics mock.
+
+### Fixed
+- Resolution time was derived from audit-log text and therefore missed every
+  ticket resolved before the audit entry existed; `resolvedAt` is authoritative.
+
+### Tests
+- `backend/test/analytics/analytics.service.spec.ts` rewritten for the
+  DB-side implementation (12 tests: grouped mixes, SLA split, workload,
+  trend bucketing/zero-fill, percentile stats, rounding, range clamping,
+  cache reuse across range switches, invalidation, bigint → number).
+- New `backend/test/search/search-indexer.service.spec.ts` (10 tests) covering
+  the document mapping and reindex paths that previously had no coverage.
+- Backend 239/239 passing; `tsc --noEmit` clean.
+
+### Verified
+- Live GraphQL against PostgreSQL: every value cross-checked against direct
+  SQL (status/priority mix, SLA 3 met / 1 breached, resolution
+  avg 2244.6 / median 2880 / min 310 / max 3543.7 over 3 samples, per-agent
+  workload) — all matched exactly.
+- Cache: second identical call 59ms → 7ms.
+- `resolvedAt` lifecycle verified end-to-end through the API
+  (OPEN→RESOLVED stamps, RESOLVED→CLOSED preserves, reopen clears) and the
+  analytics cache observed to refresh after mutations without a restart.
+
+## [2.0.0-dev.14] - 2026-12-08
+
+### Added
+- **Elasticsearch full-text search (TODO_V3 #V3-5):** new global `SearchModule`
+  with a `search(query, size)` query (ticket.read guard) and a
+  `reindexSearch` mutation (user.manage guard). Indexes tickets, users,
+  macros and audit logs into `ticketing_search_v1` with relevance ranking,
+  highlighting and fuzzy matching. On-write indexing hooks into ticket
+  create/update/delete (best-effort, fire-and-forget). Configuration via
+  `ELASTICSEARCH_NODE` / `ELASTICSEARCH_ENABLED` env vars; when ES is
+  unreachable every operation degrades gracefully (no-ops for writes, empty
+  result for queries) and the client falls back to DB search.
+
+### Changed
+- `TicketsService` constructor takes a `SearchIndexerService` for on-write
+  index sync; tests updated with a search mock.
+
 ## [2.0.0-dev.13] - 2026-12-08
 
 ### Added

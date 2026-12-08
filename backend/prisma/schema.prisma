@@ -127,6 +127,10 @@ model Ticket {
   slaTargetMinutes  Int            @default(60)
   slaRemainingMinutes Int          @default(60)
   resolutionNotes   String?        @db.Text
+  /// When the ticket first reached a terminal state (RESOLVED/CLOSED).
+  /// Written by the service layer; lets analytics aggregate resolution time
+  /// in the database instead of scanning audit-log text (V3-7).
+  resolvedAt        DateTime?
   tags              String[]       @default([])
 
   requesterId String
@@ -145,6 +149,10 @@ model Ticket {
   @@index([assigneeId])
   /// Covers the default queue query (WHERE status... ORDER BY createdAt DESC).
   @@index([status, createdAt(sort: Desc)])
+  /// Covers analytics: status/priority/category mix and SLA aggregation.
+  @@index([status, priority, category])
+  /// Covers the resolved-trend buckets and resolution-duration aggregation.
+  @@index([resolvedAt(sort: Desc)])
   @@map("tickets")
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CornerDownLeft, Menu, Plus, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
@@ -8,6 +8,8 @@ export default function TopHeader() {
   const { t } = useTranslation();
   const globalSearch = useTicketStore((s) => s.filters.globalSearch);
   const setGlobalSearch = useTicketStore((s) => s.setGlobalSearch);
+  const runSearch = useTicketStore((s) => s.runSearch);
+  const clearSearch = useTicketStore((s) => s.clearSearch);
   const agents = useTicketStore((s) => s.agents);
   const currentUser = useTicketStore((s) => s.currentUser);
   const setCurrentUser = useTicketStore((s) => s.setCurrentUser);
@@ -18,6 +20,18 @@ export default function TopHeader() {
   const setMobileSidebarOpen = useTicketStore((s) => s.setMobileSidebarOpen);
 
   const [jumpValue, setJumpValue] = useState('');
+
+  // Debounced Elasticsearch search (V3-5). Empty query clears ES results so
+  // the queue falls back to the plain client-side filter.
+  useEffect(() => {
+    const q = globalSearch.trim();
+    if (!q) {
+      clearSearch();
+      return;
+    }
+    const timer = setTimeout(() => void runSearch(q), 300);
+    return () => clearTimeout(timer);
+  }, [globalSearch, runSearch, clearSearch]);
 
   const handleJump = () => {
     const digits = jumpValue.replace(/\D/g, '');

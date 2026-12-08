@@ -113,7 +113,34 @@ function GeneralSubPage() {
           <li>{t('settings.managePermissions')} <strong>Permissions</strong> {t('settings.managePermissionsDetail')}</li>
         </ul>
       </Card>
+      <SearchIndexCard />
     </div>
+  );
+}
+
+/** Admin-only Elasticsearch reindex control (V3-5). */
+function SearchIndexCard() {
+  const { t } = useTranslation();
+  const isAdmin = useTicketStore((s) => s.currentUser.role === 'admin');
+  const reindexSearch = useTicketStore((s) => s.reindexSearch);
+  const [busy, setBusy] = useState(false);
+  if (!isAdmin) return null;
+  return (
+    <Card title={t('settings.searchIndexTitle')} description={t('settings.searchIndexDesc')}>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void reindexSearch()
+            .catch(() => undefined)
+            .finally(() => setBusy(false));
+        }}
+        className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-40"
+      >
+        {busy ? t('common.loading') : t('settings.searchReindex')}
+      </button>
+    </Card>
   );
 }
 

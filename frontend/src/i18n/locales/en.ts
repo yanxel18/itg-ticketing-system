@@ -223,6 +223,8 @@ export const en = {
     refUpdateFailed: 'Update reference value failed: {{error}}',
     refArchiveFailed: 'Archive reference value failed: {{error}}',
     refRestoreFailed: 'Restore reference value failed: {{error}}',
+    searchReindexed: 'Search index rebuilt ({{count}} documents)',
+    searchReindexFailed: 'Search reindex failed: {{error}}',
   },
 
   // ---- Inline editing ----
@@ -328,6 +330,9 @@ export const en = {
     refArchivedBadge: 'archived',
     refShowArchived: 'Show archived values',
     refEmpty: 'No values.',
+    searchIndexTitle: 'Search index (Elasticsearch)',
+    searchIndexDesc: 'Full-text search runs on Elasticsearch. Rebuild the index from Postgres after bulk data changes.',
+    searchReindex: 'Rebuild search index',
     routingDefaults: 'Team routing & SLA defaults',
     routingDefaultsDesc: 'Read-only mirror. Edit in Macros & Admin Config (sidebar).',
     noRoutingRules: 'No routing rules loaded.',

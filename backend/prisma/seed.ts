@@ -360,6 +360,12 @@ async function main() {
           requesterId: requester.id,
           assigneeId: assignee?.id,
           createdAt: mins(t.ageMinutes),
+          // Terminal seed tickets need a resolution timestamp for analytics
+          // (V3-7). Use the ticket's own age so durations stay realistic.
+          resolvedAt:
+            t.status === 'RESOLVED' || t.status === 'CLOSED'
+              ? mins(Math.max(t.ageMinutes - 60, 0))
+              : null,
         },
       });
       for (const c of t.comments) {

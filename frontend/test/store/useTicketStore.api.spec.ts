@@ -465,3 +465,57 @@ describe('store reference data actions (v3 V3-4)', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('store full-text search actions (v3 V3-5)', () => {
+  beforeEach(() => {
+    useTicketStore.setState((s) => { s.searchResults = null; s.searchLoading = false; });
+  });
+
+  it('runSearch stores ES hits', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    vi.mocked(api.apiSearch).mockResolvedValue([
+      { id: 'srv-1', type: 'ticket', title: 'VPN down', snippet: '', ref: 'INC-4106', score: 3 },
+    ]);
+    await useTicketStore.getState().runSearch('vpn');
+    expect(api.apiSearch).toHaveBeenCalledWith('vpn');
+    expect(useTicketStore.getState().searchResults).toHaveLength(1);
+    expect(useTicketStore.getState().searchLoading).toBe(false);
+    setToken(null);
+  });
+
+  it('runSearch keeps null results when ES is unavailable (DB fallback)', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    vi.mocked(api.apiSearch).mockResolvedValue(null);
+    await useTicketStore.getState().runSearch('vpn');
+    expect(useTicketStore.getState().searchResults).toBeNull();
+    setToken(null);
+  });
+
+  it('runSearch ignores empty queries and clears results', async () => {
+    useTicketStore.setState((s) => { s.searchResults = [{ id: 'x', type: 'ticket', title: 't', snippet: '', ref: '', score: 1 }]; });
+    await useTicketStore.getState().runSearch('   ');
+    expect(api.apiSearch).not.toHaveBeenCalled();
+    expect(useTicketStore.getState().searchResults).toBeNull();
+  });
+
+  it('clearSearch resets results', async () => {
+    useTicketStore.setState((s) => { s.searchResults = [{ id: 'x', type: 'ticket', title: 't', snippet: '', ref: '', score: 1 }]; });
+    useTicketStore.getState().clearSearch();
+    expect(useTicketStore.getState().searchResults).toBeNull();
+  });
+
+  it('reindexSearch toasts the document count', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    vi.mocked(api.apiReindexSearch).mockResolvedValue(44);
+    await useTicketStore.getState().reindexSearch();
+    expect(useTicketStore.getState().toasts.some((t) => t.tone === 'success' && t.message.includes('44'))).toBe(true);
+    setToken(null);
+  });
+
+  it('reindexSearch throws without a token', async () => {
+    await expect(useTicketStore.getState().reindexSearch()).rejects.toThrow();
+  });
+});

@@ -2,32 +2,46 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AnalyticsService } from '../../src/analytics/analytics.service';
 import { createPrismaMock, PrismaMock } from '../helpers';
 
+/**
+ * V3-7 moved aggregation into PostgreSQL, so the service now talks to the
+ * database through grouped/percentile SQL rather than loading tickets. These
+ * tests stub those raw queries the way Postgres would answer them.
+ */
 describe('AnalyticsService', () => {
   let prisma: PrismaMock;
   let service: AnalyticsService;
 
-  const minsAgo = (m: number) => new Date(Date.now() - m * 60_000);
-
-  const makeTicket = (over: Record<string, any> = {}) => ({
-    id: over.id ?? 't1',
-    status: over.status ?? 'OPEN',
-    priority: over.priority ?? 'MEDIUM',
-    category: over.category ?? 'NETWORK_VPN',
-    createdAt: over.createdAt ?? minsAgo(60),
-    slaTargetMinutes: over.slaTargetMinutes ?? 60,
-    slaRemainingMinutes: over.slaRemainingMinutes ?? 15,
-    assigneeId: over.assigneeId ?? null,
-    auditLogs: over.auditLogs ?? [],
-  });
-
   beforeEach(() => {
+    vi.clearAllMocks();
     prisma = createPrismaMock();
     service = new AnalyticsService(prisma as any);
-    prisma.ticket.findMany.mockResolvedValue([]);
+
+    // Default: empty database. Individual tests override per column.
+    prisma.$queryRawUnsafe.mockImplementation(async (sql: string) => {
+      if (sql.includes('"status"')) return [{ key: 'OPEN', count: 2n }, { key: 'RESOLVED', count: 1n }];
+      if (sql.includes('"priority"')) return [{ key: 'HIGH', count: 2n }, { key: 'LOW', count: 1n }];
+      if (sql.includes('"category"')) return [{ key: 'NETWORK_VPN', count: 3n }];
+      return [];
+    });
+    // Default raw-SQL results (trend + resolution stats); tests override.
+    prisma.$queryRaw.mockResolvedValue([]);
     prisma.user.findMany.mockResolvedValue([]);
   });
 
+  /** Sets the trend/resolution answers for one service call. */
+  const stubRaw = (trend: unknown[], resolution: unknown[] = []) => {
+    prisma.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('date_trunc')) return trend;
+      if (text.includes('PERCENTILE_CONT')) return resolution;
+      return [];
+    });
+  };
+
   it('returns an empty-but-valid summary when there are no tickets', async () => {
+    prisma.$queryRawUnsafe.mockResolvedValue([]);
+    stubRaw([]);
+
     const summary = await service.summary(30);
     expect(summary.total).toBe(0);
     expect(summary.byStatus).toEqual([]);
@@ -42,12 +56,21 @@ describe('AnalyticsService', () => {
     });
   });
 
-  it('counts tickets by status, priority and category', async () => {
-    prisma.ticket.findMany.mockResolvedValue([
-      makeTicket({ id: 'a', status: 'OPEN', priority: 'HIGH', category: 'NETWORK_VPN' }),
-      makeTicket({ id: 'b', status: 'RESOLVED', priority: 'HIGH', category: 'IDENTITY_IAM' }),
-      makeTicket({ id: 'c', status: 'CLOSED', priority: 'LOW', category: 'IDENTITY_IAM' }),
-    ]);
+  it('counts tickets by status, priority and category in the database', async () => {
+    prisma.$queryRawUnsafe.mockImplementation(async (sql: string) => {
+      if (sql.includes('"status"')) {
+        return [
+          { key: 'OPEN', count: 1n },
+          { key: 'RESOLVED', count: 1n },
+          { key: 'CLOSED', count: 1n },
+        ];
+      }
+      if (sql.includes('"priority"')) {
+        return [{ key: 'HIGH', count: 2n }, { key: 'LOW', count: 1n }];
+      }
+      return [{ key: 'NETWORK_VPN', count: 1n }, { key: 'IDENTITY_IAM', count: 2n }];
+    });
+    stubRaw([]);
 
     const summary = await service.summary(30);
     expect(summary.total).toBe(3);
@@ -62,52 +85,48 @@ describe('AnalyticsService', () => {
     expect(category).toEqual({ NETWORK_VPN: 1, IDENTITY_IAM: 2 });
   });
 
-  it('classifies SLA met vs breached for terminal tickets only', async () => {
-    prisma.ticket.findMany.mockResolvedValue([
-      // Resolved with SLA time still on the clock -> met.
-      makeTicket({ id: 'a', status: 'RESOLVED', slaTargetMinutes: 60, auditLogs: [{ createdAt: minsAgo(30) }] }),
-      // Closed with zero remaining -> breached.
-      makeTicket({ id: 'b', status: 'CLOSED', slaTargetMinutes: 60, slaRemainingMinutes: 0, auditLogs: [{ createdAt: minsAgo(10) }] }),
-      // Still open: not counted either way.
-      makeTicket({ id: 'c', status: 'OPEN', slaRemainingMinutes: 5 }),
-    ]);
+  it('reads the SLA met/breached split from the database', async () => {
+    prisma.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('slaRemainingMinutes')) return [{ met: 4n, breached: 2n }];
+      return [];
+    });
 
     const summary = await service.summary(30);
-    expect(summary.slaMet).toBe(1);
-    expect(summary.slaBreached).toBe(1);
+    expect(summary.slaMet).toBe(4);
+    expect(summary.slaBreached).toBe(2);
   });
 
-  it('builds a continuous trend line and fills empty days with zeros', async () => {
-    prisma.ticket.findMany.mockResolvedValue([
-      makeTicket({ id: 'a', status: 'OPEN', createdAt: minsAgo(60) }),
-      makeTicket({
-        id: 'b',
-        status: 'RESOLVED',
-        createdAt: minsAgo(60 * 24 * 3),
-        auditLogs: [{ createdAt: minsAgo(60 * 24 * 3 - 120) }],
-      }),
+  it('maps day buckets onto a continuous trend line with zero-filled gaps', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    stubRaw([
+      { bucket: new Date(), created: 2n, resolved: 1n },
     ]);
 
     const summary = await service.summary(30);
     expect(summary.trend).toHaveLength(30);
-    expect(summary.trend[summary.trend.length - 1].created).toBe(1);
-    const totalCreated = summary.trend.reduce((s, p) => s + p.created, 0);
-    const totalResolved = summary.trend.reduce((s, p) => s + p.resolved, 0);
-    expect(totalCreated).toBe(2);
-    expect(totalResolved).toBe(1);
+    // Today is the last point and carries the bucketed counts.
+    expect(summary.trend[29]).toEqual({ day: today, created: 2, resolved: 1 });
+    // Empty days stay zero rather than being dropped.
+    expect(summary.trend.slice(0, 29).every((p) => p.created === 0)).toBe(true);
   });
 
-  it('computes agent workload including unassigned tickets', async () => {
+  it('computes agent workload from the grouped workload query', async () => {
     prisma.user.findMany.mockResolvedValue([
       { id: 'agent-1', name: 'Kenji' },
       { id: 'agent-2', name: 'Elena' },
     ]);
-    prisma.ticket.findMany.mockResolvedValue([
-      makeTicket({ id: 'a', status: 'OPEN', assigneeId: 'agent-1' }),
-      makeTicket({ id: 'b', status: 'IN_PROGRESS', assigneeId: 'agent-1' }),
-      makeTicket({ id: 'c', status: 'RESOLVED', assigneeId: 'agent-2', auditLogs: [{ createdAt: minsAgo(10) }] }),
-      makeTicket({ id: 'd', status: 'OPEN', assigneeId: null }),
-    ]);
+    prisma.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('FILTER (WHERE status NOT IN')) {
+        return [
+          { assigneeId: 'agent-1', open: 2n, done: 0n },
+          { assigneeId: 'agent-2', open: 0n, done: 1n },
+        ];
+      }
+      if (text.includes('date_trunc')) return [];
+      return [];
+    });
 
     const summary = await service.summary(30);
     const kenji = summary.agentWorkload.find((w) => w.agentId === 'agent-1')!;
@@ -118,20 +137,75 @@ describe('AnalyticsService', () => {
     expect(summary.agentWorkload[0].agentId).toBe('agent-1');
   });
 
-  it('computes resolution statistics from audit-log transitions', async () => {
-    // Resolved 30 min, 60 min and 90 min after creation.
-    prisma.ticket.findMany.mockResolvedValue([
-      makeTicket({ id: 'a', status: 'RESOLVED', createdAt: minsAgo(30), auditLogs: [{ createdAt: minsAgo(0) }] }),
-      makeTicket({ id: 'b', status: 'CLOSED', createdAt: minsAgo(60), auditLogs: [{ createdAt: minsAgo(0) }] }),
-      makeTicket({ id: 'c', status: 'RESOLVED', createdAt: minsAgo(90), auditLogs: [{ createdAt: minsAgo(0) }] }),
+  it('includes agents with no tickets as zero workload', async () => {
+    prisma.user.findMany.mockResolvedValue([
+      { id: 'agent-1', name: 'Kenji' },
+      { id: 'agent-2', name: 'Idle' },
     ]);
+    prisma.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+      sql.join('').includes('FILTER (WHERE status NOT IN')
+        ? [{ assigneeId: 'agent-1', open: 3n, done: 1n }]
+        : [],
+    );
+
+    const summary = await service.summary(30);
+    expect(summary.agentWorkload.find((w) => w.agentId === 'agent-2')).toMatchObject({
+      open: 0,
+      resolvedOrClosed: 0,
+    });
+  });
+
+  it('reports resolution statistics computed by SQL', async () => {
+    stubRaw(
+      [],
+      [{ samples: 3n, avg: 60, median: 60, fastest: 30, slowest: 90 }],
+    );
 
     const stats = await service.summary(30).then((s) => s.resolution);
-    expect(stats.samples).toBe(3);
-    expect(stats.fastestMinutes).toBe(30);
-    expect(stats.slowestMinutes).toBe(90);
-    expect(stats.medianMinutes).toBe(60);
-    expect(stats.averageMinutes).toBe(60);
+    expect(stats).toEqual({
+      samples: 3,
+      averageMinutes: 60,
+      medianMinutes: 60,
+      fastestMinutes: 30,
+      slowestMinutes: 90,
+    });
+  });
+
+  it('does not filter resolution statistics by the requested range', async () => {
+    // Regression guard: the previous implementation accumulated durations for
+    // every terminal ticket regardless of rangeDays, so the stats stay stable
+    // when the user switches the 7/30/90-day window.
+    const seen: string[] = [];
+    prisma.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('PERCENTILE_CONT')) {
+        seen.push(text);
+        return [{ samples: 2n, avg: 100, median: 100, fastest: 50, slowest: 150 }];
+      }
+      return [];
+    });
+
+    const a = await service.summary(7);
+    const b = await service.summary(90);
+    expect(a.resolution.samples).toBe(2);
+    expect(b.resolution.samples).toBe(2);
+    // The resolution query must not carry a range predicate.
+    expect(seen[0]).not.toMatch(/resolvedAt"\s*>=\s*\$\{/);
+  });
+
+  it('rounds resolution statistics to one decimal place', async () => {
+    stubRaw(
+      [],
+      [{ samples: 4n, avg: 42.26, median: 40.05, fastest: 10.04, slowest: 99.96 }],
+    );
+
+    const stats = await service.summary(30).then((s) => s.resolution);
+    expect(stats).toMatchObject({
+      averageMinutes: 42.3,
+      medianMinutes: 40.1,
+      fastestMinutes: 10,
+      slowestMinutes: 100,
+    });
   });
 
   it('clamps the range window to 1..365 days', async () => {
@@ -143,23 +217,39 @@ describe('AnalyticsService', () => {
     expect(huge.trend).toHaveLength(365);
   });
 
-  it('queries audit logs case-insensitively for the resolved marker', async () => {
+  it('reuses cached range-independent aggregates across range switches', async () => {
+    stubRaw([]);
     await service.summary(30);
-    const arg = prisma.ticket.findMany.mock.calls[0][0];
-    // Live audit entries use uppercase enum statuses ("→ RESOLVED"), seeded
-    // ones title case — the filter must be case-insensitive to match both.
-    expect(arg.select.auditLogs.where.action.contains).toBe('→ RESOLVED');
-    expect(arg.select.auditLogs.where.action.mode).toBe('insensitive');
+    const statusQueries = () =>
+      prisma.$queryRawUnsafe.mock.calls.filter(([sql]) => String(sql).includes('"status"')).length;
+
+    const before = statusQueries();
+    await service.summary(7);
+    // Same cached mix -> the grouped status query must not run again.
+    expect(statusQueries()).toBe(before);
   });
 
-  it('handles an even-length duration set with an averaged median', async () => {
-    prisma.ticket.findMany.mockResolvedValue([
-      makeTicket({ id: 'a', status: 'RESOLVED', createdAt: minsAgo(10), auditLogs: [{ createdAt: minsAgo(0) }] }),
-      makeTicket({ id: 'b', status: 'RESOLVED', createdAt: minsAgo(30), auditLogs: [{ createdAt: minsAgo(0) }] }),
-    ]);
-    const stats = await service.summary(30).then((s) => s.resolution);
-    expect(stats.samples).toBe(2);
-    expect(stats.medianMinutes).toBe(20);
-    expect(stats.averageMinutes).toBe(20);
+  it('recomputes aggregates after invalidate() (ticket mutation)', async () => {
+    stubRaw([]);
+    await service.summary(30);
+    const statusQueries = () =>
+      prisma.$queryRawUnsafe.mock.calls.filter(([sql]) => String(sql).includes('"status"')).length;
+
+    service.invalidate();
+    await service.summary(30);
+    expect(statusQueries()).toBe(2);
+  });
+
+  it('converts bigint counts into plain numbers for GraphQL', async () => {
+    // Postgres COUNT() arrives as bigint, which GraphQL Int cannot serialize.
+    prisma.$queryRawUnsafe.mockImplementation(async (sql: string) =>
+      sql.includes('"status"') ? [{ key: 'OPEN', count: 42n }] : [],
+    );
+    stubRaw([]);
+
+    const summary = await service.summary(30);
+    expect(typeof summary.total).toBe('number');
+    expect(summary.total).toBe(42);
+    expect(summary.byStatus[0].count).toBe(42);
   });
 });

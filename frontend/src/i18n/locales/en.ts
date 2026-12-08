@@ -77,9 +77,9 @@ export const en = {
   header: {
     openNav: 'Open navigation',
     jumpTo: 'Jump to',
-    ticketOpened: 'Opened ticket {id}',
-    noTicketFound: 'No ticket found for "{query}"',
-    actingAs: 'Now acting as {name}',
+    ticketOpened: 'Opened ticket {{id}}',
+    noTicketFound: 'No ticket found for "{{query}}"',
+    actingAs: 'Now acting as {{name}}',
   },
 
   // ---- Login ----

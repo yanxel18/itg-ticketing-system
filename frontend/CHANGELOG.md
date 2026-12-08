@@ -7,6 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.22] - 2026-12-09
+
+### Fixed
+- **The app now reports the correct language to assistive technology**
+  (TODO_V4 #V4-2). The page was still labelled as English even after you had
+  switched the interface to Japanese, so a screen reader pronounced Japanese
+  text with an English voice. The label now follows your language choice,
+  including a preference saved from an earlier visit.
+- **Routing-rule categories on the Macros screen are fully readable.** Long
+  Japanese category names were cut off with no way to see the rest. They now
+  wrap onto a second line instead.
+
+### Added
+- **An automated Japanese layout audit** now covers every screen in both light
+  and dark themes, checking that translated labels fit their space rather than
+  overflowing or being silently truncated. All screens pass.
+
 ## [2.0.0-dev.21] - 2026-12-09
 
 ### Changed

@@ -12,6 +12,12 @@ dist
 dist-ssr
 *.local
 
+# Playwright (TODO_V4 #V4-2)
+# The persisted session state carries a live access token.
+e2e/.auth/
+test-results/
+playwright-report/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -93,10 +93,12 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 v2 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 4 — in progress (4/5).** Backlog and workflow: `TODO_V4.md`.
+**➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
-⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⬜ **#V4-2 Japanese UI layout audit** ·
+⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⭐ **#V4-2 Japanese UI layout audit: DONE** ·
 ⭐ **#V4-3 Rate limiting: DONE** · ⭐ **#V4-4 Helmet security headers: DONE** · ⭐ **#V4-5 Zod validation: DONE**.
+
+Remaining open work lives in `TODO_V2.md` (#12 Lucide icons, #13 skeleton loaders).
 
 **✅ #V4-5 Zod runtime validation** — `backend/src/common/schemas.ts` (zod 4.6.7) is now the
 single definition of the identity rules that were duplicated by hand: the `EMAIL_RE` regex
@@ -193,6 +195,40 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V4 #V4-2: Japanese UI layout audit ✅
+- **Method:** jsdom cannot measure layout, so `frontend/e2e/japanese-layout.spec.ts`
+  drives the running app at 1440×900 / `ja-JP` and asserts on geometry. Playwright
+  added as a devDependency; `npm run test:e2e`. Expects the dev servers already
+  running; boots nothing itself. 19 tests, all passing.
+- **Scope lesson (two rejected drafts, recorded in the spec header).** Flagging
+  every overflowing element produced a wall of false positives from seeded English
+  ticket titles; excluding only `title`-bearing elements still flagged every
+  truncated ticket *description*. Both are **record data**, and truncating a long
+  title in a table is correct in any language. The audit is therefore scoped to
+  **app-authored chrome** via `RECORD_SELECTORS`, and a clip only counts when the
+  user has no recovery path.
+- **Two real defects fixed.** (1) `index.html` ships `lang="en"` and only
+  `setLanguage()` updated it, so a *stored* JA preference left the document
+  claiming English — screen readers used an English voice. `src/i18n/index.ts`
+  now mirrors the resolved language at init and on `languageChanged`.
+  (2) A routing-rule category on the macros screen (121px in a 110px box) was
+  `truncate`d with no tooltip and no in-place edit; now `break-words`.
+- **Every guard verified to fail.** A geometry audit that stops matching still
+  passes, so each check asserts its region is populated. The macros test was
+  confirmed to fail on the original `truncate`, and the dark-theme tests fail
+  when `ThemeToggle` is hidden. An earlier version of that fix was
+  **self-defeating**: adding a `title` made the element invisible to a guard that
+  skips `title`-bearing elements, so it passed with the bug restored.
+- **Dark theme is driven through the real radiogroup** (`テーマ` / `ダーク`), not
+  `localStorage` + reload — a reload re-runs the store init, which restores the
+  light preference baked into the persisted session state, so that version
+  quietly re-checked the light layout and reported green.
+- **One sign-in for the whole file** (`mode: 'serial'` + persisted
+  `storageState`): signing in per test tripped the V4-3 login throttle and later
+  tests failed on a stuck login screen. 1.4m with failures → ~39s.
+- `frontend/e2e/.auth/` and `test-results/` gitignored — the former holds a live
+  token. Frontend vitest 193/193, `tsc --noEmit` clean. Backend untouched.
 
 ### 2026-12-09 — TODO_V4 #V4-1: Raw-SQL safety audit ✅
 - **Task shape:** documentation-only by the user's 2026-12-08 decision — prove

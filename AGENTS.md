@@ -87,7 +87,8 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 | Backend type-check | `npx tsc --noEmit` | `backend/` |
 | Backend tests | `npm test` (vitest) | `backend/` |
 | Backend coverage | `npm run test:cov` (90% gate) | `backend/` |
-| DB seed | `npx prisma db seed` | `backend/` |
+| DB schema | `npx prisma db push` (**not** `migrate deploy` — no `migrations/` dir exists) | `backend/` |
+| DB seed | `npm run prisma:seed` (**not** `prisma db seed` — it is a no-op) | `backend/` |
 
 ## Current Status
 
@@ -201,6 +202,48 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — Audit: from-nothing install/seeding is broken, and my own docs said otherwise ✅
+- **Triggered by a user question** ("is the seeding there if I install from
+  nothing?"). Answered by **running the commands** instead of reading them, which
+  is the only reason the real state came to light — every one of these paths was
+  already documented, and every one of those documents was wrong.
+- **`npx prisma db seed` is a silent no-op.** `backend/package.json` declares no
+  `prisma` → `seed` block, so Prisma has no seed command to run: it exits **0**
+  and prints nothing. The working command is the npm script `npm run
+  prisma:seed` (`ts-node prisma/seed.ts`), which was verified to run and to be
+  idempotent — it printed `Tickets already present; skipping ticket seed` on a
+  populated database and left the row counts unchanged (13 users / 10 tickets /
+  6 routing rules).
+- **`npx prisma migrate deploy` fails outright** with `P3005 — No migration found
+  in prisma/migrations`. There is **no `prisma/migrations/` directory** and the
+  schema was never baselined. Confirmed against the live database: all 14 tables
+  exist, but **`_prisma_migrations` does not** — the schema got there via
+  `prisma db push`, which is the only command that works today.
+- **The Docker path cannot seed at all.** `backend/Dockerfile` runs
+  `npm prune --omit=dev`, and `ts-node` is a **devDependency**, so the seed script
+  has no interpreter in the run stage. Verified against the built image:
+  `docker run --rm --entrypoint sh <api image>` reports `ts-node ABSENT`. The
+  Dockerfile's own comment — "seed is run manually via `docker compose exec`" —
+  therefore documented a command that cannot succeed. A from-nothing
+  `docker compose up --build` comes up with **zero users** and no sign-in.
+- **Files corrected** — all of which had been actively misleading:
+  - `docs/docs/operations/installation.md`: step 5 rewritten for both routes,
+    with the `P3005` and no-op-seed facts and a new "Docker route" section giving
+    the working host-side seed procedure; troubleshooting table fixed (it told
+    people to run the broken command).
+  - `README.md`: the database snippet ran `npx prisma db seed`.
+  - `AGENTS.md`: the command table listed `npx prisma db seed` as authoritative,
+    and now also names the schema command with its caveat.
+  - `backend/Dockerfile`: corrected the false comment; no behaviour change.
+- **Lesson:** a documented command is not a working command. Three of these
+  commands had been carried in the repo's own reference material, and one of them
+  (the Dockerfile comment) had been written by me in an earlier task. Running
+  each one took under a minute each.
+- **Left as a real gap, not papered over:** the project still has no migration
+  baseline and no automated seeding, so a from-nothing deploy needs the manual
+  steps documented above. Tracked as a follow-up in `PROJECT_STATUS.md`.
+- Docs build re-verified green after the corrections.
 
 ### 2026-12-09 — TODO_V2 #17: Docusaurus documentation site ✅
 - **New `docs/` project** — Docusaurus 3.10.2, `routeBasePath: '/'` so the docs

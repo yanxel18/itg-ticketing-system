@@ -23,10 +23,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
     bound parameter rather than spliced text. The other three are literals.
 
 ### Tests
-- Two tests capture the SQL each call emits and assert that no
+- Three tests capture the SQL each call emits and assert that no
   caller-controlled text reaches it: the only quoted identifiers are the three
-  enum columns, and the trend's dates appear as placeholders. The guard was
-  verified to fail by temporarily injecting an identifier. Backend 276/276.
+  enum columns, the trend's dates appear as placeholders, and the remaining
+  tagged queries contain no interpolation at all. Both guards were verified to
+  fail by temporarily injecting a value. Backend 277/277.
 
 ## [2.0.0-dev.18] - 2026-12-09
 

@@ -210,17 +210,19 @@ tracked as follow-up work, not a V3-7 regression.
   `'status' | 'priority' | 'category'`, i.e. a **compile-time** guard that a
   future `as any` would defeat silently. The comment in the source and the table
   now say so, because an over-stated safety note is worse than none.
-- **Made the audit checkable.** Two new tests in
+- **Made the audit checkable.** Three new tests in
   `test/analytics/analytics.service.spec.ts` capture the SQL each call actually
-  emits and assert (a) the only quoted identifiers are the three enum columns
-  and (b) the trend's dates arrive as placeholders, not spliced text.
-- **Verified the guard can fail.** Temporarily injected a fourth identifier into
-  the grouped-count SQL: the new test failed with
-  `expected [ 'INJECTED' ] to deeply equal []`, then passed again on revert. A
-  safety test that cannot fail would have been decoration.
+  emits and assert (a) the only quoted identifiers are the three enum columns,
+  (b) the trend's dates arrive as placeholders, not spliced text, and (c) the
+  remaining tagged queries contain no interpolation at all.
+- **Verified both guards can fail.** Temporarily injected a fourth identifier
+  into the grouped-count SQL — failed with `expected [ 'INJECTED' ] to deeply
+  equal []`. Then injected a bound value into the SLA query — the third test
+  failed. Both passed again on revert. A safety test that cannot fail would
+  have been decoration.
 - **Added a standing rule** to this file's new "Standing code rules" section so
   "no new raw SQL" survives beyond this task.
-- **Tests total:** backend **276/276** (was 274). `tsc --noEmit` clean.
+- **Tests total:** backend **277/277** (was 274). `tsc --noEmit` clean.
 
 ### 2026-12-09 — TODO_V4 #V4-5: Zod runtime validation ✅
 - **Problem:** the same validation rules were written by hand in several places

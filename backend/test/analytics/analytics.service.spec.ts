@@ -262,24 +262,34 @@ describe('AnalyticsService', () => {
       }
     });
 
-    it('passes every parameterised value through the tagged template, never string-built SQL', async () => {
+    it('binds the trend date as a parameter instead of splicing it', async () => {
       stubRaw([]);
       await service.summary(30);
 
-      // `$queryRaw` (tagged) binds interpolated values as parameters; a value
-      // spliced into `$queryRawUnsafe` would not appear as a placeholder.
+      // `$queryRaw` (tagged) binds interpolated values as parameters. If the
+      // date were ever spliced in, the placeholder disappears.
       const tagged = prisma.$queryRaw.mock.calls.map(([sql]) =>
         Array.isArray(sql) ? sql.join('?') : String(sql),
       );
-      const trend = tagged.find((s) => s.includes('date_trunc')) ?? '';
+      const trend = tagged.find((s) => s.includes('date_trunc'));
+      expect(trend).toBeDefined();
       expect(trend).toContain('createdAt" >= ?');
       expect(trend).toContain('resolvedAt" >= ?');
+    });
 
-      // The only unsafe call in the codebase is the grouped count; it takes no
-      // values, only the fixed column identifier.
-      expect(prisma.$queryRawUnsafe).toHaveBeenCalled();
-      for (const [sql] of prisma.$queryRawUnsafe.mock.calls) {
-        expect(String(sql)).not.toMatch(/\$\d+/); // no positional params needed
+    it('keeps the other tagged queries free of interpolation entirely', async () => {
+      stubRaw([]);
+      await service.summary(30);
+
+      const tagged = prisma.$queryRaw.mock.calls.map(([sql]) =>
+        Array.isArray(sql) ? sql.join('?') : String(sql),
+      );
+      const literals = tagged.filter((s) => !s.includes('date_trunc'));
+      expect(literals.length).toBeGreaterThan(0);
+      for (const sql of literals) {
+        // Workload + SLA + percentiles are static SQL. A `?` here would mean
+        // a value reached one of them.
+        expect(sql).not.toContain('?');
       }
     });
   });

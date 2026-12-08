@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore } from './store/useTicketStore';
 import Sidebar from './components/layout/Sidebar';
 import TopHeader from './components/layout/TopHeader';
@@ -17,21 +18,22 @@ import ChangelogView from './components/changelog/ChangelogView';
 import ToastContainer from './components/common/ToastContainer';
 import LoginScreen from './components/common/LoginScreen';
 
-const VIEW_TITLES: Record<string, string> = {
-  all: 'All Tickets',
-  my_queue: 'My Assigned Queue',
-  sla_risk: 'Critical & SLA Breach Risk',
-  kanban: 'Kanban Board',
-  analytics: 'Analytics Dashboard',
-  users: 'User Management',
-  profile: 'My Profile',
-  admin: 'Macros & Automation Settings',
-  email: 'Email Notifications',
-  settings: 'Settings',
-  changelog: 'Changelog',
+const VIEW_TITLE_KEYS: Record<string, string> = {
+  all: 'shell.allTickets',
+  my_queue: 'shell.myQueue',
+  sla_risk: 'shell.slaRisk',
+  kanban: 'shell.kanban',
+  analytics: 'shell.analytics',
+  users: 'shell.users',
+  profile: 'shell.profile',
+  admin: 'shell.admin',
+  email: 'shell.email',
+  settings: 'shell.settings',
+  changelog: 'shell.changelog',
 };
 
 export default function App() {
+  const { t } = useTranslation();
   const activeView = useTicketStore((s) => s.activeView);
   const tickSla = useTicketStore((s) => s.tickSla);
   const setCreateModalOpen = useTicketStore((s) => s.setCreateModalOpen);
@@ -79,10 +81,10 @@ export default function App() {
         <TopHeader />
         <main className="flex-1 overflow-y-auto">
           <div className="flex items-center justify-between px-4 pt-4">
-            <h1 className="text-base font-semibold text-slate-900">{VIEW_TITLES[activeView]}</h1>
+            <h1 className="text-base font-semibold text-slate-900">{t(VIEW_TITLE_KEYS[activeView] ?? '')}</h1>
             {activeView !== 'changelog' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'analytics' && (
               <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setCreateModalOpen(true)}>
-                + Log Incident
+                {t('shell.logIncident')}
               </button>
             )}
           </div>

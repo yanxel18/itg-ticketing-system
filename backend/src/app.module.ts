@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { Module } from '@nestjs/common';
+import { Module, MiddlewareConsumer } from '@nestjs/common';
 import { resolveJwtSecret } from './auth/jwt-secret';
 import { normalizeApiPrefix, graphQlPath } from './api-prefix';
 import { APP_GUARD } from '@nestjs/core';
@@ -21,6 +21,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './permissions/guards/permissions.guard';
+import { LocaleMiddleware } from './common/locale.middleware';
 
 @Module({
   controllers: [HealthController],
@@ -64,4 +65,9 @@ import { PermissionsGuard } from './permissions/guards/permissions.guard';
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })
-export class AppModule {}
+export class AppModule {
+  // Request-scoped Accept-Language so thrown API errors are localized (V3-1).
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(LocaleMiddleware).forRoutes('*');
+  }
+}

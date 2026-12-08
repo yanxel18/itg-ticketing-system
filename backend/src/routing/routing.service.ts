@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { GqlRoutingRule } from './routing.types';
+import { localizedNotFound } from '../common/localized-errors';
 
 @Injectable()
 export class RoutingService {
@@ -30,7 +31,7 @@ export class RoutingService {
 
   async remove(id: string) {
     const existing = await this.prisma.routingRule.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException(`Routing rule ${id} not found`);
+    if (!existing) localizedNotFound('ROUTING_RULE_NOT_FOUND', { id });
     await this.prisma.routingRule.delete({ where: { id } });
     return true;
   }

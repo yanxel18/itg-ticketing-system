@@ -5,17 +5,18 @@ import {
   CATEGORIES,
   ENVIRONMENTS,
   PRIORITIES,
-  PRIORITY_LABELS,
   type Environment,
   type TicketCategory,
   type TicketPriority,
 } from '../../types/ticketing';
+import { useTranslation } from 'react-i18next';
 
 export default function CreateTicketModal() {
   const open = useTicketStore((s) => s.createModalOpen);
   const setOpen = useTicketStore((s) => s.setCreateModalOpen);
   const currentUser = useTicketStore((s) => s.currentUser);
   const createTicket = useTicketStore((s) => s.createTicket);
+  const { t } = useTranslation();
 
   const [subject, setSubject] = useState('');
   const [requesterName, setRequesterName] = useState(currentUser.name);
@@ -58,10 +59,10 @@ export default function CreateTicketModal() {
 
   const validate = () => {
     const next: Record<string, string> = {};
-    if (subject.trim().length < 5) next.subject = 'Subject must be at least 5 characters.';
-    if (!requesterName.trim()) next.requesterName = 'Requester name is required.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requesterEmail)) next.requesterEmail = 'Enter a valid email address.';
-    if (!description.trim()) next.description = 'Description is required.';
+    if (subject.trim().length < 5) next.subject = t('createTicket.errSubject');
+    if (!requesterName.trim()) next.requesterName = t('createTicket.errRequesterName');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requesterEmail)) next.requesterEmail = t('createTicket.errRequesterEmail');
+    if (!description.trim()) next.description = t('createTicket.errDescription');
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -89,12 +90,12 @@ export default function CreateTicketModal() {
       <div className="absolute inset-0 bg-slate-900/40" onClick={() => setOpen(false)} />
       <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-slate-900">Create New Ticket</h2>
+          <h2 className="text-sm font-semibold text-slate-900">{t('createTicket.heading')}</h2>
           <button
             type="button"
             onClick={() => setOpen(false)}
             className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X size={16} />
           </button>
@@ -103,13 +104,13 @@ export default function CreateTicketModal() {
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">
-              Subject <span className="text-red-500">*</span>
+              {t('createTicket.subject')} <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="Brief summary of the incident (min 5 characters)"
+              placeholder={t('createTicket.subjectPlaceholder')}
               className="input-base"
             />
             {errors.subject && <p className="mt-1 text-[11px] text-red-600">{errors.subject}</p>}
@@ -118,14 +119,14 @@ export default function CreateTicketModal() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">
-                Requester Name <span className="text-red-500">*</span>
+                {t('createTicket.requesterName')} <span className="text-red-500">*</span>
               </label>
               <input type="text" value={requesterName} onChange={(e) => setRequesterName(e.target.value)} className="input-base" />
               {errors.requesterName && <p className="mt-1 text-[11px] text-red-600">{errors.requesterName}</p>}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">
-                Requester Email <span className="text-red-500">*</span>
+                {t('createTicket.requesterEmail')} <span className="text-red-500">*</span>
               </label>
               <input type="text" value={requesterEmail} onChange={(e) => setRequesterEmail(e.target.value)} className="input-base" />
               {errors.requesterEmail && <p className="mt-1 text-[11px] text-red-600">{errors.requesterEmail}</p>}
@@ -134,27 +135,27 @@ export default function CreateTicketModal() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Category</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.category')}</label>
               <select value={category} onChange={(e) => setCategory(e.target.value as TicketCategory)} className="input-base">
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
-                    {c}
+                    {t(`category.${c}`)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Priority</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.priority')}</label>
               <select value={priority} onChange={(e) => setPriority(e.target.value as TicketPriority)} className="input-base">
                 {PRIORITIES.map((p) => (
                   <option key={p} value={p}>
-                    {PRIORITY_LABELS[p]}
+                    {t(`priority.${p}`)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">Environment</label>
+              <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.environment')}</label>
               <select value={environment} onChange={(e) => setEnvironment(e.target.value as Environment)} className="input-base">
                 {ENVIRONMENTS.map((env) => (
                   <option key={env} value={env}>
@@ -166,32 +167,32 @@ export default function CreateTicketModal() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">Affected Asset / CI ID</label>
+            <label className="mb-1 block text-xs font-medium text-slate-600">{t('createTicket.affectedAsset')}</label>
             <input
               type="text"
               value={assetId}
               onChange={(e) => setAssetId(e.target.value.toUpperCase())}
-              placeholder="e.g. VPN-GW-EU-01"
+              placeholder={t('createTicket.assetPlaceholder')}
               className="input-base font-mono"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">
-              Detailed Description <span className="text-red-500">*</span>
+              {t('createTicket.detailedDescription')} <span className="text-red-500">*</span>
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={5}
-              placeholder="What happened? When did it start? Who is affected? (Markdown supported)"
+              placeholder={t('createTicket.detailedDescriptionPlaceholder')}
               className="input-base resize-y"
             />
             {errors.description && <p className="mt-1 text-[11px] text-red-600">{errors.description}</p>}
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600">Initial Tags</label>
+            <label className="mb-1 block text-xs font-medium text-slate-600">{t('createTicket.initialTags')}</label>
             <div className="flex flex-wrap gap-1.5">
               {tags.map((tag) => (
                 <span
@@ -199,7 +200,7 @@ export default function CreateTicketModal() {
                   className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-700"
                 >
                   #{tag}
-                  <button type="button" onClick={() => setTags(tags.filter((t) => t !== tag))} aria-label={`Remove ${tag}`}>
+                  <button type="button" onClick={() => setTags(tags.filter((existing) => existing !== tag))} aria-label={t('createTicket.removeTag', { tag })}>
                     <X size={10} />
                   </button>
                 </span>
@@ -216,7 +217,7 @@ export default function CreateTicketModal() {
                 }
               }}
               onBlur={commitTags}
-              placeholder="Type a tag and press Enter or comma…"
+              placeholder={t('createTicket.tagPlaceholder')}
               className="input-base mt-1.5"
             />
           </div>
@@ -224,10 +225,10 @@ export default function CreateTicketModal() {
 
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
           <button type="button" className="btn-secondary" onClick={() => setOpen(false)}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="button" className="btn-primary" onClick={submit}>
-            Create Ticket
+            {t('createTicket.submit')}
           </button>
         </div>
       </div>

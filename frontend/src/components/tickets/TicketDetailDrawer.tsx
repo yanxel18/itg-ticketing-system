@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { clsx } from 'clsx';
-import { formatDistanceToNow } from 'date-fns';
+import { formatRelativeTime } from '../../i18n';
 import {
   CheckSquare,
   History,
@@ -12,15 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
+import { useTranslation } from 'react-i18next';
 import InlineEditableText from '../common/InlineEditableText';
 import ConversationThread from './ConversationThread';
 import {
   CATEGORIES,
   ENVIRONMENTS,
   PRIORITIES,
-  PRIORITY_LABELS,
   STATUSES,
-  STATUS_LABELS,
   type EnterpriseTicket,
   type Environment,
   type TicketCategory,
@@ -117,6 +116,7 @@ export default function TicketDetailDrawer() {
 
   const [newTag, setNewTag] = useState('');
   const [newSubtask, setNewSubtask] = useState('');
+  const { t } = useTranslation();
 
   if (!selectedTicketId || !ticket) return null;
 
@@ -145,14 +145,14 @@ export default function TicketDetailDrawer() {
               {ticket.id}
             </span>
             <span className="truncate text-xs text-slate-400">
-              Opened {formatDistanceToNow(new Date(ticket.createdAt), { addSuffix: true })} · {ticket.category}
+              {t('ticket.opened', { when: formatRelativeTime(new Date(ticket.createdAt)) })} · {t(`category.${ticket.category}`)}
             </span>
           </div>
           <button
             type="button"
             onClick={() => selectTicket(null)}
             className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-            aria-label="Close drawer"
+            aria-label={t('ticket.closeDrawer')}
           >
             <X size={18} />
           </button>
@@ -166,26 +166,26 @@ export default function TicketDetailDrawer() {
               value={ticket.subject}
               onSave={(v) => {
                 update({ subject: v }, `Subject changed to "${v}"`);
-                pushToast('Subject updated', 'success');
+                pushToast(t('ticket.subjectUpdated'), 'success');
               }}
               className="!px-0 text-lg font-semibold text-slate-900"
             />
 
             <div className="mt-4">
-              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Incident Description</div>
+              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t('ticket.incidentDescription')}</div>
               <InlineEditableText
                 value={ticket.description}
                 multiline
                 onSave={(v) => {
                   update({ description: v }, 'Description updated');
-                  pushToast('Description saved', 'success');
+                  pushToast(t('ticket.descriptionSaved'), 'success');
                 }}
                 className="!px-0 text-sm leading-relaxed text-slate-600"
               />
             </div>
 
             <div className="mt-6 flex-1">
-              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Conversation</div>
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t('ticket.conversation')}</div>
               <ConversationThread ticket={ticket} />
             </div>
           </div>
@@ -195,45 +195,45 @@ export default function TicketDetailDrawer() {
             {/* Properties */}
             <section>
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                <Server size={12} /> Properties
+                <Server size={12} /> {t('ticket.properties')}
               </div>
               <div className="space-y-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Status</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.status')}</label>
                   <select
                     value={ticket.status}
                     onChange={(e) => {
                       update({ status: e.target.value as TicketStatus }, `Status changed → ${e.target.value}`);
-                      pushToast(`Status set to ${STATUS_LABELS[e.target.value as TicketStatus]}`, 'success');
+                      pushToast(t('ticket.statusSetTo', { status: t(`status.${e.target.value}`) }), 'success');
                     }}
                     className="input-base text-xs"
                   >
                     {STATUSES.map((s) => (
                       <option key={s} value={s}>
-                        {STATUS_LABELS[s]}
+                        {t(`status.${s}`)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Priority</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.priority')}</label>
                   <select
                     value={ticket.priority}
                     onChange={(e) => {
                       update({ priority: e.target.value as TicketPriority }, `Priority changed → ${e.target.value}`);
-                      pushToast(`Priority set to ${PRIORITY_LABELS[e.target.value as TicketPriority]}`, 'success');
+                      pushToast(t('ticket.prioritySetTo', { priority: t(`priority.${e.target.value}`) }), 'success');
                     }}
                     className="input-base text-xs"
                   >
                     {PRIORITIES.map((p) => (
                       <option key={p} value={p}>
-                        {PRIORITY_LABELS[p]}
+                        {t(`priority.${p}`)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Category</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.category')}</label>
                   <select
                     value={ticket.category}
                     onChange={(e) => {
@@ -243,13 +243,13 @@ export default function TicketDetailDrawer() {
                   >
                     {CATEGORIES.map((c) => (
                       <option key={c} value={c}>
-                        {c}
+                        {t(`category.${c}`)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Assignee</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.assignee')}</label>
                   <select
                     value={ticket.assigneeId ?? ''}
                     onChange={(e) => {
@@ -258,11 +258,11 @@ export default function TicketDetailDrawer() {
                         { assigneeId: e.target.value || null },
                         agent ? `Assigned to ${agent.name}` : 'Unassigned',
                       );
-                      pushToast(agent ? `Assigned to ${agent.name}` : 'Ticket unassigned', 'info');
+                      pushToast(agent ? t('ticket.assignedTo', { name: agent.name }) : t('ticket.unassignedTicket'), 'info');
                     }}
                     className="input-base text-xs"
                   >
-                    <option value="">Unassigned</option>
+                    <option value="">{t('common.unassigned')}</option>
                     {agents.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name}
@@ -271,7 +271,7 @@ export default function TicketDetailDrawer() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Assigned Team</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.assignedTeam')}</label>
                   <DraftInput
                     committed={ticket.assignedTeam}
                     onCommit={(v) => update({ assignedTeam: v }, `Team set to ${v}`)}
@@ -279,7 +279,7 @@ export default function TicketDetailDrawer() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Affected Asset / Hostname</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.affectedAsset')}</label>
                   <DraftInput
                     committed={ticket.affectedAssetId}
                     onCommit={(v) => update({ affectedAssetId: v }, `Asset set to ${v}`)}
@@ -289,7 +289,7 @@ export default function TicketDetailDrawer() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Environment</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.environment')}</label>
                   <select
                     value={ticket.environment}
                     onChange={(e) => update({ environment: e.target.value as Environment }, `Environment → ${e.target.value}`)}
@@ -303,19 +303,19 @@ export default function TicketDetailDrawer() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">SLA Remaining (minutes)</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.slaRemainingLabel')}</label>
                   <DraftInput
                     committed={String(ticket.slaRemainingMinutes)}
                     onCommit={(v) => update({ slaRemainingMinutes: Number(v) }, `SLA override → ${v}m`)}
                     type="number"
                     className="input-base font-mono text-xs tabular-nums"
                   />
-                  <p className="mt-0.5 text-[10px] text-slate-400">Target: {ticket.slaTargetMinutes}m · negative = breached</p>
+                  <p className="mt-0.5 text-[10px] text-slate-400">{t('ticket.slaTargetHint', { target: ticket.slaTargetMinutes })}</p>
                 </div>
 
                 {/* Tags */}
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600">Tags</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.tags')}</label>
                   <div className="flex flex-wrap gap-1.5">
                     {ticket.tags.map((tag) => (
                       <span
@@ -327,7 +327,7 @@ export default function TicketDetailDrawer() {
                           type="button"
                           onClick={() => useTicketStore.getState().removeTagFromTicket(ticket.id, tag)}
                           className="text-slate-400 hover:text-red-500"
-                          aria-label={`Remove tag ${tag}`}
+                          aria-label={t('ticket.removeTag', { tag })}
                         >
                           <X size={10} />
                         </button>
@@ -342,10 +342,10 @@ export default function TicketDetailDrawer() {
                       if (e.key === 'Enter' && newTag.trim()) {
                         useTicketStore.getState().addTagToTicket(ticket.id, newTag);
                         setNewTag('');
-                        pushToast('Tag added', 'success');
+                        pushToast(t('ticket.tagAdded'), 'success');
                       }
                     }}
-                    placeholder="Add tag + Enter"
+                    placeholder={t('ticket.addTagPlaceholder')}
                     className="input-base mt-1.5 text-xs"
                   />
                 </div>
@@ -356,7 +356,7 @@ export default function TicketDetailDrawer() {
             <section>
               <div className="mb-2 flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  <ListChecks size={12} /> Remediation Checklist
+                  <ListChecks size={12} /> {t('ticket.remediationChecklist')}
                 </div>
                 <span className="text-[11px] tabular-nums text-slate-400">
                   {doneCount}/{ticket.subtasks.length}
@@ -369,7 +369,7 @@ export default function TicketDetailDrawer() {
                       type="button"
                       onClick={() => useTicketStore.getState().toggleSubtask(ticket.id, st.id)}
                       className="text-slate-400 transition-colors hover:text-indigo-600"
-                      aria-label={st.completed ? 'Mark incomplete' : 'Mark complete'}
+                      aria-label={st.completed ? t('ticket.markIncomplete') : t('ticket.markComplete')}
                     >
                       {st.completed ? <CheckSquare size={15} className="text-emerald-600" /> : <Square size={15} />}
                     </button>
@@ -381,7 +381,7 @@ export default function TicketDetailDrawer() {
                       type="button"
                       onClick={() => useTicketStore.getState().removeSubtask(ticket.id, st.id)}
                       className="opacity-0 transition-opacity group-hover:opacity-100"
-                      aria-label="Remove subtask"
+                      aria-label={t('ticket.removeSubtask')}
                     >
                       <Trash2 size={12} className="text-slate-400 hover:text-red-500" />
                     </button>
@@ -400,7 +400,7 @@ export default function TicketDetailDrawer() {
                       setNewSubtask('');
                     }
                   }}
-                  placeholder="Add subtask + Enter"
+                  placeholder={t('ticket.addSubtaskPlaceholder')}
                   className="input-base text-xs"
                 />
               </div>
@@ -414,12 +414,12 @@ export default function TicketDetailDrawer() {
               )}
             >
               <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                Root Cause / Resolution Notes
+                {t('ticket.resolutionTitle')}
               </div>
               <DraftTextarea
                 committed={ticket.resolutionNotes}
                 onCommit={(v) => update({ resolutionNotes: v }, 'Resolution notes updated')}
-                placeholder="Document root cause, fix, and prevention steps…"
+                placeholder={t('ticket.resolutionPlaceholder')}
                 className="input-base resize-y text-xs"
               />
             </section>
@@ -427,7 +427,7 @@ export default function TicketDetailDrawer() {
             {/* Audit trail */}
             <section>
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                <History size={12} /> Audit Trail
+                <History size={12} /> {t('ticket.auditTrail')}
               </div>
               <div className="space-y-2">
                 {[...ticket.auditLogs].reverse().map((log) => (
@@ -436,12 +436,12 @@ export default function TicketDetailDrawer() {
                     <div>
                       <div className="text-slate-600">{log.actionSummary}</div>
                       <div className="text-slate-400">
-                        {log.actorName} · {formatDistanceToNow(new Date(log.timestamp), { addSuffix: true })}
+                        {log.actorName} · {formatRelativeTime(new Date(log.timestamp))}
                       </div>
                     </div>
                   </div>
                 ))}
-                {ticket.auditLogs.length === 0 && <div className="text-[11px] italic text-slate-400">No audit entries yet.</div>}
+                {ticket.auditLogs.length === 0 && <div className="text-[11px] italic text-slate-400">{t('ticket.noAuditEntries')}</div>}
               </div>
             </section>
           </div>

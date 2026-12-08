@@ -13,6 +13,8 @@ import type {
   UserBase,
   UserProfile,
 } from '../types/ticketing';
+import i18n from '../i18n';
+import { localizeDemoText } from '../i18n/demoContent';
 
 // ---- GraphQL enum <-> frontend enum mapping ----
 
@@ -48,7 +50,7 @@ const PRIORITY_REVERSE: Record<TicketPriority, string> = {
   low: 'LOW',
 };
 
-const CATEGORY_MAP: Record<string, TicketCategory> = {
+export const CATEGORY_MAP: Record<string, TicketCategory> = {
   INFRASTRUCTURE_CLOUD: 'Infrastructure & Cloud',
   IDENTITY_IAM: 'Identity & IAM',
   NETWORK_VPN: 'Network & VPN',
@@ -216,8 +218,8 @@ export function mapTicket(t: GqlTicket): EnterpriseTicket {
     id: t.ticketNumber || t.id,
     // Mutations address tickets by their server UUID, not the display number.
     serverId: t.id,
-    subject: t.subject,
-    description: t.description,
+    subject: localizeDemoText(t.subject, i18n.language),
+    description: localizeDemoText(t.description, i18n.language),
     status: STATUS_MAP[t.status] ?? 'open',
     priority: PRIORITY_MAP[t.priority] ?? 'medium',
     category: CATEGORY_MAP[t.category] ?? 'Enterprise SaaS',

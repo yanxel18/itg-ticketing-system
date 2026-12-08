@@ -1,11 +1,13 @@
 import { clsx } from 'clsx';
 import { AlertOctagon, Flame, Gauge, TimerReset } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
 
 export default function KpiOverviewBar() {
   const tickets = useTicketStore((s) => s.tickets);
   const slaThreshold = useTicketStore((s) => s.slaAtRiskThresholdMinutes);
   const setSlaThreshold = useTicketStore((s) => s.setSlaThreshold);
+  const { t } = useTranslation();
 
   const active = tickets.filter((t) => t.status !== 'resolved' && t.status !== 'closed');
   const criticalCount = active.filter((t) => t.priority === 'critical').length;
@@ -32,30 +34,30 @@ export default function KpiOverviewBar() {
 
   const cards = [
     {
-      label: 'Open & Active Tickets',
+      label: t('queue.open'),
       value: String(active.length),
-      sub: `${criticalCount} Critical · ${highCount} High`,
+      sub: `${criticalCount} ${t('priority.critical')} · ${highCount} ${t('priority.high')}`,
       icon: Flame,
       accent: 'text-indigo-600 bg-indigo-50',
     },
     {
-      label: 'SLA Compliance',
+      label: t('queue.slaCompliance'),
       value: `${slaCompliance}%`,
-      sub: `${breached} active ticket(s) past target`,
+      sub: t('queue.activeTicketsMeetTarget', { count: breached }),
       icon: Gauge,
       accent: slaCompliance >= 80 ? 'text-emerald-600 bg-emerald-50' : 'text-red-600 bg-red-50',
     },
     {
-      label: 'Avg First Response',
+      label: t('queue.avgFirstResponse'),
       value: `${avgFirstResponse}m`,
-      sub: 'Mean time to first agent reply',
+      sub: t('queue.meanFirstReply'),
       icon: TimerReset,
       accent: 'text-sky-600 bg-sky-50',
     },
     {
-      label: 'Escalated Incidents',
+      label: t('queue.escalatedIncidents'),
       value: String(escalated),
-      sub: 'Currently in war-room / escalation',
+      sub: t('queue.currentlyInWarRoom'),
       icon: AlertOctagon,
       accent: 'text-red-600 bg-red-50',
     },
@@ -78,7 +80,7 @@ export default function KpiOverviewBar() {
 
       <div className="col-span-2 rounded-lg border border-slate-200 bg-white p-3.5 xl:col-span-1">
         <label htmlFor="sla-threshold" className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
-          SLA At-Risk Threshold
+          {t('queue.slaAtRisk')}
         </label>
         <div className="mt-1.5 flex items-center gap-2">
           <input
@@ -89,10 +91,10 @@ export default function KpiOverviewBar() {
             onChange={(e) => setSlaThreshold(Number(e.target.value))}
             className="input-base w-24 font-mono tabular-nums"
           />
-          <span className="text-xs text-slate-500">minutes</span>
+          <span className="text-xs text-slate-500">{t('common.minutes')}</span>
         </div>
         <p className="mt-1 text-[11px] leading-snug text-slate-400">
-          Tickets with less remaining SLA are highlighted amber/red in the queue.
+          {t('queue.slaHint')}
         </p>
       </div>
     </div>

@@ -9,6 +9,7 @@ import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { localizedBadRequest, localizedNotFound } from '../common/localized-errors';
 
 /**
  * Renders {{placeholder}} templates. Unknown placeholders are left as-is
@@ -178,7 +179,7 @@ export class NotificationsService implements OnModuleInit {
     if (input.host !== undefined) data.host = input.host.trim();
     if (input.port !== undefined) {
       if (!Number.isInteger(input.port) || input.port < 1 || input.port > 65535) {
-        throw new BadRequestException('Port must be between 1 and 65535');
+        localizedBadRequest('PORT_RANGE');
       }
       data.port = input.port;
     }
@@ -190,9 +191,7 @@ export class NotificationsService implements OnModuleInit {
         process.env.NODE_ENV === 'production' &&
         !process.env.SMTP_ENC_KEY
       ) {
-        throw new BadRequestException(
-          'SMTP_ENC_KEY must be set before storing an SMTP password in production',
-        );
+        localizedBadRequest('SMTP_ENC_KEY_REQUIRED');
       }
       // Empty string clears the password; omitting keeps the current one.
       data.passwordEnc = input.password ? encryptSecret(input.password) : '';
@@ -237,7 +236,7 @@ export class NotificationsService implements OnModuleInit {
     input: { subject?: string; body?: string; enabled?: boolean },
   ) {
     const template = await this.prisma.emailTemplate.findUnique({ where: { id } });
-    if (!template) throw new NotFoundException(`Template ${id} not found`);
+    if (!template) localizedNotFound('TEMPLATE_NOT_FOUND', { id });
     return this.prisma.emailTemplate.update({
       where: { id },
       data: {

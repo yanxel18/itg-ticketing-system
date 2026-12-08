@@ -7,13 +7,14 @@ import {
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { BCRYPT_ROUNDS } from '../auth/auth.service';
+import { localizedBadRequest, localizedConflict, localizedNotFound } from '../common/localized-errors';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Shared password policy (security audit v2 #5): minimum 8 characters. */
 export function assertStrongPassword(password: string | undefined): void {
   if ((password ?? '').length < 8) {
-    throw new BadRequestException('Password must be at least 8 characters');
+    localizedBadRequest('PASSWORD_MIN');
   }
 }
 
@@ -44,12 +45,10 @@ async function guardWrite<T>(op: () => Promise<T>): Promise<T> {
     if (err?.code === 'P2002') {
       const target: string[] = err?.meta?.target ?? [];
       const field = target.join(', ') || 'value';
-      throw new ConflictException(`${field} already exists`);
+      localizedConflict('FIELD_EXISTS', { field });
     }
     if (err?.code === 'P2003') {
-      throw new ConflictException(
-        'User has related records (tickets, comments, or audit logs). Deactivate the account instead of deleting it.',
-      );
+      localizedConflict('USER_HAS_RECORDS');
     }
     throw err;
   }
@@ -80,18 +79,18 @@ export class UsersService {
   async create(fields: UserUpsertFields) {
     const cleanEmail = (fields.email ?? '').trim().toLowerCase();
     if (!EMAIL_RE.test(cleanEmail)) {
-      throw new BadRequestException('A valid email address is required');
+      localizedBadRequest('EMAIL_INVALID');
     }
     assertStrongPassword(fields.password);
     if (!(fields.name ?? '').trim()) {
-      throw new BadRequestException('Full name is required');
+      localizedBadRequest('FULLNAME_REQUIRED');
     }
     const existing = await this.prisma.user.findUnique({ where: { email: cleanEmail } });
-    if (existing) throw new ConflictException('Email already registered');
+    if (existing) localizedConflict('EMAIL_REGISTERED');
     const username = normalizeUsername(fields.username);
     if (username) {
       const clash = await this.prisma.user.findUnique({ where: { username } });
-      if (clash) throw new ConflictException('Username already taken');
+      if (clash) localizedConflict('USERNAME_TAKEN');
     }
     const passwordHash = await bcrypt.hash(fields.password!, BCRYPT_ROUNDS);
     return guardWrite(() =>
@@ -111,16 +110,16 @@ export class UsersService {
 
   async update(id: string, data: UserUpsertFields) {
     const existing = await this.prisma.user.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException(`User ${id} not found`);
+    if (!existing) localizedNotFound('USER_NOT_FOUND', { id });
     const payload: any = {};
     if (data.email !== undefined) {
       const cleanEmail = data.email.trim().toLowerCase();
       if (!EMAIL_RE.test(cleanEmail)) {
-        throw new BadRequestException('A valid email address is required');
+        localizedBadRequest('EMAIL_INVALID');
       }
       if (cleanEmail !== existing.email) {
         const clash = await this.prisma.user.findUnique({ where: { email: cleanEmail } });
-        if (clash) throw new ConflictException('Email already registered');
+        if (clash) localizedConflict('EMAIL_REGISTERED');
       }
       payload.email = cleanEmail;
     }
@@ -128,12 +127,12 @@ export class UsersService {
       const username = normalizeUsername(data.username);
       if (username && username !== existing.username) {
         const clash = await this.prisma.user.findUnique({ where: { username } });
-        if (clash) throw new ConflictException('Username already taken');
+        if (clash) localizedConflict('USERNAME_TAKEN');
       }
       payload.username = username;
     }
     if (data.name !== undefined) {
-      if (!data.name.trim()) throw new BadRequestException('Full name is required');
+      if (!data.name.trim()) localizedBadRequest('FULLNAME_REQUIRED');
       payload.name = data.name.trim();
     }
     if (data.title !== undefined) payload.title = data.title;
@@ -149,7 +148,7 @@ export class UsersService {
 
   async remove(id: string) {
     const existing = await this.prisma.user.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException(`User ${id} not found`);
+    if (!existing) localizedNotFound('USER_NOT_FOUND', { id });
     await guardWrite(() => this.prisma.user.delete({ where: { id } }));
     return true;
   }

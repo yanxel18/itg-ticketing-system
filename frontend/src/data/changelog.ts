@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.15',
+    date: '2026-12-08',
+    title: 'English / Japanese localization',
+    items: [
+      { type: 'added', text: 'Language switcher (EN / 日本語) in the sidebar — every view, toast, and API error message is translated; your choice is remembered.' },
+      { type: 'added', text: 'Japanese demo ticket subjects and locale-aware relative timestamps (e.g. "2日前").' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.14',
     date: '2026-12-08',
     title: 'Dark & light theme',

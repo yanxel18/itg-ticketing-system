@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { clsx } from 'clsx';
 import { MessageSquare, Tag as TagIcon } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore, selectFilteredTickets } from '../../store/useTicketStore';
-import { PRIORITY_LABELS, STATUS_LABELS, type TicketPriority, type TicketStatus } from '../../types/ticketing';
+import { type TicketPriority, type TicketStatus } from '../../types/ticketing';
 
 const PRIORITY_STYLES: Record<TicketPriority, string> = {
   critical: 'bg-red-50 text-red-700 border-red-200',
@@ -29,6 +30,7 @@ function StatusPills({
   statusPills: 'all' | TicketStatus[];
   setStatusPills: (pills: 'all' | TicketStatus[]) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-wrap gap-1">
       <button
@@ -41,7 +43,7 @@ function StatusPills({
             : 'border-slate-200 text-slate-500 hover:border-slate-300',
         )}
       >
-        All
+        {t('queue.all')}
       </button>
       {PILL_STATUSES.map((s) => (
         <button
@@ -59,7 +61,7 @@ function StatusPills({
               : 'border-slate-200 text-slate-500 hover:border-slate-300',
           )}
         >
-          {STATUS_LABELS[s]}
+          {t(`status.${s}`)}
         </button>
       ))}
     </div>
@@ -67,6 +69,7 @@ function StatusPills({
 }
 
 function SlaBadge({ minutes }: { minutes: number }) {
+  const { t } = useTranslation();
   const breached = minutes < 0;
   const abs = Math.abs(minutes);
   const label = breached ? `-${abs}m` : `${abs}m`;
@@ -80,7 +83,7 @@ function SlaBadge({ minutes }: { minutes: number }) {
             ? 'border-amber-300 bg-amber-50 text-amber-700'
             : 'border-emerald-200 bg-emerald-50 text-emerald-700',
       )}
-      title={breached ? 'SLA breached' : 'SLA remaining'}
+      title={breached ? t('ticket.slaBreached') : t('ticket.slaRemaining')}
     >
       {label}
     </span>
@@ -104,6 +107,7 @@ export default function TicketQueueTable() {
 
   const [bulkTag, setBulkTag] = useState('');
   const [bulkNote, setBulkNote] = useState('');
+  const { t } = useTranslation();
 
   const allSelected = tickets.length > 0 && tickets.every((t) => bulkSelection.includes(t.id));
 
@@ -111,7 +115,7 @@ export default function TicketQueueTable() {
     <div className="px-4 pb-4">
       {bulkSelection.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2">
-          <span className="text-xs font-medium text-indigo-800">{bulkSelection.length} selected</span>
+          <span className="text-xs font-medium text-indigo-800">{t('queue.selectedCount', { count: bulkSelection.length })}</span>
           <div className="flex items-center gap-1.5">
             <TagIcon size={13} className="text-indigo-500" />
             <input
@@ -124,7 +128,7 @@ export default function TicketQueueTable() {
                   setBulkTag('');
                 }
               }}
-              placeholder="Bulk tag…"
+              placeholder={t('queue.bulkTag')}
               className="input-base !w-32 !py-1 text-xs"
             />
           </div>
@@ -140,12 +144,12 @@ export default function TicketQueueTable() {
                   setBulkNote('');
                 }
               }}
-              placeholder="Bulk internal note (Enter to apply to all selected)…"
+              placeholder={t('queue.bulkNote')}
               className="input-base !py-1 text-xs"
             />
           </div>
           <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setBulkSelection([])}>
-            Clear
+            {t('queue.clear')}
           </button>
         </div>
       )}
@@ -157,7 +161,7 @@ export default function TicketQueueTable() {
             type="text"
             value={filters.idSubject}
             onChange={(e) => setColumnFilter('idSubject', e.target.value)}
-            placeholder="Filter ID / subject…"
+            placeholder={t('queue.filterIdSubject')}
             className="input-base text-xs"
           />
           <div className="flex gap-2">
@@ -165,14 +169,14 @@ export default function TicketQueueTable() {
               type="text"
               value={filters.requesterDept}
               onChange={(e) => setColumnFilter('requesterDept', e.target.value)}
-              placeholder="Requester / dept…"
+              placeholder={t('queue.filterRequesterDept')}
               className="input-base min-w-0 flex-1 text-xs"
             />
             <input
               type="text"
               value={filters.assetEnv}
               onChange={(e) => setColumnFilter('assetEnv', e.target.value)}
-              placeholder="Asset / env…"
+              placeholder={t('queue.filterAssetEnv')}
               className="input-base min-w-0 flex-1 text-xs"
             />
           </div>
@@ -180,43 +184,43 @@ export default function TicketQueueTable() {
         </div>
 
         <div className="space-y-2">
-          {tickets.map((t) => {
-            const assignee = agents.find((a) => a.id === t.assigneeId);
+          {tickets.map((ticket) => {
+            const assignee = agents.find((a) => a.id === ticket.assigneeId);
             const atRisk =
-              t.status !== 'resolved' && t.status !== 'closed' && t.slaRemainingMinutes <= threshold;
+              ticket.status !== 'resolved' && ticket.status !== 'closed' && ticket.slaRemainingMinutes <= threshold;
             return (
               <button
-                key={t.id}
+                key={ticket.id}
                 type="button"
-                onClick={() => selectTicket(t.id)}
+                onClick={() => selectTicket(ticket.id)}
                 className={clsx(
                   'block w-full rounded-lg border border-slate-200 bg-white p-3 text-left transition-colors hover:bg-slate-50',
                   atRisk && 'border-amber-200 bg-amber-50/40',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-indigo-700">{t.id}</span>
+                  <span className="font-mono text-xs font-semibold text-indigo-700">{ticket.id}</span>
                   <div className="flex items-center gap-1.5">
-                    {t.status !== 'resolved' && t.status !== 'closed' && <SlaBadge minutes={t.slaRemainingMinutes} />}
-                    <span className={clsx('rounded-md border px-1.5 py-0.5 text-[10px] font-medium', PRIORITY_STYLES[t.priority])}>
-                      {PRIORITY_LABELS[t.priority]}
+                    {ticket.status !== 'resolved' && ticket.status !== 'closed' && <SlaBadge minutes={ticket.slaRemainingMinutes} />}
+                    <span className={clsx('rounded-md border px-1.5 py-0.5 text-[10px] font-medium', PRIORITY_STYLES[ticket.priority])}>
+                      {t(`priority.${ticket.priority}`)}
                     </span>
-                    <span className={clsx('rounded-full border px-2 py-0.5 text-[10px] font-medium', STATUS_STYLES[t.status])}>
-                      {STATUS_LABELS[t.status]}
+                    <span className={clsx('rounded-full border px-2 py-0.5 text-[10px] font-medium', STATUS_STYLES[ticket.status])}>
+                      {t(`status.${ticket.status}`)}
                     </span>
                   </div>
                 </div>
-                <div className="mt-1 truncate text-sm font-medium text-slate-800">{t.subject}</div>
+                <div className="mt-1 truncate text-sm font-medium text-slate-800">{ticket.subject}</div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400">
                   <span className="inline-flex items-center gap-1">
                     <span className="flex h-4 w-4 items-center justify-center rounded-full bg-slate-200 text-[8px] font-semibold text-slate-600">
-                      {t.requester.avatarInitials}
+                      {ticket.requester.avatarInitials}
                     </span>
-                    {t.requester.name}
+                    {ticket.requester.name}
                   </span>
-                  <span>{t.assignedTeam}</span>
-                  <span>{assignee ? assignee.name : 'Unassigned'}</span>
-                  {t.tags.map((tag) => (
+                  <span>{ticket.assignedTeam}</span>
+                  <span>{assignee ? assignee.name : t('common.unassigned')}</span>
+                  {ticket.tags.map((tag) => (
                     <span key={tag} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
                       #{tag}
                     </span>
@@ -227,7 +231,7 @@ export default function TicketQueueTable() {
           })}
           {tickets.length === 0 && (
             <div className="rounded-lg border border-slate-200 bg-white px-3 py-10 text-center text-sm text-slate-400">
-              No tickets match the current filters.
+              {t('queue.noMatches')}
             </div>
           )}
         </div>
@@ -239,21 +243,21 @@ export default function TicketQueueTable() {
             type="text"
             value={filters.idSubject}
             onChange={(e) => setColumnFilter('idSubject', e.target.value)}
-            placeholder="Filter ID / subject…"
+            placeholder={t('queue.filterIdSubject')}
             className="input-base w-48 !py-1 text-xs"
           />
           <input
             type="text"
             value={filters.requesterDept}
             onChange={(e) => setColumnFilter('requesterDept', e.target.value)}
-            placeholder="Filter requester / dept…"
+            placeholder={t('queue.filterRequester')}
             className="input-base w-48 !py-1 text-xs"
           />
           <input
             type="text"
             value={filters.assetEnv}
             onChange={(e) => setColumnFilter('assetEnv', e.target.value)}
-            placeholder="Asset / env…"
+            placeholder={t('queue.filterAssetEnv')}
             className="input-base w-32 !py-1 text-xs"
           />
           <StatusPills statusPills={filters.statusPills} setStatusPills={setStatusPills} />
@@ -268,25 +272,25 @@ export default function TicketQueueTable() {
                     checked={allSelected}
                     onChange={() => setBulkSelection(allSelected ? [] : tickets.map((t) => t.id))}
                     className="h-3.5 w-3.5 rounded border-slate-300 accent-indigo-600"
-                    aria-label="Select all"
+                    aria-label={t('queue.selectAll')}
                   />
                 </th>
-                <th className="px-3 py-2 font-medium">Ticket</th>
-                <th className="px-3 py-2 font-medium">Priority</th>
-                <th className="px-3 py-2 font-medium">Requester</th>
-                <th className="px-3 py-2 font-medium">Assignment</th>
+                <th className="px-3 py-2 font-medium">{t('queue.ticket')}</th>
+                <th className="px-3 py-2 font-medium">{t('common.priority')}</th>
+                <th className="px-3 py-2 font-medium">{t('common.requester')}</th>
+                <th className="px-3 py-2 font-medium">{t('queue.assignment')}</th>
                 <th className="px-3 py-2 font-medium">SLA</th>
-                <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 font-medium">{t('common.status')}</th>
               </tr>
             </thead>
           <tbody>
-            {tickets.map((t) => {
-              const assignee = agents.find((a) => a.id === t.assigneeId);
-              const atRisk = t.status !== 'resolved' && t.status !== 'closed' && t.slaRemainingMinutes <= threshold;
+            {tickets.map((ticket) => {
+              const assignee = agents.find((a) => a.id === ticket.assigneeId);
+              const atRisk = ticket.status !== 'resolved' && ticket.status !== 'closed' && ticket.slaRemainingMinutes <= threshold;
               return (
                 <tr
-                  key={t.id}
-                  onClick={() => selectTicket(t.id)}
+                  key={ticket.id}
+                  onClick={() => selectTicket(ticket.id)}
                   className={clsx(
                     'cursor-pointer border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50',
                     atRisk && 'bg-amber-50/40',
@@ -295,19 +299,19 @@ export default function TicketQueueTable() {
                   <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                     <input
                       type="checkbox"
-                      checked={bulkSelection.includes(t.id)}
-                      onChange={() => toggleBulkSelection(t.id)}
+                      checked={bulkSelection.includes(ticket.id)}
+                      onChange={() => toggleBulkSelection(ticket.id)}
                       className="h-3.5 w-3.5 rounded border-slate-300 accent-indigo-600"
-                      aria-label={`Select ${t.id}`}
+                      aria-label={t('queue.selectTicket', { id: ticket.id })}
                     />
                   </td>
                   <td className="max-w-md px-3 py-2.5">
-                    <div className="font-mono text-xs font-semibold text-indigo-700">{t.id}</div>
-                    <div className="truncate text-sm font-medium text-slate-800">{t.subject}</div>
-                    <div className="truncate text-xs text-slate-400">{t.description}</div>
-                    {t.tags.length > 0 && (
+                    <div className="font-mono text-xs font-semibold text-indigo-700">{ticket.id}</div>
+                    <div className="truncate text-sm font-medium text-slate-800">{ticket.subject}</div>
+                    <div className="truncate text-xs text-slate-400">{ticket.description}</div>
+                    {ticket.tags.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
-                        {t.tags.map((tag) => (
+                        {ticket.tags.map((tag) => (
                           <span key={tag} className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
                             #{tag}
                           </span>
@@ -316,35 +320,35 @@ export default function TicketQueueTable() {
                     )}
                   </td>
                   <td className="px-3 py-2.5">
-                    <span className={clsx('inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium', PRIORITY_STYLES[t.priority])}>
-                      {PRIORITY_LABELS[t.priority]}
+                    <span className={clsx('inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium', PRIORITY_STYLES[ticket.priority])}>
+                      {t(`priority.${ticket.priority}`)}
                     </span>
                   </td>
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2">
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-semibold text-slate-600">
-                        {t.requester.avatarInitials}
+                        {ticket.requester.avatarInitials}
                       </span>
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-medium text-slate-700">{t.requester.name}</div>
-                        <div className="truncate text-[11px] text-slate-400">{t.requester.department}</div>
+                        <div className="truncate text-xs font-medium text-slate-700">{ticket.requester.name}</div>
+                        <div className="truncate text-[11px] text-slate-400">{ticket.requester.department}</div>
                       </div>
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
-                    <div className="text-xs text-slate-700">{t.assignedTeam}</div>
-                    <div className="text-[11px] text-slate-400">{assignee ? assignee.name : 'Unassigned'}</div>
+                    <div className="text-xs text-slate-700">{ticket.assignedTeam}</div>
+                    <div className="text-[11px] text-slate-400">{assignee ? assignee.name : t('common.unassigned')}</div>
                   </td>
                   <td className="px-3 py-2.5">
-                    {t.status === 'resolved' || t.status === 'closed' ? (
+                    {ticket.status === 'resolved' || ticket.status === 'closed' ? (
                       <span className="text-[11px] text-slate-400">—</span>
                     ) : (
-                      <SlaBadge minutes={t.slaRemainingMinutes} />
+                      <SlaBadge minutes={ticket.slaRemainingMinutes} />
                     )}
                   </td>
                   <td className="px-3 py-2.5">
-                    <span className={clsx('inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium', STATUS_STYLES[t.status])}>
-                      {STATUS_LABELS[t.status]}
+                    <span className={clsx('inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium', STATUS_STYLES[ticket.status])}>
+                      {t(`status.${ticket.status}`)}
                     </span>
                   </td>
                 </tr>
@@ -353,7 +357,7 @@ export default function TicketQueueTable() {
             {tickets.length === 0 && (
               <tr>
                 <td colSpan={7} className="px-3 py-10 text-center text-sm text-slate-400">
-                  No tickets match the current filters.
+                  {t('queue.noMatches')}
                 </td>
               </tr>
             )}

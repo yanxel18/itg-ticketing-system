@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { KeyRound, Pencil, Plus, Power, Trash2, Users as UsersIcon, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
 import {
   USER_BASES,
@@ -8,10 +9,10 @@ import {
   type UserUpsertInput,
 } from '../../types/ticketing';
 
-const ROLES: { value: NonNullable<UserUpsertInput['role']>; label: string }[] = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'agent', label: 'Agent' },
-  { value: 'requester', label: 'Requester' },
+const ROLES: { value: NonNullable<UserUpsertInput['role']>; labelKey: string }[] = [
+  { value: 'admin', labelKey: 'users.roleAdmin' },
+  { value: 'agent', labelKey: 'users.roleAgent' },
+  { value: 'requester', labelKey: 'users.roleRequester' },
 ];
 
 interface UserDraft extends UserUpsertInput {
@@ -54,6 +55,7 @@ export default function UserManagementView() {
   const updateUser = useTicketStore((s) => s.updateUser);
   const deleteUser = useTicketStore((s) => s.deleteUser);
   const pushToast = useTicketStore((s) => s.pushToast);
+  const { t } = useTranslation();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -76,15 +78,15 @@ export default function UserManagementView() {
 
   const save = async () => {
     if (!draft.email?.trim() || !draft.name?.trim()) {
-      pushToast('Email and full name are required', 'error');
+      pushToast(t('users.emailNameRequired'), 'error');
       return;
     }
     if (!editingId && draft.password.length < 8) {
-      pushToast('Password must be at least 8 characters', 'error');
+      pushToast(t('users.passwordTooShort'), 'error');
       return;
     }
     if (editingId && draft.password && draft.password.length < 8) {
-      pushToast('Password must be at least 8 characters', 'error');
+      pushToast(t('users.passwordTooShort'), 'error');
       return;
     }
     setBusy(true);
@@ -97,10 +99,10 @@ export default function UserManagementView() {
       };
       if (editingId) {
         await updateUser(editingId, password ? { ...clean, password } : clean);
-        pushToast('User updated', 'success');
+        pushToast(t('users.userUpdated'), 'success');
       } else {
         await createUser({ ...clean, password });
-        pushToast('User created', 'success');
+        pushToast(t('users.userCreated'), 'success');
       }
       setModalOpen(false);
     } catch {
@@ -114,7 +116,7 @@ export default function UserManagementView() {
     setBusy(true);
     try {
       await updateUser(u.id, { active: !u.active });
-      pushToast(u.active ? 'User deactivated' : 'User reactivated', 'success');
+      pushToast(u.active ? t('users.userDeactivated') : t('users.userReactivated'), 'success');
     } catch {
       // toast already shown
     } finally {
@@ -123,16 +125,16 @@ export default function UserManagementView() {
   };
 
   const resetPassword = async (u: ManagedUser) => {
-    const password = window.prompt(`New password for ${u.name} (min 8 characters):`);
+    const password = window.prompt(t('users.passwordResetPrompt', { name: u.name }));
     if (password === null) return;
     if (password.length < 8) {
-      pushToast('Password must be at least 8 characters', 'error');
+      pushToast(t('users.passwordTooShort'), 'error');
       return;
     }
     setBusy(true);
     try {
       await updateUser(u.id, { password });
-      pushToast('Password reset', 'success');
+      pushToast(t('users.passwordResetDone'), 'success');
     } catch {
       // toast already shown
     } finally {
@@ -141,11 +143,11 @@ export default function UserManagementView() {
   };
 
   const remove = async (u: ManagedUser) => {
-    if (!window.confirm(`Delete user ${u.name} (${u.email})? This cannot be undone.`)) return;
+    if (!window.confirm(t('users.deleteConfirm', { name: u.name, email: u.email }))) return;
     setBusy(true);
     try {
       await deleteUser(u.id);
-      pushToast('User deleted', 'success');
+      pushToast(t('users.userDeleted'), 'success');
     } catch {
       // toast already shown
     } finally {
@@ -156,10 +158,10 @@ export default function UserManagementView() {
   if (!connected || !isAdmin) {
     return (
       <div className="mx-4 rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-800">
-        <div className="mb-1 font-semibold">User management unavailable</div>
+        <div className="mb-1 font-semibold">{t('users.unavailableTitle')}</div>
         {connected
-          ? 'Your account does not have the user.manage permission. Sign in with an administrator account to manage users.'
-          : 'User accounts are stored in the database. Sign in to the API (top right) to manage users.'}
+          ? t('users.noPermission')
+          : t('users.offlineHint')}
       </div>
     );
   }
@@ -170,13 +172,13 @@ export default function UserManagementView() {
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div className="flex items-center gap-2">
             <UsersIcon size={15} className="text-indigo-600" />
-            <h2 className="text-sm font-semibold text-slate-900">User Accounts</h2>
+            <h2 className="text-sm font-semibold text-slate-900">{t('users.accounts')}</h2>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
               {users.length}
             </span>
           </div>
           <button type="button" className="btn-secondary !py-1 text-xs" onClick={startNew} disabled={busy}>
-            <Plus size={12} /> New User
+            <Plus size={12} /> {t('users.newUser')}
           </button>
         </div>
 
@@ -184,13 +186,13 @@ export default function UserManagementView() {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400">
-                <th className="px-4 py-2 font-semibold">User</th>
-                <th className="px-4 py-2 font-semibold">Username</th>
-                <th className="px-4 py-2 font-semibold">Email</th>
-                <th className="px-4 py-2 font-semibold">Base</th>
-                <th className="px-4 py-2 font-semibold">Role</th>
-                <th className="px-4 py-2 font-semibold">Status</th>
-                <th className="px-4 py-2 text-right font-semibold">Actions</th>
+                <th className="px-4 py-2 font-semibold">{t('users.colUser')}</th>
+                <th className="px-4 py-2 font-semibold">{t('users.colUsername')}</th>
+                <th className="px-4 py-2 font-semibold">{t('common.email')}</th>
+                <th className="px-4 py-2 font-semibold">{t('users.base')}</th>
+                <th className="px-4 py-2 font-semibold">{t('common.role')}</th>
+                <th className="px-4 py-2 font-semibold">{t('common.status')}</th>
+                <th className="px-4 py-2 text-right font-semibold">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -210,23 +212,23 @@ export default function UserManagementView() {
                   <td className="px-4 py-2.5 capitalize text-slate-600">{u.role}</td>
                   <td className="px-4 py-2.5">
                     {u.active ? (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Active</span>
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">{t('users.active')}</span>
                     ) : (
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">Inactive</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">{t('users.inactive')}</span>
                     )}
                   </td>
                   <td className="px-4 py-2.5">
                     <div className="flex justify-end gap-1">
-                      <button type="button" className="btn-secondary !px-1.5 !py-1" title="Edit user" onClick={() => startEdit(u)} disabled={busy}>
+                      <button type="button" className="btn-secondary !px-1.5 !py-1" title={t('users.editUserAria')} onClick={() => startEdit(u)} disabled={busy}>
                         <Pencil size={12} />
                       </button>
-                      <button type="button" className="btn-secondary !px-1.5 !py-1" title="Reset password" onClick={() => void resetPassword(u)} disabled={busy}>
+                      <button type="button" className="btn-secondary !px-1.5 !py-1" title={t('users.resetPasswordTitle')} onClick={() => void resetPassword(u)} disabled={busy}>
                         <KeyRound size={12} />
                       </button>
                       <button
                         type="button"
                         className="btn-secondary !px-1.5 !py-1"
-                        title={u.active ? 'Deactivate user' : 'Reactivate user'}
+                        title={u.active ? t('users.deactivateTitle') : t('users.reactivateTitle')}
                         onClick={() => void toggleActive(u)}
                         disabled={busy}
                       >
@@ -235,7 +237,7 @@ export default function UserManagementView() {
                       <button
                         type="button"
                         className="btn-secondary !px-1.5 !py-1 !text-rose-600"
-                        title="Delete user"
+                        title={t('users.deleteUserTitle')}
                         onClick={() => void remove(u)}
                         disabled={busy}
                       >
@@ -248,7 +250,7 @@ export default function UserManagementView() {
               {users.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
-                    No user accounts found.
+                    {t('users.noUsers')}
                   </td>
                 </tr>
               )}
@@ -262,12 +264,12 @@ export default function UserManagementView() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={editingId ? 'Edit user' : 'Create user'}
+          aria-label={editingId ? t('users.editUser') : t('users.newUser')}
         >
           <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">{editingId ? 'Edit User' : 'New User'}</h2>
-              <button type="button" aria-label="Close" onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+              <h2 className="text-sm font-semibold text-slate-900">{editingId ? t('users.editUser') : t('users.newUser')}</h2>
+              <button type="button" aria-label={t('common.close')} onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-600">
                 <X size={16} />
               </button>
             </div>
@@ -280,7 +282,7 @@ export default function UserManagementView() {
             >
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-name">Full Name *</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-name">{t('common.name')} *</label>
                   <input
                     id="um-name"
                     type="text"
@@ -292,7 +294,7 @@ export default function UserManagementView() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-username">
-                    Username <span className="font-normal text-slate-400">(GID, e.g. jt0191340)</span>
+                    {t('users.colUsername')} <span className="font-normal text-slate-400">{t('users.usernameHint')}</span>
                   </label>
                   <input
                     id="um-username"
@@ -304,7 +306,7 @@ export default function UserManagementView() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-email">Email *</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-email">{t('common.email')} *</label>
                   <input
                     id="um-email"
                     type="email"
@@ -315,7 +317,7 @@ export default function UserManagementView() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-title">Job Title</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-title">{t('users.title')}</label>
                   <input
                     id="um-title"
                     type="text"
@@ -325,7 +327,7 @@ export default function UserManagementView() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-base">Base</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-base">{t('users.base')}</label>
                   <select
                     id="um-base"
                     value={draft.base ?? 'JTY'}
@@ -338,7 +340,7 @@ export default function UserManagementView() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-role">Role</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-role">{t('common.role')}</label>
                   <select
                     id="um-role"
                     value={draft.role ?? 'agent'}
@@ -346,16 +348,16 @@ export default function UserManagementView() {
                     className="input-base text-xs"
                   >
                     {ROLES.map((r) => (
-                      <option key={r.value} value={r.value}>{r.label}</option>
+                      <option key={r.value} value={r.value}>{t(r.labelKey)}</option>
                     ))}
                   </select>
                 </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-password">
-                  {editingId ? 'New Password' : 'Password *'}{' '}
+                  {editingId ? t('users.passwordNew') : t('users.passwordRequired')}{' '}
                   <span className="font-normal text-slate-400">
-                    {editingId ? '(leave blank to keep current; min 8 characters)' : '(min 8 characters)'}
+                    {editingId ? t('users.passwordKeepHint') : t('users.passwordMinHint')}
                   </span>
                 </label>
                 <input
@@ -375,15 +377,15 @@ export default function UserManagementView() {
                     checked={draft.active ?? true}
                     onChange={(e) => setDraft({ ...draft, active: e.target.checked })}
                   />
-                  Account active
+                  {t('users.accountActive')}
                 </label>
               )}
               <div className="flex gap-2 pt-1">
                 <button type="submit" className="btn-primary" disabled={busy}>
-                  {busy ? 'Saving…' : editingId ? 'Update User' : 'Create User'}
+                  {busy ? t('users.saving') : editingId ? t('users.updateUser') : t('users.createUser')}
                 </button>
                 <button type="button" className="btn-secondary" onClick={() => setModalOpen(false)} disabled={busy}>
-                  Cancel
+                  {t('common.cancel')}
                 </button>
               </div>
             </form>

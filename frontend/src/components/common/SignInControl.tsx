@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { LogIn, LogOut, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
 import { DEFAULT_LOGIN_EMAIL } from '../../config/env';
 
 export default function SignInControl() {
+  const { t } = useTranslation();
   const connected = useTicketStore((s) => s.apiConnected());
   const currentUser = useTicketStore((s) => s.currentUser);
   const login = useTicketStore((s) => s.login);
@@ -33,19 +35,19 @@ export default function SignInControl() {
     return (
       <>
         <button type="button" className="btn-secondary shrink-0 !px-2 sm:!px-3" onClick={() => setOpen(true)}>
-          <LogIn size={16} /> <span className="hidden md:inline">Sign In</span>
+          <LogIn size={16} /> <span className="hidden md:inline">{t('login.signIn')}</span>
         </button>
         {open && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
             role="dialog"
             aria-modal="true"
-            aria-label="Sign in to the ticketing API"
+            aria-label={t('login.dialogAria')}
           >
             <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">Sign in to API</h2>
-                <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <h2 className="text-sm font-semibold text-slate-900">{t('login.dialogTitle')}</h2>
+                <button type="button" aria-label={t('common.close')} onClick={() => setOpen(false)} className="text-slate-400 hover:text-slate-600">
                   <X size={16} />
                 </button>
               </div>
@@ -58,7 +60,7 @@ export default function SignInControl() {
               >
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor="signin-email">
-                    Email
+                    {t('common.email')}
                   </label>
                   <input
                     id="signin-email"
@@ -72,7 +74,7 @@ export default function SignInControl() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor="signin-password">
-                    Password
+                    {t('common.password')}
                   </label>
                   <input
                     id="signin-password"
@@ -84,10 +86,10 @@ export default function SignInControl() {
                   />
                 </div>
                 <button type="submit" className="btn-primary w-full justify-center" disabled={busy}>
-                  {busy ? 'Signing in…' : 'Sign In'}
+                  {busy ? t('login.signingIn') : t('login.signIn')}
                 </button>
                 <p className="text-[11px] text-slate-400">
-                  Connects the workspace to the GraphQL API; data refreshes from the server.
+                  {t('login.dialogHint')}
                 </p>
               </form>
             </div>
@@ -101,10 +103,10 @@ export default function SignInControl() {
     <button
       type="button"
       className="btn-secondary shrink-0 !px-2 sm:!px-3"
-      title={`Signed in as ${currentUser.email}`}
+      title={t('login.signedInAs', { email: currentUser.email })}
       onClick={logout}
     >
-      <LogOut size={16} /> <span className="hidden md:inline">Sign Out</span>
+      <LogOut size={16} /> <span className="hidden md:inline">{t('shell.signOut')}</span>
     </button>
   );
 }

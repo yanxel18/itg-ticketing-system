@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { clsx } from 'clsx';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   BarChart3,
@@ -23,22 +24,24 @@ import {
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
 import { useThemeStore, type ThemePreference } from '../../store/useThemeStore';
+import { setLanguage, type AppLanguage } from '../../i18n';
 import type { ViewKey } from '../../types/ticketing';
-import { APP_TITLE, APP_SUBTITLE } from '../../config/env';
+import { APP_TITLE } from '../../config/env';
 import LogoMark from '../common/Logo';
 
-const NAV_ITEMS: { key: ViewKey; label: string; icon: typeof Inbox }[] = [
-  { key: 'all', label: 'All Tickets', icon: LayoutDashboard },
-  { key: 'my_queue', label: 'My Assigned Queue', icon: UserCheck },
-  { key: 'sla_risk', label: 'Critical & SLA Breach Risk', icon: AlertTriangle },
-  { key: 'kanban', label: 'Kanban Board View', icon: Columns3 },
-  { key: 'analytics', label: 'Analytics Dashboard', icon: BarChart3 },
-  { key: 'users', label: 'User Management', icon: Users },
-  { key: 'profile', label: 'My Profile', icon: UserRound },
-  { key: 'admin', label: 'Macros & Admin Config', icon: Settings2 },
-  { key: 'email', label: 'Email Notifications', icon: Mail },
-  { key: 'settings', label: 'Settings', icon: Settings2 },
-  { key: 'changelog', label: 'Changelog', icon: History },
+const NAV_ITEMS: { key: ViewKey; labelKey: string; icon: typeof Inbox }[] = [
+  // i18n keys into `shell.*` (TODO_V3 #V3-1); `labelKey` resolves per language.
+  { key: 'all', labelKey: 'shell.allTickets', icon: LayoutDashboard },
+  { key: 'my_queue', labelKey: 'shell.myQueue', icon: UserCheck },
+  { key: 'sla_risk', labelKey: 'shell.slaRisk', icon: AlertTriangle },
+  { key: 'kanban', labelKey: 'shell.kanban', icon: Columns3 },
+  { key: 'analytics', labelKey: 'shell.analytics', icon: BarChart3 },
+  { key: 'users', labelKey: 'shell.users', icon: Users },
+  { key: 'profile', labelKey: 'shell.profile', icon: UserRound },
+  { key: 'admin', labelKey: 'shell.admin', icon: Settings2 },
+  { key: 'email', labelKey: 'shell.email', icon: Mail },
+  { key: 'settings', labelKey: 'shell.settings', icon: Settings2 },
+  { key: 'changelog', labelKey: 'shell.changelog', icon: History },
 ];
 
 export default function Sidebar() {
@@ -60,6 +63,7 @@ export default function Sidebar() {
 
   const [navFilter, setNavFilter] = useState('');
   const [newTag, setNewTag] = useState('');
+  const { t } = useTranslation();
 
   const counts: Record<ViewKey, number> = {
     all: tickets.length,
@@ -75,7 +79,9 @@ export default function Sidebar() {
     changelog: 0,
   };
 
-  const visibleNav = NAV_ITEMS.filter((item) => item.label.toLowerCase().includes(navFilter.toLowerCase()));
+  const visibleNav = NAV_ITEMS.filter((item) =>
+    t(item.labelKey).toLowerCase().includes(navFilter.toLowerCase()),
+  );
 
   return (
     <>
@@ -103,7 +109,7 @@ export default function Sidebar() {
             <LogoMark size={28} />
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-slate-900">{APP_TITLE}</div>
-              <div className="truncate text-[11px] text-slate-500">{APP_SUBTITLE}</div>
+              <div className="truncate text-[11px] text-slate-500">{t('shell.workspace')}</div>
             </div>
           </div>
         ) : (
@@ -114,7 +120,7 @@ export default function Sidebar() {
           type="button"
           onClick={() => (mobileOpen ? setMobileOpen(false) : setCollapsed(!collapsed))}
           className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? t('shell.expandSidebar') : t('shell.collapseSidebar')}
         >
           {mobileOpen ? <X size={16} className="md:hidden" /> : collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
         </button>
@@ -126,21 +132,23 @@ export default function Sidebar() {
             type="text"
             value={navFilter}
             onChange={(e) => setNavFilter(e.target.value)}
-            placeholder="Filter views & queues…"
+            placeholder={t('shell.filterViews')}
             className="input-base !py-1.5 text-xs"
           />
         </div>
       )}
 
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
-        {visibleNav.map(({ key, label, icon: Icon }) => (
+        {visibleNav.map(({ key, labelKey, icon: Icon }) => {
+          const label = t(labelKey);
+          return (
           <button
             key={key}
             type="button"
             title={label}
             onClick={() => {
               setActiveView(key);
-              if (key === 'admin') pushToast('Admin configuration loaded', 'info');
+              if (key === 'admin') pushToast(t('shell.admin'), 'info');
             }}
             className={clsx(
               'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors',
@@ -161,13 +169,14 @@ export default function Sidebar() {
               </>
             )}
           </button>
-        ))}
+          );
+        })}
       </nav>
 
       {!collapsed && (
         <div className="border-t border-slate-200 px-3 py-3">
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-            <Tag size={12} /> Pinned Tags
+            <Tag size={12} /> {t('shell.pinnedTags')}
           </div>
           <div className="mb-2 flex flex-wrap gap-1.5">
             {pinnedTags.map((tag) => (
@@ -187,13 +196,13 @@ export default function Sidebar() {
                   type="button"
                   onClick={() => removePinnedTag(tag)}
                   className="opacity-0 transition-opacity group-hover:opacity-60 hover:!opacity-100"
-                  aria-label={`Remove tag ${tag}`}
+                  aria-label={`${t('common.remove')} ${tag}`}
                 >
                   <X size={10} />
                 </button>
               </span>
             ))}
-            {pinnedTags.length === 0 && <span className="text-[11px] italic text-slate-400">No pinned tags</span>}
+            {pinnedTags.length === 0 && <span className="text-[11px] italic text-slate-400">{t('shell.noPinnedTags')}</span>}
           </div>
           <div className="flex items-center gap-1.5">
             <Plus size={12} className="shrink-0 text-slate-400" />
@@ -207,7 +216,7 @@ export default function Sidebar() {
                   setNewTag('');
                 }
               }}
-              placeholder="Add tag + Enter"
+              placeholder={t('shell.addTagPlaceholder')}
               className="input-base !py-1 text-xs"
             />
           </div>
@@ -215,6 +224,8 @@ export default function Sidebar() {
       )}
 
       {!collapsed && <ThemeToggle />}
+
+      {!collapsed && <LanguageToggle />}
 
       {!collapsed && (
         <div className="border-t border-slate-200 px-3 py-3">
@@ -234,13 +245,14 @@ export default function Sidebar() {
   );
 }
 
-const THEME_OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'system', label: 'System', icon: Monitor },
+const THEME_OPTIONS: { value: ThemePreference; labelKey: string; icon: typeof Sun }[] = [
+  { value: 'light', labelKey: 'common.lightTheme', icon: Sun },
+  { value: 'dark', labelKey: 'common.darkTheme', icon: Moon },
+  { value: 'system', labelKey: 'common.systemTheme', icon: Monitor },
 ];
 
 function ThemeToggle() {
+  const { t } = useTranslation();
   const preference = useThemeStore((s) => s.preference);
   const setPreference = useThemeStore((s) => s.setPreference);
 
@@ -255,28 +267,80 @@ function ThemeToggle() {
 
   return (
     <div className="border-t border-slate-200 px-3 py-3">
-      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Theme</div>
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t('shell.theme')}</div>
       <div
         className="flex rounded-md border border-slate-200 p-0.5"
         role="radiogroup"
-        aria-label="Color theme"
+        aria-label={t('shell.theme')}
         onKeyDown={onKeyDown}
       >
-        {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+        {THEME_OPTIONS.map(({ value, labelKey, icon: Icon }) => {
+          const label = t(labelKey);
+          return (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={preference === value}
+              tabIndex={preference === value ? 0 : -1}
+              title={label}
+              onClick={() => setPreference(value)}
+              className={clsx(
+                'flex flex-1 items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                preference === value ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100',
+              )}
+            >
+              <Icon size={12} />
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const LANGUAGE_OPTIONS: { value: AppLanguage; label: string }[] = [
+  { value: 'en', label: 'EN' },
+  { value: 'ja', label: '日本語' },
+];
+
+function LanguageToggle() {
+  const { t, i18n } = useTranslation();
+  const current = i18n.language.startsWith('ja') ? 'ja' : 'en';
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    e.preventDefault();
+    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const idx = LANGUAGE_OPTIONS.findIndex((o) => o.value === current);
+    const next = LANGUAGE_OPTIONS[(idx + dir + LANGUAGE_OPTIONS.length) % LANGUAGE_OPTIONS.length];
+    setLanguage(next.value);
+  };
+
+  return (
+    <div className="border-t border-slate-200 px-3 py-3">
+      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t('shell.language')}</div>
+      <div
+        className="flex rounded-md border border-slate-200 p-0.5"
+        role="radiogroup"
+        aria-label={t('shell.language')}
+        onKeyDown={onKeyDown}
+      >
+        {LANGUAGE_OPTIONS.map(({ value, label }) => (
           <button
             key={value}
             type="button"
             role="radio"
-            aria-checked={preference === value}
-            tabIndex={preference === value ? 0 : -1}
-            title={label}
-            onClick={() => setPreference(value)}
+            aria-checked={current === value}
+            tabIndex={current === value ? 0 : -1}
+            lang={value}
+            onClick={() => setLanguage(value)}
             className={clsx(
-              'flex flex-1 items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors',
-              preference === value ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100',
+              'flex flex-1 items-center justify-center rounded px-2 py-1 text-[11px] font-medium transition-colors',
+              current === value ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-100',
             )}
           >
-            <Icon size={12} />
             {label}
           </button>
         ))}

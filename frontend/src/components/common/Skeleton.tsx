@@ -27,6 +27,10 @@ export function Skeleton({ className }: { className?: string }) {
  * (`grid-cols-2 ... xl:grid-cols-5`, `p-3.5`). Matched deliberately: a
  * skeleton that occupies a different footprint than the content it stands in
  * for causes a second reflow when the data lands.
+ *
+ * `count` mirrors that component's `cards` array (verified against the live
+ * DOM: 4 tiles of 86px), and excludes the SLA-threshold input, which is a
+ * separate tile outside `cards`. Add a card there and this default changes.
  */
 export function SkeletonKpiRow({ count = 4 }: { count?: number }) {
   return (

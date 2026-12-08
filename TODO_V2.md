@@ -41,7 +41,7 @@ For each todo item below, in order:
 | 15 | ~~Mantine UI migration~~ | **Cancelled 2026-12-06** — replaced by #15b (analytics dashboard); UI framework stays as-is | ❌ Cancelled |
 | 15b | Analytics dashboard page | Ticket analytics dashboard using chart libraries (line, pie, bar, gauge, combinations): volumes/trends, status & priority mix, category breakdown, SLA performance, agent workload, resolution times, CSAT if available. Design left to the implementer — must be informative and explain the data | ✅ Done (2026-12-08) — recharts dashboard: KPIs, trend, SLA gauge, status/priority donuts, resolution stats, category + agent workload; `analytics` query guarded by new `analytics.read` permission |
 | 16 | Settings page | Detailed settings area managing everything: users, dropdowns/reference values, reference tables, groups, permissions, macros, routing rules, notification/email settings, system config. Detailed sub-pages; design left to the implementer | ✅ Done (2026-12-07) — Settings view with General / Users & Roles / Permissions (grant/revoke) / Reference Data / Routing / Macros / Email sub-pages; `roleGrants` + `userGrantOverview` APIs |
-| 17 | Docusaurus documentation site | Separate Docusaurus project inside the repo documenting the whole system: all menus, pages, links, databases, architecture, security, APIs, flows, diagrams, and screenshots of each UI + admin settings, starting from login with annotations | ⬜ Pending |
+| 17 | Docusaurus documentation site | Separate Docusaurus project inside the repo documenting the whole system: all menus, pages, links, databases, architecture, security, APIs, flows, diagrams, and screenshots of each UI + admin settings, starting from login with annotations | ✅ Done (2026-12-09) — `docs/` Docusaurus 3.10.2 site: 20 pages (intro, getting started, 11-page UI guide, API, data model, operations), 11 real screenshots recapturable via `docs/screenshots.spec.ts`, Mermaid diagrams, own `docs/CHANGELOG.md`; build green, 26/26 served routes verified |
 | 18 | **Tailscale access + CLI-only run (TOP PRIORITY)** | System permanently reachable over Tailscale (tailnet IP); frontend + backend run directly via CLI (`npm run dev` / ts-node), **no docker compose for the app**. Single-command launcher + docs. | ✅ Done (2026-12-06) — `start-dev.cmd`; http://100.100.183.109:5173 |
 
 > **⭐ User directive (2026-12-06): item #18 is the highest priority of all items — do it first and keep it working at all times.**
@@ -61,7 +61,13 @@ For each todo item below, in order:
 10. **#16** Settings page (builds on #10 user management)
 11. **#15b** Analytics dashboard (needs data from tickets; benefits from #7 persistence)
 12. **#12** Lucide icons ✅ → **#13** loaders ✅
-13. **#17** Docusaurus docs site (last — documents the finished system)
+13. **#17** Docusaurus docs site (last — documents the finished system) ✅
+
+> **✅ `TODO_V2.md` is complete: 22 / 22 items done (2026-12-09).** `TODO_V3.md`
+> (7/7) and `TODO_V4.md` (5/5) are complete as well. Known pre-existing follow-ups
+> that are not backlog tickets: backend branch coverage ~87% against a 90% gate,
+> and the global `ValidationPipe` returns the untranslated string
+> `Bad Request Exception` because it has no `exceptionFactory`.
 
 ### Todo #4 — GraphQL type metadata: won't do (verified 2026-12-06)
 

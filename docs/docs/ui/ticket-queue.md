@@ -1,0 +1,78 @@
+---
+slug: /ui/ticket-queue
+title: Ticket queue
+sidebar_position: 2
+---
+
+# Ticket queue
+
+![Ticket queue](/img/screenshots/02-queue.png)
+
+The queue is the working surface for agents. **All tickets** (全チケット) shows
+everything; **My queue** (担当キュー) narrows to tickets assigned to you;
+**SLA risk** (重大・SLA違反リスク) shows critical tickets and those close to
+breaching their SLA.
+
+## Summary cards
+
+Above the table sit KPI cards summarising the current load, including open
+tickets, tickets in progress, and the number currently in a war room. Alongside
+them is the **SLA at-risk threshold** control: a number of minutes below which a
+ticket is flagged as at risk. Changing it re-flags the queue immediately — it is
+a display threshold and does not alter any SLA target.
+
+## Columns
+
+| Column | Contents |
+|---|---|
+| Select | Checkbox for bulk actions |
+| Ticket | Display number (`INC-00042`), summary, and requester |
+| Priority | `Critical`, `High`, `Medium`, `Low` |
+| Requester | Who reported it |
+| Assignment | Assigned agent, or unassigned |
+| SLA | Time remaining, with an at-risk indicator |
+| Status | `Open`, `In progress`, `Pending customer`, `Escalated`, `Resolved`, `Closed` |
+
+Sort by clicking a column header. Row click opens the detail drawer.
+
+## SLA behaviour
+
+Each priority carries response and resolution targets. The queue shows the time
+remaining against the relevant target, and marks a ticket at risk when it falls
+within the threshold you set. Tickets already `Resolved` or `Closed` are not
+flagged — their clock has stopped.
+
+Routing rules can override the SLA minutes for tickets matching their
+conditions, so an individual ticket's target is not always its priority default.
+
+## Selecting and bulk actions
+
+Tick the box on one or more rows to reveal bulk actions. Bulk updates apply a
+status change across the selection in one operation, and are audited per ticket.
+Bulk updating requires the `ticket.bulkUpdate` permission.
+
+## Search
+
+The header search box searches ticket content. When Elasticsearch is available
+it returns ranked matches; when it is not, the application falls back to a
+database substring match, so search degrades rather than breaking. See
+[Search index](../data/search-index).
+
+## Creating a ticket
+
+Use **New incident**. The form captures summary, description, priority,
+category, environment and affected asset. On submission the ticket is created
+through the API and receives its display number; you are taken to it.
+
+## Filtering
+
+The view controls (all / mine / at-risk) are the primary filters. Additional
+filtering is done through search or by opening a ticket and narrowing from its
+related records.
+
+## Loading behaviour
+
+On the first load the table renders placeholder rows in seven columns matching
+the real table, so nothing shifts when data arrives. A returning visit keeps its
+rows. While a request is outstanding, the thin progress line runs across the top
+of the window.

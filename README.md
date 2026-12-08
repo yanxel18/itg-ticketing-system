@@ -8,10 +8,24 @@ Enterprise ticketing system — React + TypeScript + Vite frontend with a Node.j
 .
 ├── frontend/          # React 19 + TypeScript + Vite SPA (Apollo Client, Zustand, Tailwind CSS)
 ├── backend/           # Node.js API (GraphQL, Prisma ORM, PostgreSQL, JWT auth)
+├── docs/              # Docusaurus documentation site (run `npm start` inside it)
 ├── docker-compose.yml # postgres + api + web services
 ├── AGENTS.md          # Agent working agreements and task log
 └── PROJECT_STATUS.md  # Task board / progress tracker
 ```
+
+## Documentation
+
+The full documentation site (installation, configuration, security, the UI guide,
+and the GraphQL API reference) lives in [`docs/`](docs/):
+
+```cmd
+cd docs
+npm install
+npm start        # http://localhost:3000
+```
+
+Build it with `npm run build` and serve the result with `npm run serve`.
 
 ## Services
 

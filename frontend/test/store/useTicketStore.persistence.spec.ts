@@ -1,14 +1,14 @@
-/**
- * v2 #7 — data persistence: every user mutation must go through the API
+﻿/**
+ * v2 #7 窶・data persistence: every user mutation must go through the API
  * (database-backed) when connected, and fall back to local in-memory
  * behavior only when offline (no token).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useTicketStore } from '../../src/store/useTicketStore';
-import * as api from '../../src/api/ticketingApi';
+import * as api from '../../src/api/modules';
 import type { EnterpriseTicket, RoutingRule } from '../../src/types/ticketing';
 
-vi.mock('../../src/api/ticketingApi');
+vi.mock('../../src/api/modules');
 vi.mock('../../src/api/client', async () => {
   const { vi } = await import('vitest');
   let token: string | null = null;

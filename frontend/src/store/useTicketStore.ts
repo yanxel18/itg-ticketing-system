@@ -24,10 +24,10 @@ import type {
   ViewKey,
 } from '../types/ticketing';
 import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seed';
-import * as api from '../api/ticketingApi';
+import * as api from '../api/modules';
 import { getToken } from '../api/client';
 import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';
-import type { SearchHit } from '../api/ticketingApi';
+import type { SearchHit } from '../api/modules';
 
 let idCounter = 1000;
 const nextId = (prefix: string) => `${prefix}-${++idCounter}`;

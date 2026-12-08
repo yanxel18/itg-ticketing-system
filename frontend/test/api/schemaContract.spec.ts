@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /**
@@ -39,12 +39,25 @@ const OPERATION_TARGET: Record<string, string> = {
 };
 
 /**
- * Reads `$name: Type` declarations straight out of `src/api/ticketingApi.ts`.
+ * Reads `$name: Type` declarations straight out of the API modules.
  *
  * Deliberately parsed rather than restated in a table here: a second copy of
  * the same types would drift from the first, and this file exists because
  * nothing currently ties the frontend's hand-written types to the schema.
+ *
+ * The operations used to live in one `src/api/ticketingApi.ts`. They are now
+ * one file per domain under `src/api/modules/`, so this reads every module
+ * rather than a single path — a hardcoded path would silently match nothing and
+ * let the file pass while checking no operation at all.
  */
+function apiSources(): string[] {
+  const dir = resolve(process.cwd(), 'src/api/modules');
+  return readdirSync(dir)
+    .filter((f) => f.endsWith('.ts') && f !== 'index.ts')
+    .sort()
+    .map((f) => readFileSync(resolve(dir, f), 'utf8'));
+}
+
 function declaredVariables(): Record<string, Record<string, string>> {
   // Must stay synchronous: this runs at collection time, when `it()` calls are
   // registered. Populated in a `beforeAll` the loop below would iterate an
@@ -52,7 +65,9 @@ function declaredVariables(): Record<string, Record<string, string>> {
   //
   // jsdom does not give `import.meta.url` a `file:` scheme, so resolve from
   // process.cwd() (the frontend package root, where vitest runs).
-  const source = readFileSync(resolve(process.cwd(), 'src/api/ticketingApi.ts'), 'utf8');
+  const sources = apiSources();
+  if (sources.length === 0) throw new Error('no API modules found under src/api/modules');
+  const source = sources.join('\n');
   const out: Record<string, Record<string, string>> = {};
 
   for (const [, opName, body] of source.matchAll(

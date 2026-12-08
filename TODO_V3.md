@@ -18,7 +18,7 @@ _Created: 2026-12-08. This file is the authoritative v3 backlog. Track status he
 | V3-4 | Reference Data CRUD | The Settings → Reference Data page must support full **CRUD** so values are editable (add/edit/archive), not fixed constants. Back reference tables in the database and expose GraphQL create/update/delete (permission-guarded); update the page to manage them. Applies to statuses, priorities, categories, environments, bases as appropriate. | ✅ Done (2026-12-08) — `reference_values` table, permission-guarded GraphQL CRUD (`reference.read`/`reference.manage`), admin CRUD UI with archive/restore, seeded defaults, EN/JA localized |
 | V3-5 | Elasticsearch full-text search | Index all data (tickets, comments, users, macros, audit logs…) into **Elasticsearch** and power full-text search across the system with it (global search box + dedicated search page). Sync strategy: on-write indexing + backfill; graceful fallback to DB `contains` search when Elasticsearch is unavailable. Env-driven host/index config. | ✅ Done (2026-12-08) — local ES 8.15 container, `search`/`reindexSearch` GraphQL, on-write ticket sync + backfill, debounced global search with DB fallback, admin reindex button, env-driven config |
 | V3-6 | State management library | Adopt a dedicated state-management library for the frontend. **Decision (user, 2026-12-08): keep zustand + immer** — it is already the project's state-management library; no migration. | ✅ Won't do (zustand already in use) |
-| V3-7 | Analytics DB-side aggregation | Performance follow-up from the #15b review: push analytics aggregation into the database (groupBy / day-bucketed SQL) and cache the range-independent parts, instead of loading all tickets + audit logs per request. **Interim mitigation (2026-12-08):** the frontend only refetches when the range changes; range-independent cards render from the cached payload. | ⬜ Pending |
+| V3-7 | Analytics DB-side aggregation | Performance follow-up from the #15b review: push analytics aggregation into the database (groupBy / day-bucketed SQL) and cache the range-independent parts, instead of loading all tickets + audit logs per request. **Interim mitigation (2026-12-08):** the frontend only refetches when the range changes; range-independent cards render from the cached payload. | ✅ Done (2026-12-08) — grouped SQL for totals/mixes/SLA/workload (cached 60s, invalidated on ticket writes), `date_trunc` day-bucketed trend, SQL aggregates + `PERCENTILE_CONT` for resolution stats, new `tickets."resolvedAt"` column replacing the audit-text match |
 
 ## Suggested execution order
 
@@ -28,7 +28,16 @@ _Created: 2026-12-08. This file is the authoritative v3 backlog. Track status he
 4. **V3-4** Reference Data CRUD — backend-heavy; do after i18n so new labels are localized.
 5. **V3-5** Elasticsearch full-text search — **decision (user): run Elasticsearch locally** as a standalone process/service (no docker compose for the app). Env-driven host/index config; DB fallback while ES is down.
 6. ~~**V3-6** State management~~ — **decision (user): keep zustand**; item closed.
-7. **V3-7** Analytics DB-side aggregation — performance hardening when ticket volume grows.
+7. ~~**V3-7** Analytics DB-side aggregation~~ — ✅ done (2026-12-08).
+
+## Follow-ups (not part of the v3 backlog)
+
+- **Backend coverage gate** (`backend/vitest.config.ts`, 90% statements) fails
+  on `main`: measured 87.30% statements / 88.68% lines on `main` and 82.19% at
+  the V3-5 commit — a pre-existing gap, not a V3-7 regression. V3-7 raised it
+  to 84.55% / 86.35% (analytics is at 98.6% statements / 100% lines). Remaining
+  uncovered code is mostly V3-5 `search.service.ts` plus several resolvers.
+  Add focused tests to clear the gate before the next release.
 
 ## Changelog locations
 

@@ -18,6 +18,9 @@ describe('TicketsService', () => {
     indexTicket: vi.fn().mockResolvedValue(undefined),
     search: { unindex: vi.fn().mockResolvedValue(undefined) },
   };
+  const analytics = {
+    invalidate: vi.fn(),
+  };
   let service: TicketsService;
 
   beforeEach(() => {
@@ -27,6 +30,7 @@ describe('TicketsService', () => {
       permissions as any,
       notifications as any,
       searchIndexer as any,
+      analytics as any,
     );
   });
 

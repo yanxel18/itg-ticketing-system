@@ -8,160 +8,293 @@ import {
   GqlTrendPoint,
 } from './analytics.types';
 
-/** Day-keyed counters for the created-vs-resolved trend. */
-interface DayBuckets {
-  created: Map<string, number>;
-  resolved: Map<string, number>;
-}
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
- * First audit-log entry that marks a ticket as resolved. Audit text is
- * written as `Status changed <from> → <to>` with live entries using the
- * uppercase enum values (`→ RESOLVED`) and seeded entries title case
- * (`→ Resolved`), so the match must be case-insensitive.
+ * How long a computed aggregate is reused. Analytics are a dashboard
+ * concern, so a minute of staleness is invisible while avoiding a full
+ * table scan every time the dashboard is opened or the range is switched.
  */
-const RESOLVED_MARKER = '→ RESOLVED';
+const CACHE_TTL_MS = 60_000;
 
+/** A cached aggregate: its value plus the instant it was computed. */
+interface CacheEntry<T> {
+  value: T;
+  at: number;
+}
+
+/** Row shape returned by the grouped-mix queries. */
+interface GroupRow {
+  key: string;
+  count: number;
+}
+
+/** Shape of the range-independent aggregate payload. */
+interface MixPayload {
+  total: number;
+  byStatus: GqlCountSlice[];
+  byPriority: GqlCountSlice[];
+  byCategory: GqlCountSlice[];
+  statusCounts: Record<string, number>;
+  sla: { met: number; breached: number };
+  workload: Map<string, GqlAgentWorkload>;
+}
+
+/**
+ * V3-7: aggregation is pushed into PostgreSQL. Previously every request
+ * loaded all tickets (with their audit-log rows) into the service and
+ * counted them in JavaScript, which is O(all tickets) per dashboard load.
+ *
+ * Two kinds of aggregates are computed:
+ *  - range-independent (totals, status/priority/category mix, SLA split,
+ *    per-agent workload) 窶・cached, since they ignore `rangeDays`;
+ *  - range-dependent (created/resolved trend, resolution stats) 窶・bucketed
+ *    with `date_trunc` and aggregated with SQL aggregates/percentiles, so
+ *    only one row per active day crosses the wire.
+ *
+ * Resolution time reads the `resolvedAt` column rather than pattern-matching
+ * audit-log text, so the database can aggregate it directly.
+ */
 @Injectable()
 export class AnalyticsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Range-independent aggregates, cached until the TTL expires. */
+  private mixCache: CacheEntry<MixPayload> | null = null;
+
+  /** Per-range trend, keyed by the clamped range in days. */
+  private trendCache = new Map<number, CacheEntry<GqlTrendPoint[]>>();
+
   async summary(rangeDays: number): Promise<GqlAnalyticsSummary> {
     const days = Math.min(Math.max(Math.trunc(rangeDays) || 30, 1), 365);
-    const since = new Date(Date.now() - days * DAY_MS);
+    const now = Date.now();
 
-    const tickets = await this.prisma.ticket.findMany({
-      select: {
-        id: true,
-        status: true,
-        priority: true,
-        category: true,
-        createdAt: true,
-        slaTargetMinutes: true,
-        slaRemainingMinutes: true,
-        assigneeId: true,
-        auditLogs: {
-          // Case-insensitive: live entries log uppercase enum statuses.
-          where: { action: { contains: RESOLVED_MARKER, mode: 'insensitive' } },
-          select: { createdAt: true },
-          orderBy: { createdAt: 'asc' },
-          take: 1,
-        },
-      },
-    });
+    const mix =
+      this.mixCache && now - this.mixCache.at < CACHE_TTL_MS
+        ? this.mixCache.value
+        : await this.computeMix(now);
 
-    const agents = await this.prisma.user.findMany({
-      where: { role: 'AGENT' },
-      select: { id: true, name: true },
-    });
+    const trend = await this.trendFor(days, now);
+    const resolution = await this.resolutionFor(days, now);
 
-    const byStatus = new Map<string, number>();
-    const byPriority = new Map<string, number>();
-    const byCategory = new Map<string, number>();
-    const trend: DayBuckets = { created: new Map(), resolved: new Map() };
+    return this.assemble(mix, trend, resolution);
+  }
+
+  /** Drops cached aggregates. Called after any ticket mutation. */
+  invalidate(): void {
+    this.mixCache = null;
+    this.trendCache.clear();
+  }
+
+  // ---- range-independent aggregates ----
+
+  private async computeMix(now: number): Promise<MixPayload> {
+    const [statusRows, priorityRows, categoryRows, agents, workloadRows, slaRows] =
+      await Promise.all([
+        this.groupCount('status'),
+        this.groupCount('priority'),
+        this.groupCount('category'),
+        this.prisma.user.findMany({
+          where: { role: 'AGENT' },
+          select: { id: true, name: true },
+        }),
+        // Both workload counters in one pass over tickets.
+        this.prisma.$queryRaw<
+          { assigneeId: string; open: bigint | number; done: bigint | number }[]
+        >`
+          SELECT "assigneeId",
+                 COUNT(*) FILTER (WHERE status NOT IN ('RESOLVED', 'CLOSED'))::bigint AS open,
+                 COUNT(*) FILTER (WHERE status IN ('RESOLVED', 'CLOSED'))::bigint     AS done
+            FROM tickets
+           WHERE "assigneeId" IS NOT NULL
+           GROUP BY "assigneeId"
+        `,
+        // SLA split: met when time remained on the clock, breached otherwise.
+        this.prisma.$queryRaw<
+          { met: bigint | number; breached: bigint | number }[]
+        >`
+          SELECT COUNT(*) FILTER (WHERE "slaRemainingMinutes" > 0)::bigint  AS met,
+                 COUNT(*) FILTER (WHERE "slaRemainingMinutes" <= 0)::bigint AS breached
+            FROM tickets
+           WHERE status IN ('RESOLVED', 'CLOSED')
+        `,
+      ]);
+
+    const statusCounts = Object.fromEntries(
+      statusRows.map((r) => [r.key, r.count]),
+    ) as Record<string, number>;
+    const total = statusRows.reduce((sum, r) => sum + r.count, 0);
+
     const workload = new Map<string, GqlAgentWorkload>(
-      agents.map((a) => [a.id, { agentId: a.id, name: a.name, open: 0, resolvedOrClosed: 0 }]),
+      agents.map((a) => [
+        a.id,
+        { agentId: a.id, name: a.name, open: 0, resolvedOrClosed: 0 },
+      ]),
     );
-
-    let open = 0;
-    let inProgress = 0;
-    let resolved = 0;
-    let closed = 0;
-    let slaMet = 0;
-    let slaBreached = 0;
-    const durations: number[] = [];
-
-    for (const t of tickets) {
-      byStatus.set(t.status, (byStatus.get(t.status) ?? 0) + 1);
-      byPriority.set(t.priority, (byPriority.get(t.priority) ?? 0) + 1);
-      byCategory.set(t.category, (byCategory.get(t.category) ?? 0) + 1);
-
-      switch (t.status) {
-        case 'OPEN': open++; break;
-        case 'IN_PROGRESS': inProgress++; break;
-        case 'RESOLVED': resolved++; break;
-        case 'CLOSED': closed++; break;
-        default: break;
-      }
-
-      const done = t.status === 'RESOLVED' || t.status === 'CLOSED';
-      if (done) {
-        // SLA compliance: minutes remaining against the category target when
-        // the ticket reached a terminal state (> 0 = met, <= 0 = breached).
-        if (t.slaRemainingMinutes > 0) slaMet++;
-        else slaBreached++;
-      }
-
-      if (t.createdAt >= since) trend.created.set(dayKey(t.createdAt), (trend.created.get(dayKey(t.createdAt)) ?? 0) + 1);
-
-      const resolvedAt = t.auditLogs[0]?.createdAt;
-      if (done && resolvedAt) {
-        if (resolvedAt >= since) {
-          const key = dayKey(resolvedAt);
-          trend.resolved.set(key, (trend.resolved.get(key) ?? 0) + 1);
-        }
-        durations.push((resolvedAt.getTime() - t.createdAt.getTime()) / 60000);
-      }
-
-      const entry = t.assigneeId ? workload.get(t.assigneeId) : undefined;
+    for (const row of workloadRows) {
+      const entry = workload.get(row.assigneeId);
       if (entry) {
-        if (done) entry.resolvedOrClosed++;
-        else entry.open++;
+        entry.open = asNumber(row.open);
+        entry.resolvedOrClosed = asNumber(row.done);
       }
+    }
+
+    const sla = slaRows[0] ?? { met: 0, breached: 0 };
+
+    const payload: MixPayload = {
+      total,
+      byStatus: statusRows,
+      byPriority: priorityRows,
+      byCategory: categoryRows,
+      statusCounts,
+      sla: { met: asNumber(sla.met), breached: asNumber(sla.breached) },
+      workload,
+    };
+    this.mixCache = { value: payload, at: now };
+    this.trendCache.clear();
+    return payload;
+  }
+
+  /**
+   * Grouped count for one enum column via `GROUP BY`, ordered by frequency.
+   * `column` is interpolated from a fixed allowlist (never user input), so the
+   * identifier cannot be injected; the count itself is a bound-free aggregate.
+   */
+  private async groupCount(column: 'status' | 'priority' | 'category'): Promise<GroupRow[]> {
+    const rows = await this.prisma.$queryRawUnsafe<
+      { key: string; count: bigint | number }[]
+    >(
+      `SELECT "${column}"::text AS key, COUNT(*)::bigint AS count
+         FROM tickets
+        GROUP BY "${column}"
+        ORDER BY COUNT(*) DESC`,
+    );
+    return rows.map((r) => ({ key: r.key, count: asNumber(r.count) }));
+  }
+
+  // ---- range-dependent aggregates ----
+
+  /**
+   * Day-bucketed created-vs-resolved trend. Bucketing happens in the database,
+   * so only days that actually have activity cross the wire.
+   */
+  private async trendFor(days: number, now: number): Promise<GqlTrendPoint[]> {
+    const cached = this.trendCache.get(days);
+    if (cached && now - cached.at < CACHE_TTL_MS) return cached.value;
+
+    const since = new Date(now - days * DAY_MS);
+    const rows = await this.prisma.$queryRaw<
+      { bucket: Date; created: number; resolved: number }[]
+    >`
+      SELECT bucket,
+             SUM(created)::int  AS created,
+             SUM(resolved)::int AS resolved
+      FROM (
+        SELECT date_trunc('day', "createdAt") AS bucket, 1 AS created, 0 AS resolved
+          FROM tickets WHERE "createdAt" >= ${since}
+        UNION ALL
+        SELECT date_trunc('day', "resolvedAt") AS bucket, 0 AS created, 1 AS resolved
+          FROM tickets WHERE "resolvedAt" IS NOT NULL AND "resolvedAt" >= ${since}
+      ) AS buckets
+      GROUP BY bucket
+      ORDER BY bucket ASC
+    `;
+
+    const created = new Map<string, number>();
+    const resolved = new Map<string, number>();
+    for (const row of rows) {
+      const key = dayKey(new Date(row.bucket));
+      created.set(key, Number(row.created));
+      resolved.set(key, Number(row.resolved));
     }
 
     // Fill every day in the range so the line chart has a continuous axis.
-    const trendPoints: GqlTrendPoint[] = [];
-    const today = new Date();
+    const today = new Date(now);
+    const points: GqlTrendPoint[] = [];
     for (let i = days - 1; i >= 0; i--) {
       const key = dayKey(new Date(today.getTime() - i * DAY_MS));
-      trendPoints.push({
-        day: key,
-        created: trend.created.get(key) ?? 0,
-        resolved: trend.resolved.get(key) ?? 0,
-      });
+      points.push({ day: key, created: created.get(key) ?? 0, resolved: resolved.get(key) ?? 0 });
     }
+    this.trendCache.set(days, { value: points, at: now });
+    return points;
+  }
 
+  /**
+   * Resolution-time statistics computed entirely in SQL: the average and the
+   * fastest/slowest/median durations come from aggregate + percentile
+   * functions, so individual tickets are never loaded into the service.
+   */
+  private async resolutionFor(days: number, now: number): Promise<GqlResolutionStats> {
+    const since = new Date(now - days * DAY_MS);
+    const rows = await this.prisma.$queryRaw<
+      {
+        samples: number;
+        avg: number | null;
+        median: number | null;
+        fastest: number | null;
+        slowest: number | null;
+      }[]
+    >`
+      SELECT COUNT(*)::int                          AS samples,
+             AVG(dur)::float                        AS avg,
+             PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY dur)::float AS median,
+             MIN(dur)::float                        AS fastest,
+             MAX(dur)::float                        AS slowest
+      FROM (
+        SELECT EXTRACT(EPOCH FROM ("resolvedAt" - "createdAt")) / 60.0 AS dur
+        FROM tickets
+        WHERE "resolvedAt" IS NOT NULL
+          AND "resolvedAt" >= ${since}
+          AND "resolvedAt" >= "createdAt"
+      ) AS d
+    `;
+
+    const row = rows[0];
+    const samples = Number(row?.samples ?? 0);
+    if (!samples) {
+      return {
+        averageMinutes: 0,
+        medianMinutes: 0,
+        fastestMinutes: 0,
+        slowestMinutes: 0,
+        samples: 0,
+      };
+    }
     return {
-      total: tickets.length,
-      open,
-      inProgress,
-      resolved,
-      closed,
-      slaMet,
-      slaBreached,
-      byStatus: slices(byStatus),
-      byPriority: slices(byPriority),
-      byCategory: slices(byCategory),
-      trend: trendPoints,
-      agentWorkload: [...workload.values()].sort((a, b) => b.open - a.open),
-      resolution: resolutionStats(durations),
+      averageMinutes: round1(Number(row!.avg ?? 0)),
+      medianMinutes: round1(Number(row!.median ?? 0)),
+      fastestMinutes: round1(Number(row!.fastest ?? 0)),
+      slowestMinutes: round1(Number(row!.slowest ?? 0)),
+      samples,
+    };
+  }
+
+  private assemble(
+    mix: MixPayload,
+    trend: GqlTrendPoint[],
+    resolution: GqlResolutionStats,
+  ): GqlAnalyticsSummary {
+    return {
+      total: mix.total,
+      open: mix.statusCounts['OPEN'] ?? 0,
+      inProgress: mix.statusCounts['IN_PROGRESS'] ?? 0,
+      resolved: mix.statusCounts['RESOLVED'] ?? 0,
+      closed: mix.statusCounts['CLOSED'] ?? 0,
+      slaMet: mix.sla.met,
+      slaBreached: mix.sla.breached,
+      byStatus: mix.byStatus,
+      byPriority: mix.byPriority,
+      byCategory: mix.byCategory,
+      trend,
+      agentWorkload: [...mix.workload.values()].sort((a, b) => b.open - a.open),
+      resolution,
     };
   }
 }
 
-const slices = (m: Map<string, number>): GqlCountSlice[] =>
-  [...m.entries()].map(([key, count]) => ({ key, count }));
-
-function resolutionStats(durations: number[]): GqlResolutionStats {
-  if (durations.length === 0) {
-    return { averageMinutes: 0, medianMinutes: 0, fastestMinutes: 0, slowestMinutes: 0, samples: 0 };
-  }
-  const sorted = [...durations].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-  const average = sorted.reduce((sum, d) => sum + d, 0) / sorted.length;
-  return {
-    averageMinutes: round1(average),
-    medianMinutes: round1(median),
-    fastestMinutes: round1(sorted[0]),
-    slowestMinutes: round1(sorted[sorted.length - 1]),
-    samples: sorted.length,
-  };
-}
+/** Postgres returns counts as bigint, which JSON cannot represent directly. */
+const asNumber = (v: unknown): number => Number(v ?? 0);
 
 const round1 = (n: number) => Math.round(n * 10) / 10;

@@ -11,6 +11,7 @@ import { PermissionsService } from '../permissions/permissions.service';
 import { PERMISSIONS } from '../permissions/permission-keys';
 import { NotificationsService, NOTIFY_STATUSES } from '../notifications/notifications.service';
 import { SearchIndexerService } from '../search/search-indexer.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { localizedForbidden, localizedNotFound } from '../common/localized-errors';
 
 export const TICKET_INCLUDE = {
@@ -20,6 +21,9 @@ export const TICKET_INCLUDE = {
   subtasks: { include: { assignee: true }, orderBy: { createdAt: 'asc' as const } },
   auditLogs: { include: { actor: true }, orderBy: { createdAt: 'desc' as const } },
 } satisfies Prisma.TicketInclude;
+
+/** Statuses that count as finished; drives resolvedAt and analytics splits. */
+export const TERMINAL_STATUSES: string[] = ['RESOLVED', 'CLOSED'];
 
 export interface TicketFilters {
   status?: string;
@@ -41,6 +45,7 @@ export class TicketsService {
     private readonly permissions: PermissionsService,
     private readonly notifications: NotificationsService,
     private readonly searchIndexer: SearchIndexerService,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   private buildWhere(filters: TicketFilters): Prisma.TicketWhereInput {
@@ -133,6 +138,7 @@ export class TicketsService {
     await this.log(ticket.id, requesterId, 'Created ticket via Service Portal');
     this.notifyTicketCreated(ticket);
     this.reindexTicket(ticket.id); // best-effort ES sync (V3-5)
+    this.analytics.invalidate(); // V3-7
     return ticket;
   }
 
@@ -155,9 +161,23 @@ export class TicketsService {
       changes.push(`Assigned to ${data.assignedTeam ?? 'team'}`);
     }
 
+    // V3-7: keep resolvedAt in step with terminal statuses so analytics can
+    // aggregate resolution time in SQL instead of reading audit-log text.
+    const patch = { ...data };
+    if (data.status && data.status !== existing.status) {
+      if (TERMINAL_STATUSES.includes(data.status)) {
+        // Only stamp on the first transition into a terminal state, so
+        // RESOLVED → CLOSED does not overwrite the resolution time.
+        if (!existing.resolvedAt) patch.resolvedAt = new Date();
+      } else {
+        // Reopened: resolution time no longer applies.
+        patch.resolvedAt = null;
+      }
+    }
+
     const ticket = await this.prisma.ticket.update({
       where: { id },
-      data,
+      data: patch,
       include: TICKET_INCLUDE,
     });
     if (changes.length > 0) {
@@ -165,6 +185,7 @@ export class TicketsService {
     }
     this.notifyTicketUpdated(existing, ticket);
     this.reindexTicket(id); // best-effort ES sync (V3-5)
+    this.analytics.invalidate(); // V3-7: aggregates are cached per range
     return ticket;
   }
 
@@ -173,6 +194,7 @@ export class TicketsService {
     if (!existing) localizedNotFound('TICKET_NOT_FOUND', { id });
     await this.prisma.ticket.delete({ where: { id } });
     this.unindexTicket(id);
+    this.analytics.invalidate();
     return true;
   }
 
@@ -391,6 +413,8 @@ export class TicketsService {
       },
       data: { slaRemainingMinutes: { decrement: 1 } },
     });
+    // The SLA counters feed analytics, so drop the cached aggregates.
+    this.analytics.invalidate();
     return true;
   }
 }

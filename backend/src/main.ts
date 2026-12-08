@@ -1,16 +1,23 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 import { normalizeApiPrefix } from './api-prefix';
 import { buildCorsOrigin } from './cors';
 import { securityHeaders } from './security-headers';
+import { resolveTrustProxy } from './trust-proxy';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   // Security headers (V4-4) must be installed before any route is registered.
   app.use(securityHeaders());
+  // Rate limiting counts per client IP (V4-3). Behind a reverse proxy `req.ip`
+  // would otherwise be the proxy's address, collapsing every client into one
+  // bucket; `trust proxy` makes Express populate `req.ips` from
+  // X-Forwarded-For, which the throttler guard reads.
+  app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
   // Subpath deployment (v2 #6): move HTTP routes (e.g. /health) under
   // API_PREFIX when set. The GraphQL path is handled by GraphQLModule.
   const apiPrefix = normalizeApiPrefix(

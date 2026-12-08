@@ -7,6 +7,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.20] - 2026-12-08
+
+### Security
+- **The API now rate-limits requests** (TODO_V4 #V4-3). Ordinary traffic gets a
+  generous per-client ceiling, the login endpoint is capped far tighter against
+  brute force, and the health probe is exempt. When a client exceeds its limit
+  the API answers with a localized message in the language you have selected
+  (EN or 日本語). No UI change was required — the app already renders API error
+  messages — and normal use is unaffected.
+
 ## [2.0.0-dev.19] - 2026-12-08
 
 ### Security

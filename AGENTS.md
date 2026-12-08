@@ -84,10 +84,24 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 v2 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**➡️ Phase: Version 4 — in progress (1/5).** Backlog and workflow: `TODO_V4.md`.
+**➡️ Phase: Version 4 — in progress (2/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
 ⬜ **#V4-1 No raw SQL in Prisma (going forward)** · ⬜ **#V4-2 Japanese UI layout audit** ·
-⬜ **#V4-3 Rate limiting** · ⭐ **#V4-4 Helmet security headers: DONE** · ⬜ **#V4-5 Zod validation**.
+⭐ **#V4-3 Rate limiting: DONE** · ⭐ **#V4-4 Helmet security headers: DONE** · ⬜ **#V4-5 Zod validation**.
+
+**✅ #V4-3 Rate limiting** — `backend/src/common/rate-limit.module.ts` registers a global
+`GraphqlThrottlerGuard`; `common/skip-rate-limit.decorator.ts` opts routes out; `src/trust-proxy.ts`
+resolves the client IP behind a reverse proxy. Limits (env-overridable): **600/min** default,
+**10/min** on `login`, **240/min** on `reindexSearch` (the only mutation needing a tighter
+cap — it scans every table and pushes to Elasticsearch); the health probe is exempt. Verified live:
+exactly the 11th login in a window is refused, with a localized EN/JA message, and two
+different `X-Forwarded-For` clients get independent buckets.
+*Two deliberate deviations from the stock library, both forced by this API's shape:*
+the `X-RateLimit-*` headers are **disabled** (`@nestjs/apollo` never exposes the Express
+response to a GraphQL context, so the base guard dereferences `undefined` and every request
+dies in the guard), and the **429 is reported in the GraphQL payload** (`extensions.status`)
+rather than as the HTTP status, because Apollo resets an executed operation's status to 200.
+The frontend needed no change: it already renders `errors[0].message`.
 
 **✅ #V4-4 Helmet security headers** — `backend/src/security-headers.ts` builds the
 policy and `bootstrap()` installs it before any route. The **enforced** protections are
@@ -150,6 +164,61 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-08 — TODO_V4 #V4-3: Rate limiting ✅
+- **Problem:** the only throttle was an in-memory per-IP failed-login counter in
+  `auth.service.ts`. It did not survive a restart and covered nothing else —
+  GraphQL queries, mutations, search and reindex were unbounded.
+- **Implementation:** installed `@nestjs/throttler@6.8.0` (matches the Nest 12
+  line). New `common/rate-limit.module.ts` (named `default` throttler,
+  env-overridable limits), `common/graphql-throttler.guard.ts`
+  (`GraphqlThrottlerGuard`), `common/skip-rate-limit.decorator.ts`
+  (`@SkipRateLimit()`) and `src/trust-proxy.ts` (`resolveTrustProxy`).
+  `RateLimitModule` is imported by `app.module.ts`; `main.ts` switched to
+  `NestExpressApplication` and sets `trust proxy`. `@SkipRateLimit()` on
+  `HealthController.check()`, `@Throttle({default:{limit:AUTH_LIMIT}})` on
+  `AuthResolver.login`. New `RATE_LIMITED_REQUESTS` message catalog entry.
+- **Three defects found at runtime, not by reading the docs:**
+  1. *Every request crashed in the guard.* `@nestjs/apollo`'s
+     `wrapContextResolver()` copies **only `req`** onto the Apollo context, so
+     the base `setResponseHeader(res, …)` hit `undefined.header` →
+     `TypeError: Cannot read properties of undefined (reading 'header')`. The
+     `ExceptionsHandler` swallowed it and returned 200, so **nothing was ever
+     throttled and no rate-limit headers appeared at all**. Fixed by overriding
+     `getRequestResponse()` for GraphQL contexts and setting `setHeaders: false`.
+  2. *A thrown 429 cannot be the HTTP status.* Apollo's
+     `preserveHttpStatusForExecutionErrors` plugin (on by default) resets the
+     status to 200 for any executed operation carrying a `data` key. The throttle
+     is therefore signalled in the payload (`extensions.status`), which is also
+     how every other API error already reaches the browser — so the frontend
+     needed no change.
+  3. *`RATE_LIMITED` was the wrong message* — its copy is about *failed logins*.
+     Reusing it would tell a client that flooded the API that it had mistyped
+     its password, so a separate `RATE_LIMITED_REQUESTS` entry was added and the
+     original left for `auth.service.ts`.
+- **Tests:** new `backend/test/common/rate-limit.spec.ts`, **12 tests**, driving
+  the real guard through `canActivate()` with a GraphQL-shaped context that
+  deliberately carries **no** response object — an option-object-only test would
+  not have caught defect 1. Covers the EN/JA 429 payloads, per-client bucket
+  isolation via `req.ips` and the `X-Forwarded-For` fallback, `@SkipRateLimit()`,
+  plain-HTTP routes, a `req`-less subscription context, and that
+  `setResponseHeader` is never called. One test initially asserted a throw from
+  `resolveTrustProxy` that was never implemented; the pass-through behaviour is
+  correct (Express validates and logs), so the test was corrected instead.
+- **Runtime verification:** backend boots with `ThrottlerModule` +
+  `RateLimitModule` initialized and a clean log. Health returned 200 five times
+  running (exempt). 14 login attempts → **exactly requests 1–10 allowed, 11+
+  refused**, first in JA (`リクエストが多すぎます。1秒後に再試行してください。`) and
+  then in EN. Three separate `X-Forwarded-For` clients each throttled at
+  request #11, proving the buckets are per-client. Ordinary `{__typename}`
+  queries were unaffected. The pre-existing per-IP login lockout still layers
+  underneath.
+- **Tests total:** backend **259/259** (was 247). `tsc --noEmit` clean.
+- **Docs:** `AGENTS.md` (this log + Current Status), `TODO_V4.md` (V4-3 ✅ plus a
+  "what the throttler's defaults could not do here" section),
+  `backend/.env.example` (`RATE_LIMIT_*`, `RATE_LIMIT_TTL_MS`, `TRUST_PROXY`),
+  `backend/CHANGELOG.md`, `frontend/CHANGELOG.md`,
+  `frontend/src/data/changelog.ts`.
 
 ### 2026-12-08 — TODO_V4 #V4-4: HTTP security headers (helmet) ✅
 - **Problem:** `main.ts` set no security headers at all — no CSP, no framing

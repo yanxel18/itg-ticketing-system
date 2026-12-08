@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.20',
+    date: '2026-12-08',
+    title: 'API rate limiting',
+    items: [
+      { type: 'security', text: 'The API now rate-limits requests — a generous ceiling for ordinary use and a much tighter one for sign-in, protecting against brute-force attempts. The message you see is shown in your selected language.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.19',
     date: '2026-12-08',
     title: 'Security headers & analytics fixes',

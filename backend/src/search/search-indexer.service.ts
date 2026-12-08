@@ -4,6 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SearchService, SearchDoc } from './search.service';
 import { RequirePermissions } from '../permissions/decorators/require-permissions.decorator';
 import { PERMISSIONS } from '../permissions/permission-keys';
+import { Throttle } from '@nestjs/throttler';
+import { MUTATION_LIMIT } from '../common/rate-limit.module';
 
 /**
  * Builds search documents from Postgres and drives backfill/reindex.
@@ -123,9 +125,17 @@ export class SearchIndexerService {
 export class SearchIndexerResolver {
   constructor(private readonly indexer: SearchIndexerService) {}
 
-  /** Admin-only: rebuild the Elasticsearch index from Postgres. */
+  /**
+   * Admin-only: rebuild the Elasticsearch index from Postgres.
+   *
+   * Capped separately (V4-3): this is the only mutation that scans every table
+   * and pushes to Elasticsearch, so repeated clicks would pile up concurrent
+   * rebuilds. Admin-only already limits who can trigger it; the cap stops one
+   * impatient admin from queueing several.
+   */
   @Mutation(() => Int, { name: 'reindexSearch' })
   @RequirePermissions(PERMISSIONS.USER_MANAGE)
+  @Throttle({ default: { limit: MUTATION_LIMIT } })
   async reindexSearch(): Promise<number> {
     return this.indexer.reindexAll();
   }

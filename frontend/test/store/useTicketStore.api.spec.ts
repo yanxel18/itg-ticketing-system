@@ -366,3 +366,102 @@ describe('store API actions', () => {
     expect(useTicketStore.getState().tickets).toHaveLength(0);
   });
 });
+
+describe('store reference data actions (v3 V3-4)', () => {
+  beforeEach(() => {
+    useTicketStore.setState((s) => { s.referenceValues = []; });
+  });
+
+  it('refreshReferenceValues stores fetched values', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    vi.mocked(api.apiFetchReferenceValues).mockResolvedValue([
+      { id: 'r1', kind: 'CATEGORY', key: 'NETWORK', label: 'Network', sortOrder: 1, active: true },
+    ]);
+    await useTicketStore.getState().refreshReferenceValues();
+    expect(useTicketStore.getState().referenceValues).toHaveLength(1);
+    setToken(null);
+  });
+
+  it('refreshReferenceValues swallows fetch errors (fallback constants)', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    vi.mocked(api.apiFetchReferenceValues).mockRejectedValue(new Error('down'));
+    await expect(useTicketStore.getState().refreshReferenceValues()).resolves.toBeUndefined();
+    setToken(null);
+  });
+
+  it('createReferenceValue appends and toasts', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    vi.mocked(api.apiCreateReferenceValue).mockResolvedValue({
+      id: 'r2', kind: 'ENVIRONMENT', key: 'STAGING', label: '', sortOrder: 3, active: true,
+    });
+    await useTicketStore.getState().createReferenceValue({ kind: 'ENVIRONMENT', key: 'staging' });
+    expect(api.apiCreateReferenceValue).toHaveBeenCalledWith({ kind: 'ENVIRONMENT', key: 'staging' });
+    expect(useTicketStore.getState().referenceValues).toHaveLength(1);
+    expect(useTicketStore.getState().toasts.some((t) => t.tone === 'success')).toBe(true);
+    setToken(null);
+  });
+
+  it('createReferenceValue toasts and rethrows on failure', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    vi.mocked(api.apiCreateReferenceValue).mockRejectedValue(new Error('REF_KEY_EXISTS'));
+    await expect(
+      useTicketStore.getState().createReferenceValue({ kind: 'CATEGORY', key: 'dup' }),
+    ).rejects.toThrow('REF_KEY_EXISTS');
+    expect(
+      useTicketStore.getState().toasts.some((t) => t.tone === 'error' && t.message.includes('REF_KEY_EXISTS')),
+    ).toBe(true);
+    setToken(null);
+  });
+
+  it('updateReferenceValue replaces the row in place', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    useTicketStore.setState((s) => {
+      s.referenceValues = [
+        { id: 'r1', kind: 'CATEGORY', key: 'NET', label: 'Network', sortOrder: 1, active: true },
+      ];
+    });
+    vi.mocked(api.apiUpdateReferenceValue).mockResolvedValue({
+      id: 'r1', kind: 'CATEGORY', key: 'NET', label: 'Networking', sortOrder: 2, active: true,
+    });
+    await useTicketStore.getState().updateReferenceValue('r1', { label: 'Networking', sortOrder: 2 });
+    const row = useTicketStore.getState().referenceValues[0];
+    expect(row.label).toBe('Networking');
+    expect(row.sortOrder).toBe(2);
+    setToken(null);
+  });
+
+  it('archive and restore update the row active flag', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    useTicketStore.setState((s) => {
+      s.referenceValues = [
+        { id: 'r1', kind: 'CATEGORY', key: 'NET', label: 'Network', sortOrder: 1, active: true },
+      ];
+    });
+    vi.mocked(api.apiArchiveReferenceValue).mockResolvedValue({
+      id: 'r1', kind: 'CATEGORY', key: 'NET', label: 'Network', sortOrder: 1, active: false,
+    });
+    await useTicketStore.getState().archiveReferenceValue('r1');
+    expect(useTicketStore.getState().referenceValues[0].active).toBe(false);
+    vi.mocked(api.apiRestoreReferenceValue).mockResolvedValue({
+      id: 'r1', kind: 'CATEGORY', key: 'NET', label: 'Network', sortOrder: 1, active: true,
+    });
+    await useTicketStore.getState().restoreReferenceValue('r1');
+    expect(useTicketStore.getState().referenceValues[0].active).toBe(true);
+    setToken(null);
+  });
+
+  it('reference mutations throw without a token', async () => {
+    await expect(
+      useTicketStore.getState().createReferenceValue({ kind: 'CATEGORY', key: 'X' }),
+    ).rejects.toThrow();
+    await expect(
+      useTicketStore.getState().archiveReferenceValue('r1'),
+    ).rejects.toThrow();
+  });
+});

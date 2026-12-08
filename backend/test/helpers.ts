@@ -30,6 +30,7 @@ export function createPrismaMock() {
     emailTemplate: model(),
     emailMessage: model(),
     rolePermission: model(),
+    referenceValue: model(),
   };
 }
 

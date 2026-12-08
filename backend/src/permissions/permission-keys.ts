@@ -33,6 +33,9 @@ export const PERMISSIONS = {
   EMAIL_OUTBOX_READ: 'email.outboxRead',
   // Analytics dashboard (v2 #15b)
   ANALYTICS_READ: 'analytics.read',
+  // Reference data CRUD (V3-4)
+  REFERENCE_READ: 'reference.read',
+  REFERENCE_MANAGE: 'reference.manage',
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -54,6 +57,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
     PERMISSIONS.ROUTING_READ,
     PERMISSIONS.AUDIT_READ,
     PERMISSIONS.ANALYTICS_READ,
+    PERMISSIONS.REFERENCE_READ,
   ],
   REQUESTER: [
     PERMISSIONS.TICKET_READ,
@@ -61,5 +65,6 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
     PERMISSIONS.COMMENT_CREATE,
     PERMISSIONS.COMMENT_EDIT_OWN,
     PERMISSIONS.MACRO_READ,
+    PERMISSIONS.REFERENCE_READ,
   ],
 };

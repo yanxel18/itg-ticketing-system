@@ -12,13 +12,7 @@ import {
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
 import { useTranslation } from 'react-i18next';
-import {
-  CATEGORIES,
-  ENVIRONMENTS,
-  PRIORITIES,
-  STATUSES,
-  USER_BASES,
-} from '../../types/ticketing';
+import type { GqlReferenceValue, ReferenceKind } from '../../api/mappers';
 import { APP_TITLE, APP_SUBTITLE, API_URL } from '../../config/env';
 import EmailNotificationsView from './EmailNotificationsView';
 
@@ -276,44 +270,234 @@ function PermissionsSubPage() {
   );
 }
 
+/**
+ * Built-in fallback rows used when the API does not return reference values
+ * (e.g. the session lacks `reference.read`). Mirrors the backend seed keys.
+ */
+const FALLBACK_REFERENCE: Record<ReferenceKind, string[]> = {
+  TICKET_STATUS: ['OPEN', 'IN_PROGRESS', 'PENDING_CUSTOMER', 'ESCALATED', 'RESOLVED', 'CLOSED'],
+  TICKET_PRIORITY: ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'],
+  CATEGORY: ['INFRASTRUCTURE_CLOUD', 'IDENTITY_IAM', 'NETWORK_VPN', 'ENDPOINT_HARDWARE', 'ENTERPRISE_SAAS', 'SECURITY_INCIDENT'],
+  ENVIRONMENT: ['PRODUCTION', 'STAGING', 'CORPORATE_HQ', 'REMOTE'],
+};
+
 function ReferenceDataSubPage() {
   const { t } = useTranslation();
+  const referenceValues = useTicketStore((s) => s.referenceValues);
+  const refreshReferenceValues = useTicketStore((s) => s.refreshReferenceValues);
+  const createReferenceValue = useTicketStore((s) => s.createReferenceValue);
+  const updateReferenceValue = useTicketStore((s) => s.updateReferenceValue);
+  const archiveReferenceValue = useTicketStore((s) => s.archiveReferenceValue);
+  const restoreReferenceValue = useTicketStore((s) => s.restoreReferenceValue);
+  const isAdmin = useTicketStore((s) => s.currentUser.role === 'admin');
+
+  const [newKind, setNewKind] = useState<ReferenceKind>('CATEGORY');
+  const [newKey, setNewKey] = useState('');
+  const [newLabel, setNewLabel] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editSortOrder, setEditSortOrder] = useState('');
+
+  useEffect(() => {
+    if (referenceValues.length === 0) void refreshReferenceValues();
+  }, [referenceValues.length, refreshReferenceValues]);
+
+  const kinds: ReferenceKind[] = ['TICKET_STATUS', 'TICKET_PRIORITY', 'CATEGORY', 'ENVIRONMENT'];
+
+  const rowsFor = (kind: ReferenceKind): GqlReferenceValue[] => {
+    const apiRows = referenceValues.filter((v) => v.kind === kind);
+    if (apiRows.length > 0) return apiRows;
+    // API returned nothing (read denied / offline): show built-in defaults
+    // so the page is never empty.
+    return FALLBACK_REFERENCE[kind].map((key, i) => ({
+      id: `fallback-${kind}-${key}`,
+      kind,
+      key,
+      label: key,
+      sortOrder: i,
+      active: true,
+    }));
+  };
+
+  const handleCreate = () => {
+    const key = newKey.trim();
+    if (!key) return;
+    void (async () => {
+      try {
+        await createReferenceValue({ kind: newKind, key, label: newLabel.trim() || undefined });
+        setNewKey('');
+        setNewLabel('');
+      } catch {
+        // toast already pushed by store
+      }
+    })();
+  };
+
+  const startEdit = (v: GqlReferenceValue) => {
+    setEditingId(v.id);
+    setEditLabel(v.label);
+    setEditSortOrder(String(v.sortOrder));
+  };
+
+  const saveEdit = (id: string) => {
+    const sortOrder = parseInt(editSortOrder, 10);
+    void (async () => {
+      try {
+        await updateReferenceValue(id, {
+          label: editLabel.trim(),
+          sortOrder: Number.isFinite(sortOrder) ? sortOrder : undefined,
+        });
+        setEditingId(null);
+      } catch {
+        // toast already pushed by store
+      }
+    })();
+  };
+
   return (
     <div className="space-y-4">
-      <Card title={t('settings.ticketStatuses')}>
-        <ul className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-          {STATUSES.map((s) => (
-            <li key={s} className="text-xs text-slate-600">• {t(`status.${s}`)}</li>
-          ))}
-        </ul>
-      </Card>
-      <Card title={t('settings.priorities')}>
-        <ul className="grid grid-cols-2 gap-1 sm:grid-cols-4">
-          {PRIORITIES.map((p) => (
-            <li key={p} className="text-xs text-slate-600">• {t(`priority.${p}`)}</li>
-          ))}
-        </ul>
-      </Card>
-      <Card title={t('settings.categories')}>
-        <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-          {CATEGORIES.map((c) => (
-            <li key={c} className="text-xs text-slate-600">• {t(`category.${c}`)}</li>
-          ))}
-        </ul>
-      </Card>
-      <Card title={t('settings.environmentsBases')}>
-        <div className="flex flex-wrap gap-1.5">
-          {ENVIRONMENTS.map((e) => (
-            <span key={e} className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600">{e}</span>
-          ))}
-          {USER_BASES.map((b) => (
-            <span key={b} className="rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-700">{b}</span>
-          ))}
-        </div>
-        <p className="mt-3 text-[11px] text-slate-400">
-          {t('settings.referenceNote')} <span className="font-mono">types/ticketing.ts</span> {t('settings.referenceNoteSuffix')}
+      {isAdmin && (
+        <Card title={t('settings.refAddTitle')} description={t('settings.refAddDesc')}>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-[11px] text-slate-500">
+              {t('settings.refKind')}
+              <select
+                value={newKind}
+                onChange={(e) => setNewKind(e.target.value as ReferenceKind)}
+                className="rounded-md border border-slate-200 px-2 py-1.5 text-xs text-slate-700"
+              >
+                {kinds.map((k) => (
+                  <option key={k} value={k}>{t(`settings.refKind_${k}`)}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-slate-500">
+              {t('settings.refKey')}
+              <input
+                value={newKey}
+                onChange={(e) => setNewKey(e.target.value)}
+                placeholder="NEW_STATUS"
+                className="w-40 rounded-md border border-slate-200 px-2 py-1.5 font-mono text-xs text-slate-700"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[11px] text-slate-500">
+              {t('settings.refLabel')}
+              <input
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                placeholder={t('settings.refLabel')}
+                className="w-48 rounded-md border border-slate-200 px-2 py-1.5 text-xs text-slate-700"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={handleCreate}
+              disabled={!newKey.trim()}
+              className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-40"
+            >
+              {t('common.create')}
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {kinds.map((kind) => {
+        const all = rowsFor(kind);
+        const visible = showArchived ? all : all.filter((v) => v.active);
+        return (
+          <Card key={kind} title={t(`settings.refKind_${kind}`)}>
+            <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+              {visible.map((v) => (
+                <li
+                  key={v.id}
+                  className={clsx(
+                    'flex items-center gap-2 rounded-md border px-2 py-1.5',
+                    v.active ? 'border-slate-100' : 'border-slate-100 bg-slate-50 opacity-60',
+                  )}
+                >
+                  {editingId === v.id ? (
+                    <>
+                      <input
+                        value={editLabel}
+                        onChange={(e) => setEditLabel(e.target.value)}
+                        className="min-w-0 flex-1 rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-700"
+                        aria-label={t('settings.refLabel')}
+                      />
+                      <input
+                        value={editSortOrder}
+                        onChange={(e) => setEditSortOrder(e.target.value)}
+                        type="number"
+                        className="w-16 rounded border border-slate-200 px-1.5 py-0.5 text-xs text-slate-700"
+                        aria-label={t('settings.refSortOrder')}
+                      />
+                      <button type="button" className="text-[11px] text-indigo-600 hover:underline" onClick={() => saveEdit(v.id)}>
+                        {t('common.save')}
+                      </button>
+                      <button type="button" className="text-[11px] text-slate-400 hover:underline" onClick={() => setEditingId(null)}>
+                        {t('common.cancel')}
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 truncate text-xs text-slate-700" title={v.key}>
+                        {v.label || v.key}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">#{v.sortOrder}</span>
+                      {!v.active && (
+                        <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500">
+                          {t('settings.refArchivedBadge')}
+                        </span>
+                      )}
+                      {isAdmin && (
+                        <span className="flex items-center gap-1.5">
+                          <button type="button" className="text-[11px] text-indigo-600 hover:underline" onClick={() => startEdit(v)}>
+                            {t('common.edit')}
+                          </button>
+                          {v.active ? (
+                            <button
+                              type="button"
+                              className="text-[11px] text-red-600 hover:underline"
+                              onClick={() => void archiveReferenceValue(v.id).catch(() => undefined)}
+                            >
+                              {t('settings.refArchive')}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="text-[11px] text-emerald-600 hover:underline"
+                              onClick={() => void restoreReferenceValue(v.id).catch(() => undefined)}
+                            >
+                              {t('settings.refRestore')}
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </li>
+              ))}
+              {visible.length === 0 && (
+                <li className="text-[11px] italic text-slate-400">{t('settings.refEmpty')}</li>
+              )}
+            </ul>
+          </Card>
+        );
+      })}
+
+      <div className="flex items-center justify-between">
+        <label className="flex items-center gap-2 text-[11px] text-slate-500">
+          <input
+            type="checkbox"
+            checked={showArchived}
+            onChange={(e) => setShowArchived(e.target.checked)}
+          />
+          {t('settings.refShowArchived')}
+        </label>
+        <p className="text-[11px] text-slate-400">
+          {t('settings.referenceNote')} <span className="font-mono">reference_values</span> {t('settings.referenceNoteSuffix')}
         </p>
-      </Card>
+      </div>
     </div>
   );
 }

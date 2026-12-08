@@ -107,6 +107,18 @@ Known pre-existing follow-ups (not backlog tickets): backend branch coverage
 ~87% against a 90% gate, and the untranslated `Bad Request Exception` returned by
 the global `ValidationPipe` (no `exceptionFactory`).
 
+**Structure refactor (2026-12-09, PRs #32 + #33):** the three largest frontend
+files are now module trees behind barrels — `i18n/locales/{en,ja}/` (21
+namespaces each), `data/seed/` (agents/teams/macros/routingRules/time/tickets),
+and `api/modules/` (12 per-domain modules + `api/ticketFields.ts`). Behaviour
+unchanged; 198/198 tests before and after. `useTicketStore.ts` (1268 lines) was
+examined and deliberately left alone — see the Task Log entry for why.
+
+**Two traps recorded so they are not re-hit:** `tsc --noEmit` at the
+`frontend` root checks nothing (`tsconfig.json` has `files: []` — use `tsc -b`),
+and a test that reads a source file by hardcoded path will pass green while
+checking nothing once that file moves.
+
 **✅ #V4-5 Zod runtime validation** — `backend/src/common/schemas.ts` (zod 4.6.7) is now the
 single definition of the identity rules that were duplicated by hand: the `EMAIL_RE` regex
 (declared in two files), the 8-character password floor (in `assertStrongPassword` *and* an
@@ -202,6 +214,83 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — Refactor: breaking long files into modules (PRs #32, #33) ✅
+- **Triggered by "some codes are long and should be broken down into smaller
+  file codes. inspect it and break it down".** Measured every file in
+  `frontend/src` + `backend/src` at ≥250 lines: 17 files, largest
+  `useTicketStore.ts` at 1268.
+- **Three files split, each behind a barrel** so callers change a specifier
+  rather than a set of names:
+  - `i18n/locales/{en,ja}.ts` (539/518) → 21 namespace files per locale +
+    `index.ts`. 460 keys per locale before and after.
+  - `data/seedData.ts` (551) → `data/seed/` (agents, teams, macros,
+    routingRules, time, and `tickets/part1..5`). Largest part 117 lines.
+  - `api/ticketingApi.ts` (730, 29 operations) → 12 per-domain modules under
+    `api/modules/` on the `// ---- X ----` comments already in the file, plus
+    `api/ticketFields.ts`. Largest module 115 lines.
+- **Method: codegen, not retyping.** A throwaway `.mjs` script moved every
+  literal and function body verbatim, then was deleted. Retyping ~520 lines of
+  CJK or 730 lines of GraphQL by hand is how characters and query text get lost.
+  Node scripts parsing these files must normalise `\r\n` → `\n` or `^...$`
+  anchors never match; and PowerShell mangles `\"` inside double-quoted
+  `node -e` strings, so the scripts had to be files.
+
+#### The findings worth keeping
+
+- **`tsc --noEmit` at the `frontend` root checks nothing.** `tsconfig.json` is
+  `{"files": [], "references": [...]}`, so the command exits 0 without
+  examining a single file. Only `tsc -b` — what `npm run build` runs — does
+  real work. Every "tsc clean" claim made earlier in this project using
+  `--noEmit` was vacuous.
+- **Excess-property checking only applies to fresh object literals.** The
+  `TranslationResources` mapped type rejects an extra key on a literal but not
+  when the value flows through a variable, so `export const ja:
+  TranslationResources = bundle` catches *missing* keys and never *extra* ones.
+  The comments written around it overclaimed; corrected, and
+  `test/i18n/i18n.spec.ts` is now the real guard (names the diverged locale and
+  keys; verified against an injected probe key).
+- **A hardcoded path in a test is a false-green waiting to happen.**
+  `test/api/schemaContract.spec.ts` parsed GraphQL variable declarations out of
+  `src/api/ticketingApi.ts` by literal path. Deleting that file would have left
+  the spec parsing an empty string: zero operations found, zero assertions,
+  green. It now reads every module under `src/api/modules/` and throws if it
+  finds none. **Proved still load-bearing** by re-injecting the original
+  `limit: Float` bug — it failed with its own intended message, then was
+  restored (confirmed against git that the original said `Int`).
+- **`minutesAgo()` stamps `Date.now()` at module load**, so two copies of a seed
+  fixture can never deep-compare equal. 38 ticket fields "diverged" on the first
+  run, all by 13ms. Normalising instants proved real equivalence.
+- **A failed search is evidence about the query, not the codebase.** A regex key
+  count reported 481 → 460 and looked like 21 lost keys; the regex was matching
+  namespace names as leaf keys. Counting through real evaluated modules gave
+  460 → 460.
+- **Vite's dev server 404s a deleted module until it restarts** — hit twice
+  (locale split, API split). Also: the app is served under the `/ticketing/`
+  base path, so probing `/src/...` directly 404s for *every* module and looks
+  like a total breakage.
+- **Committed once straight to `main`.** Caught before pushing, moved to a
+  branch, reset `main`, opened PR #33. Recorded because the workflow exists for
+  a reason and the slip was mine.
+
+#### Deliberately not split
+
+- `useTicketStore.ts` (1268) — 65 `set(` and 156 `get()` calls, with local
+  actions delegating to `api*` twins. Domains are entangled; splitting would be
+  a refactor dressed as a file move.
+- Components at 270–545 lines (`SettingsView`, `TicketDetailDrawer`,
+  `UserManagementView`, `TicketQueueTable`, `AnalyticsView`, `Sidebar`, ...) —
+  cohesive and readable as-is; splitting fragments JSX without reducing
+  complexity.
+
+#### Verification
+
+Each split was checked by **runtime equivalence, not by reading**: throwaway
+specs imported the old and new modules side by side and deep-compared them, then
+were deleted. Plus `tsc -b` clean, 198/198 tests at every step (matching the
+pre-refactor baseline), `npm run build` green, `oxlint` exit 0, and browser
+checks that all 10 seeded tickets, the detail drawer and every Analytics panel
+render from live data with no console errors.
 
 ### 2026-12-09 — Git workflow: branch/PR cleanup, and an orphan PR found ✅
 - **Triggered by a request to "do the git workflow"** with nothing uncommitted —

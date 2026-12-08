@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+### Changed
+- **Internal structure only — no behaviour change.** The three largest source
+  files were split into module trees behind barrels: the locale bundles (one
+  file per namespace, per language), the seed fixtures (people, teams, macros,
+  routing rules and the ticket set separately), and the GraphQL API (one module
+  per domain instead of a single 730-line file). The largest resulting file is
+  117 lines. Nothing observable changed: same strings, same queries, same data.
+
 ## [2.0.0-dev.24] - 2026-12-09
 
 ### Added

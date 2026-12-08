@@ -451,7 +451,7 @@ export const en = {
     insertMacro: 'Insert macro…',
     publicPlaceholder: 'Reply to {{name}}… (type /macro shortcuts, Ctrl+Enter to send)',
     internalPlaceholder: 'Internal note — visible to agents only… (Ctrl+Enter to save)',
-    internalHint: '🔒 This note is never shown to the requester.',
+    internalHint: 'This note is never shown to the requester.',
     publicHint: 'Sent via email + portal to requester.',
     sendReply: 'Send Reply to Requester',
     saveNote: 'Save Internal Note',

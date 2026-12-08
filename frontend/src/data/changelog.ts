@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.23',
+    date: '2026-12-09',
+    title: 'Email outbox fix & consistent icons',
+    items: [
+      { type: 'fixed', text: 'The email Outbox now shows its messages — the request was being rejected before it ran, so the tab could only ever look empty.' },
+      { type: 'fixed', text: 'Saving SMTP settings no longer fails on the port number.' },
+      { type: 'changed', text: 'The internal-note padlock is now a proper icon matching the rest of the app, instead of an emoji that looked different on each platform.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.22',
     date: '2026-12-09',
     title: 'Japanese display fixes',

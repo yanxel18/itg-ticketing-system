@@ -98,7 +98,8 @@ Version 3 is complete (7/7). V4 items:
 ⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⭐ **#V4-2 Japanese UI layout audit: DONE** ·
 ⭐ **#V4-3 Rate limiting: DONE** · ⭐ **#V4-4 Helmet security headers: DONE** · ⭐ **#V4-5 Zod validation: DONE**.
 
-Remaining open work lives in `TODO_V2.md` (#12 Lucide icons, #13 skeleton loaders).
+Returning to `TODO_V2.md`: #12 Lucide icons DONE (2026-12-09).
+Remaining open work: **#13 skeleton loaders** and **#17 Docusaurus docs site**.
 
 **✅ #V4-5 Zod runtime validation** — `backend/src/common/schemas.ts` (zod 4.6.7) is now the
 single definition of the identity rules that were duplicated by hand: the `EMAIL_RE` regex
@@ -195,6 +196,38 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V2 #12: Lucide icons everywhere ✅
+- **Audited first; the ticket was largely already satisfied.** `lucide-react`
+  is the only icon source across 18 components; no `react-icons`/heroicons/
+  font-awesome anywhere; the one inline `<svg>` is the deliberate AcmeCorp
+  brand mark (`common/Logo.tsx`), not a stand-in icon. Verified by rendering
+  every screen and counting SVGs — none collapsed to zero size.
+- **The real gap was one emoji.** The internal-note hint embedded 🔒 in the
+  translated string; emoji render differently per platform font and ignore the
+  text colour. Replaced with a Lucide `<Lock>` in EN + JA. Runtime-verified in
+  the drawer: exactly 1 lock `<svg>`, 0 emoji.
+- **Found an unrelated real bug while probing network traffic:** a 400 on the
+  GraphQL endpoint. `EmailOutbox($limit: Float)` and
+  `UpdateSmtpSettings($port: Float)` declared decimal types where the backend
+  declares `Int`, so **both operations were rejected as
+  `GRAPHQL_VALIDATION_FAILED` before ever running** — the email Outbox tab could
+  only ever render "empty", and saving SMTP settings could fail outright.
+  Confirmed against a live schema introspection (`port: Int`, `limit: Int`,
+  `slaMinutes: Float`) and verified fixed (both return 200).
+- **Why the tests never caught it:** every frontend API test mocks the Apollo
+  client, so a query the server rejects on arrival is indistinguishable from a
+  working one. Added `test/api/schemaContract.spec.ts`, which parses the
+  `$var: Type` declarations straight out of `ticketingApi.ts` and compares them
+  to the live schema. Confirmed it fails on the original `Float`.
+- **Three false greens caught in that new test file before it was trusted:**
+  (1) it silently skipped when no backend was reachable and still reported
+  green — now one always-run assertion fails loudly with the URL; (2) it read
+  `import.meta.url`, which has no `file:` scheme under jsdom; (3) it populated
+  its fixture in `beforeAll` while a `for` loop iterated it at *collection*
+  time, so the checks registered zero tests. The declarations are parsed
+  synchronously rather than restated in a table, so they cannot drift.
+- Frontend 198/198, `tsc --noEmit` clean.
 
 ### 2026-12-09 — TODO_V4 #V4-2: Japanese UI layout audit ✅
 - **Method:** jsdom cannot measure layout, so `frontend/e2e/japanese-layout.spec.ts`

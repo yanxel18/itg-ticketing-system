@@ -442,7 +442,7 @@ export const ja: TranslationResources = {
     insertMacro: 'マクロを挿入…',
     publicPlaceholder: '{{name}} への返信…（/マクロショートカット入力可、Ctrl+Enterで送信）',
     internalPlaceholder: '内部メモ — エージェントのみ閲覧可…（Ctrl+Enterで保存）',
-    internalHint: '🔒 このメモは起票者には表示されません。',
+    internalHint: 'このメモは起票者には表示されません。',
     publicHint: 'メール＋ポータルで起票者に送信されます。',
     sendReply: '起票者に返信を送信',
     saveNote: '内部メモを保存',

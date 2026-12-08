@@ -201,7 +201,11 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
             )}
           />
           <div className="mt-2 flex items-center justify-between">
-            <span className="text-[10px] text-slate-400">
+            {/* Hint text carries no emoji: the lock is a Lucide icon so it
+                inherits the text colour and renders identically everywhere,
+                unlike 🔒 which varies by platform font. */}
+            <span className="flex items-center gap-1 text-[10px] text-slate-400">
+              {mode === 'internal' && <Lock size={11} className="shrink-0" />}
               {mode === 'internal' ? t('conversation.internalHint') : t('conversation.publicHint')}
             </span>
             <button type="button" className={clsx(mode === 'internal' ? 'btn-primary !bg-amber-600 hover:!bg-amber-700' : 'btn-primary')} onClick={submit} disabled={!draft.trim()}>

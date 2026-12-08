@@ -7,6 +7,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.23] - 2026-12-09
+
+### Fixed
+- **The email Outbox now loads its messages** (found while auditing icons).
+  The Outbox query declared its paging argument as a decimal number where the
+  server expects a whole number, so the server rejected the request before it
+  ran and the tab could only ever show "empty". Verified against the live API.
+- **Saving SMTP settings no longer fails on the port.** The same whole-number
+  mismatch on the port field meant a save could be rejected outright.
+
+### Changed
+- **The internal-note hint uses a proper icon.** The padlock was an emoji
+  embedded in the translated sentence, which rendered differently depending on
+  the platform's font; it is now the same Lucide icon used elsewhere, so it
+  matches the text colour and looks identical everywhere.
+
 ## [2.0.0-dev.22] - 2026-12-09
 
 ### Fixed

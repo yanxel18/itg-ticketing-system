@@ -240,6 +240,60 @@ describe('AnalyticsService', () => {
     expect(statusQueries()).toBe(2);
   });
 
+  /**
+   * TODO_V4 #V4-1 is an audit, not a rewrite: the decision was to keep the raw
+   * queries *provided they are proven safe*. These tests are what makes that
+   * claim checkable rather than asserted — if a future change starts
+   * interpolating caller-controlled text, the captured SQL stops matching.
+   */
+  describe('raw SQL is free of caller-controlled interpolation', () => {
+    it('only ever interpolates the three fixed column names', async () => {
+      stubRaw([]);
+      await service.summary(30);
+
+      const unsafe = prisma.$queryRawUnsafe.mock.calls.map(([sql]) => String(sql));
+      expect(unsafe.length).toBeGreaterThan(0);
+      for (const sql of unsafe) {
+        // The identifier position is quoted as "${column}". Anything but the
+        // three known enum columns here means untrusted text reached SQL.
+        const identifiers = [...sql.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+        const allowed = new Set(['status', 'priority', 'category', 'key', 'count']);
+        expect(identifiers.filter((id) => !allowed.has(id))).toEqual([]);
+      }
+    });
+
+    it('binds the trend date as a parameter instead of splicing it', async () => {
+      stubRaw([]);
+      await service.summary(30);
+
+      // `$queryRaw` (tagged) binds interpolated values as parameters. If the
+      // date were ever spliced in, the placeholder disappears.
+      const tagged = prisma.$queryRaw.mock.calls.map(([sql]) =>
+        Array.isArray(sql) ? sql.join('?') : String(sql),
+      );
+      const trend = tagged.find((s) => s.includes('date_trunc'));
+      expect(trend).toBeDefined();
+      expect(trend).toContain('createdAt" >= ?');
+      expect(trend).toContain('resolvedAt" >= ?');
+    });
+
+    it('keeps the other tagged queries free of interpolation entirely', async () => {
+      stubRaw([]);
+      await service.summary(30);
+
+      const tagged = prisma.$queryRaw.mock.calls.map(([sql]) =>
+        Array.isArray(sql) ? sql.join('?') : String(sql),
+      );
+      const literals = tagged.filter((s) => !s.includes('date_trunc'));
+      expect(literals.length).toBeGreaterThan(0);
+      for (const sql of literals) {
+        // Workload + SLA + percentiles are static SQL. A `?` here would mean
+        // a value reached one of them.
+        expect(sql).not.toContain('?');
+      }
+    });
+  });
+
   it('converts bigint counts into plain numbers for GraphQL', async () => {
     // Postgres COUNT() arrives as bigint, which GraphQL Int cannot serialize.
     prisma.$queryRawUnsafe.mockImplementation(async (sql: string) =>

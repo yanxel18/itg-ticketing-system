@@ -12,7 +12,7 @@ _Created: 2026-12-08. This file is the authoritative v4 backlog. Track status he
 
 | # | Todo | Scope | Status |
 |---|------|-------|--------|
-| V4-1 | No raw SQL in Prisma (going forward) | **Decision (user, 2026-12-08):** existing raw queries stay *if* they are proven safe against SQL injection. So: audit and document the safety of the 5 existing `$queryRaw`/`$queryRawUnsafe` calls in `backend/src/analytics/analytics.service.ts`, but do **not** rewrite them. From now on prefer the typed Prisma client (`groupBy`, `aggregate`, `findMany`) over any new raw SQL. | ⬜ Pending |
+| V4-1 | No raw SQL in Prisma (going forward) | **Decision (user, 2026-12-08):** existing raw queries stay *if* they are proven safe against SQL injection. So: audit and document the safety of the 5 existing `$queryRaw`/`$queryRawUnsafe` calls in `backend/src/analytics/analytics.service.ts`, but do **not** rewrite them. From now on prefer the typed Prisma client (`groupBy`, `aggregate`, `findMany`) over any new raw SQL. | ✅ Done (2026-12-09) — audited all 5 call sites (a repo-wide search for `queryRaw`/`executeRaw`/`Prisma.raw` found no others, all in `analytics.service.ts`). Documented per-query in the table above and corrected this file's earlier claim of a "fixed allowlist": the grouped-count safety is a **compile-time** guard (private method + literal union), not a runtime one. Added three tests in `test/analytics/analytics.service.spec.ts` that capture the emitted SQL and assert no caller-controlled text reaches it; confirmed both guards fail by temporarily injecting a value. Backend 277/277 (3 new tests). No query rewritten, per the decision. |
 | V4-2 | Japanese UI layout audit | Every UI component must be verified in **Japanese** and fixed where the translation overflows, wraps badly, or becomes unreadable. JA strings are consistently longer than EN, so fixed widths / `truncate` / non-wrapping rows break. Cover sidebar, top header, KPI bar, ticket queue table, kanban board, detail drawer, conversation thread, create-ticket modal, analytics dashboard, login, settings/reference data, user management, email notifications, profile, changelog, toasts, badges, buttons and form labels. Both light and dark themes. | ⬜ Pending |
 | V4-3 | Rate limiting | Add real HTTP-level throttling. Today only `auth.service.ts` has an in-memory per-IP login-attempt block, which does not survive restarts and does not cover GraphQL mutations, search, reindex or file-free bulk reads. Introduce `@nestjs/throttler` with per-route limits (login/register strictest, mutations medium, queries relaxed), a sensible default global limit, correct client-IP resolution behind reverse proxies (`trust proxy`), `Retry-After`/`429` responses localized through the existing `RATE_LIMITED` i18n message, and a bypass for the health endpoint. | ✅ Done (2026-12-08) — `common/rate-limit.module.ts` + `common/graphql-throttler.guard.ts` + `common/skip-rate-limit.decorator.ts` + `src/trust-proxy.ts`. Global default 600/min per client, `AUTH_LIMIT` 10/min on `login`, `MUTATION_LIMIT` 240/min on `reindexSearch` (the only mutation that scans every table and pushes to ES), `@SkipRateLimit()` on health. Tracker reads the left-most `req.ips` entry (falling back to `X-Forwarded-For`) so clients behind a proxy get separate buckets. 429 + localized message verified live in EN and JA. **Two documented deviations:** the stock `X-RateLimit-*` headers are disabled because `@nestjs/apollo` never exposes the Express response to a GraphQL context, and the 429 is reported in the GraphQL payload (`extensions.status`) rather than as the HTTP status because Apollo resets an executed operation's status to 200. 12 new tests drive the real guard through `canActivate` |
 | V4-4 | Helmet security headers | `backend/src/main.ts` sets no security headers at all. Wire `helmet` with an explicit CSP that still allows the Vite dev server and inline boot script, plus HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`/`frame-ancestors`, `Cross-Origin-Opener-Policy` and sensible permissions-policy. Must not break the GraphQL POST, static favicon, or the theme no-flash boot script. | ✅ Done (2026-12-08) — `src/security-headers.ts` + `app.use()` in bootstrap. `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, COOP/CORP, DNS-prefetch off, `X-Powered-By` stripped, plus a conservative CSP. **CSP is defence in depth only** — every response is `application/json` and the API serves no HTML, so browsers ignore it; the enforced value is in the other headers. HSTS + `upgrade-insecure-requests` are production-only so plaintext LAN/Tailscale deploys keep working. 7 tests, 3 of them driving the real middleware |
@@ -25,14 +25,32 @@ _Created: 2026-12-08. This file is the authoritative v4 backlog. Track status he
 everything new from now on.** The 5 raw queries in `analytics.service.ts` are therefore
 audited and documented rather than rewritten:
 
-| Query | Injection risk | Why it is safe |
-|-------|----------------|----------------|
-| grouped counts (status/priority/category) | none | `$queryRawUnsafe` with the column name validated against a **fixed allowlist** — never caller input |
-| day-bucketed trend | none | `$queryRaw` template tag → parameterised `since`; only a literal window function |
-| resolution percentiles | none | `$queryRaw` template tag, no interpolated values at all |
+All 5 call sites are in `backend/src/analytics/analytics.service.ts` — a repo-wide search for
+`queryRaw`/`executeRaw`/`Prisma.raw` found no others.
+
+| # | Call site | Method | Interpolation | Why it is safe |
+|---|-----------|--------|---------------|----------------|
+| 1–3 | `groupCount('status'\|'priority'\|'category')` | `$queryRawUnsafe` | `"${column}"` in an **identifier** position | Method is `private`; the argument is the literal union `'status' \| 'priority' \| 'category'`; all three call sites pass string literals. No resolver value can reach it. |
+| 4 | per-agent open/done workload | `$queryRaw` (tagged) | none | Pure literal SQL; no interpolated values at all. |
+| 5 | SLA met/breached split | `$queryRaw` (tagged) | none | Pure literal SQL. |
+| 6 | day-bucketed created-vs-resolved trend | `$queryRaw` (tagged) | `${since}` ×2 | Bound as a **parameter**, not spliced into the string. |
+| 7 | resolution percentiles | `$queryRaw` (tagged) | none | Literal window functions only. |
+
+**Correction to the earlier note in this file:** the grouped-count query was described as using
+"a fixed allowlist". There is no runtime allowlist — the guarantee is the TypeScript union plus
+`private`, i.e. a **compile-time** guard. That distinction matters: an `as any` at a call site
+would defeat it silently, so the union must stay narrow.
+
+**The audit is pinned by tests, not just prose.** Three tests in
+`test/analytics/analytics.service.spec.ts` capture the SQL each call actually emits and assert
+(a) the only quoted identifiers are the three enum columns, (b) the trend's `since` values arrive
+as tagged-template placeholders rather than spliced text, and (c) the remaining tagged queries
+(workload, SLA, percentiles) contain no interpolation at all. Both guards were verified to have
+teeth by temporarily injecting a value — each failed as expected, then passed again on revert.
 
 Any **new** query must use `groupBy`/`aggregate`/`findMany`. If a genuine need for raw SQL
-arises later it must carry an explicit comment proving the inputs are not caller-controlled.
+arises later it must carry an explicit comment proving the inputs are not caller-controlled, and
+an interpolation test covering the new shape.
 
 ### V4-2 (Japanese UI) — verification method
 **Decision (user, 2026-12-08): Playwright may be added.** `frontend` has vitest + jsdom +

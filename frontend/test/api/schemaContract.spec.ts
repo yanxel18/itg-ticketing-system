@@ -14,13 +14,16 @@ import { resolve } from 'node:path';
  * server would reject on arrival was indistinguishable from a working one.
  *
  * This file closes that gap for the operations that take scalar variables, by
- * comparing each declaration against the real schema. It is skipped unless a
- * backend is reachable, so the suite stays green offline.
+ * comparing each declaration against the real schema.
+ *
+ * Requires a running backend. With one down, the "has a live schema" check
+ * fails loudly instead of the file passing vacuously — a green here that never
+ * looked at a schema is worse than a red one.
  */
 
 // The backend serves under a prefix (`setGlobalPrefix`), so a bare `/graphql`
-// 404s. Getting this wrong makes every check below silently skip, which is why
-// the skip is surfaced loudly rather than passing quietly.
+// 404s. Getting this wrong silently disables the comparison below, which is why
+// an unreachable schema fails rather than skipping.
 const API_URL =
   process.env.GRAPHQL_SCHEMA_URL ?? 'http://localhost:4000/ticketing-api/v1/graphql';
 
@@ -63,8 +66,6 @@ function declaredVariables(): Record<string, Record<string, string>> {
   }
   return out;
 }
-
-type ArgType = { kind: string; name: string | null; ofType: ArgType | null };
 
 async function introspect(): Promise<Record<string, Record<string, string>> | null> {
   try {

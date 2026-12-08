@@ -7,12 +7,15 @@
     <title>Enterprise Ticketing</title>
     <script>
       // Apply the persisted theme before first paint to avoid a flash.
+      // Mirrors useThemeStore: only 'dark'/'light'/'system' are valid;
+      // anything else falls back to system (follow the OS).
       (function () {
         try {
           var pref = localStorage.getItem('itsm-theme');
+          if (pref !== 'dark' && pref !== 'light') pref = 'system';
           var dark =
             pref === 'dark' ||
-            ((!pref || pref === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (dark) {
             document.documentElement.classList.add('dark');
             document.documentElement.style.colorScheme = 'dark';

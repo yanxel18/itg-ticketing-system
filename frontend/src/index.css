@@ -98,15 +98,15 @@
 .dark .bg-red-50, .dark .bg-rose-50 { background-color: rgb(239 68 68 / 0.18); }
 .dark .bg-sky-50 { background-color: rgb(14 165 233 / 0.18); }
 .dark .bg-violet-50 { background-color: rgb(139 92 246 / 0.18); }
-.dark .text-amber-700, .dark .text-amber-800 { color: #fcd34d; }
-.dark .text-blue-700, .dark .text-blue-800 { color: #93c5fd; }
-.dark .text-emerald-700, .dark .text-emerald-800 { color: #6ee7b7; }
-.dark .text-indigo-700, .dark .text-indigo-800 { color: #a5b4fc; }
-.dark .text-orange-700, .dark .text-orange-800 { color: #fdba74; }
-.dark .text-purple-700, .dark .text-purple-800 { color: #d8b4fe; }
-.dark .text-red-700, .dark .text-red-800, .dark .text-rose-700, .dark .text-rose-800 { color: #fca5a5; }
-.dark .text-sky-700, .dark .text-sky-800 { color: #7dd3fc; }
-.dark .text-violet-700, .dark .text-violet-800 { color: #c4b5fd; }
+.dark .text-amber-600, .dark .text-amber-700, .dark .text-amber-800 { color: #fcd34d; }
+.dark .text-blue-600, .dark .text-blue-700, .dark .text-blue-800 { color: #93c5fd; }
+.dark .text-emerald-600, .dark .text-emerald-700, .dark .text-emerald-800 { color: #6ee7b7; }
+.dark .text-indigo-600, .dark .text-indigo-700, .dark .text-indigo-800 { color: #a5b4fc; }
+.dark .text-orange-600, .dark .text-orange-700, .dark .text-orange-800 { color: #fdba74; }
+.dark .text-purple-600, .dark .text-purple-700, .dark .text-purple-800 { color: #d8b4fe; }
+.dark .text-red-600, .dark .text-red-700, .dark .text-red-800, .dark .text-rose-600, .dark .text-rose-700, .dark .text-rose-800 { color: #fca5a5; }
+.dark .text-sky-600, .dark .text-sky-700, .dark .text-sky-800 { color: #7dd3fc; }
+.dark .text-violet-600, .dark .text-violet-700, .dark .text-violet-800 { color: #c4b5fd; }
 
 @layer components {
   .input-base {
@@ -118,4 +118,48 @@
   .btn-secondary {
     @apply inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/20;
   }
+}
+
+/* --- Component classes must be tokenized explicitly ------------------------
+   @apply copies declarations, not class names, so the remappable utilities
+   above never apply to .input-base / .btn-secondary. Recreate them from the
+   same tokens so they adapt under `.dark`. (Unlayered, so they win over the
+   @layer components definitions above.) */
+.input-base {
+  width: 100%;
+  border-radius: 0.375rem;
+  border: 1px solid rgb(var(--c-line));
+  background-color: rgb(var(--c-card));
+  padding: 0.375rem 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: rgb(var(--c-ink-2));
+  transition-property: all;
+  transition-duration: 150ms;
+}
+.input-base::placeholder { color: rgb(var(--c-fainter)); }
+.input-base:focus {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 2px rgb(99 102 241 / 0.2);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 0.375rem;
+  border: 1px solid rgb(var(--c-line));
+  background-color: rgb(var(--c-card));
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgb(var(--c-ink-3));
+  transition-property: color, background-color, border-color;
+  transition-duration: 150ms;
+}
+.btn-secondary:hover { background-color: rgb(var(--c-sunken)); }
+.btn-secondary:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(99 102 241 / 0.2);
 }

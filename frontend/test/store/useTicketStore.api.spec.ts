@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+﻿import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useTicketStore } from '../../src/store/useTicketStore';
-import * as api from '../../src/api/ticketingApi';
+import * as api from '../../src/api/modules';
 
-vi.mock('../../src/api/ticketingApi');
+vi.mock('../../src/api/modules');
 vi.mock('../../src/api/client', async () => {
   const { vi } = await import('vitest');
   let token: string | null = null;
@@ -251,7 +251,7 @@ describe('store API actions', () => {
     await st.apiAddComment('srv-1', 'hi', true);
     await st.apiEditComment('srv-1', 'cm-1', 'edited');
     await st.apiAddSubtask('srv-1', 'task');
-    // unknown subtask id ↁEdefaults to marking completed
+    // unknown subtask id 竊・defaults to marking completed
     await st.apiToggleSubtask('srv-1', 'st-unknown');
     await st.apiRemoveSubtask('srv-1', 'st-1');
     expect(api.apiAddComment).toHaveBeenCalledWith('srv-1', 'hi', true);

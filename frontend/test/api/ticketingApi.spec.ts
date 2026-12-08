@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import * as api from '../../src/api/ticketingApi';
+﻿import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as api from '../../src/api/modules';
 
 const queryMock = vi.fn();
 const mutateMock = vi.fn();

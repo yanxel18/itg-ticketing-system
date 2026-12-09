@@ -59,6 +59,22 @@ clean counts `1|24|44|20|3|0|0|0`, no-op re-runs, fail-fast without the password
 counts `9|10|4|6` with the documented password, and the in-image + compose-form paths
 both create a bcrypt-verifying admin. Changelog BE 2.0.0-dev.25; no FE change.
 
+**🗄️ v5 #V5-4 — Backups & restore runbook: DONE (2026-12-09).**
+`scripts/backup-db.sh` writes, per run, an in-container `pg_dump | gzip`
+(integrity-checked before it replaces the `.part` file) plus a timestamped copy
+of the server `.env` — a DB restore without `JWT_SECRET`/`SMTP_ENC_KEY` is useless.
+Retention: newest 14 dumps + newest per ISO week for 8 weeks
+(`KEEP_DAILY`/`KEEP_WEEKLY` overridable); `backups/` is gitignored. The restore
+runbook lives in the new ops page `docs/operations/backups.md` (schedule via host
+cron, stop-api → single-transaction restore → start → verify, all-or-nothing
+semantics, pre-upgrade manual backup point). **Acceptance met with a real
+restore:** a script-produced dump was restored into a fresh scratch
+`postgres:16-alpine` container — row counts identical to the source
+(`users=2 admins=1 refs=20 tables=15`), env copy byte-identical; retention
+proven separately (30 staged dumps → exactly 9 pruned). Server-side user action:
+install the crontab line and point `BACKUP_DIR` off the pgdata volume.
+Changelogs BE 2.0.0-dev.26 / FE 2.0.0-dev.33 (no in-app entry — deployment infra).
+
 **🩹 Refresh flash: FIXED (2026-12-09).** A page refresh briefly rendered the seed demo state (full sidebar + seed tickets) before the session's real permissions arrived — the store is recreated with demo data on every reload, and the sidebar gate treats a missing permissions list as "demo mode, gate nothing". The workspace now stays behind a "Restoring your session…" screen until `login`/`me` confirms the session (`sessionReady`), and an unverifiable session (expired token, API down) returns to the login screen instead of falling through to demo data. Verified live with a 3s API delay: mid-refresh shows zero menu items and zero ticket rows; FE 202/202. Frontend 2.0.0-dev.30.
 
 **🔑 Username sign-in: DONE (2026-12-09).** Login now takes the account's GID-format **username** (admin: `ad0000001`) instead of email — backend `login` mutation arg, lookup, both sign-in surfaces, locales (EN/JA), `VITE_DEFAULT_LOGIN_USERNAME`, and all specs/e2e/docs updated. Breaking GraphQL change: `login(email: …)` is now rejected. Email remains the contact field everywhere else. Verified at API level (6 probes incl. trim + rejection arms) and in a real browser; FE 199/199, BE targeted 68/68. Changelogs FE 2.0.0-dev.29 / BE 2.0.0-dev.21.

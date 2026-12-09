@@ -158,3 +158,7 @@ never lives in a config file. A bcrypt hash sits alongside it purely to answer
 "is a password set?" without decrypting anything.
 
 Rotate `JWT_SECRET` to invalidate every existing session at once.
+
+The `.env` itself is backed up daily alongside the database — a restore
+without it signs everyone out and decrypts nothing. See
+[Backups & Restore](./backups).

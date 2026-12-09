@@ -5,6 +5,18 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.33] - 2026-12-09
+
+### Added
+- **Backup & restore contract for the pilot stack** (TODO_V5 #V5-4):
+  `scripts/backup-db.sh` (in-container `pg_dump` + 14-daily/8-weekly
+  retention + server `.env` copy) and the operations runbook
+  `docs/operations/backups.md` (scheduling, restore procedure, the restore
+  test that was performed against a scratch database).
+
+No user-facing UI change, so the in-app changelog is untouched (deployment
+infrastructure — same reasoning as dev.32).
+
 ## [2.0.0-dev.32] - 2026-12-09
 
 ### Changed

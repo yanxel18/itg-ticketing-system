@@ -122,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (4/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (5/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
@@ -144,7 +144,10 @@ with a fail-fast bootstrap admin (`SEED_ADMIN_PASSWORD` required — no built-in
 on a real deployment); the compiled seed runs inside the production image, so
 `docker compose run --rm api node dist/prisma/seed.js` is the documented one-shot;
 verified on scratch databases (clean/demo/no-op/fail-fast/in-image/compose form).
-See Task Log. 18 tasks: deployment half
+See Task Log. **V5-4 backups DONE (2026-12-09):** `scripts/backup-db.sh` —
+in-container `pg_dump | gzip` with integrity check, timestamped `.env` copy, 14-daily +
+8-weekly retention; restore runbook in `docs/operations/backups.md` and one real restore
+performed into a scratch postgres (counts identical). See Task Log. 18 tasks: deployment half
 (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
@@ -275,6 +278,37 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V5 #V5-4: Backups & restore runbook ✅
+- **What:** `scripts/backup-db.sh` (new, root `scripts/`): `pg_dump` runs **inside the
+  postgres container** via `docker compose exec -T` — the host never handles credentials —
+  and the dump is gzipped and `gzip -t`-checked before it replaces the `.part` file, so a
+  failed pipe never leaves a half dump. Each run also copies the root `.env`
+  (`JWT_SECRET`, `SMTP_ENC_KEY`, DB password) to `env/server.env-<stamp>`: a DB restore
+  without them signs everyone out and decrypts nothing. Dir `700` / files `600`;
+  `backups/` added to `.gitignore` (dumps + env copies are real data and secrets).
+- **Retention:** newest `KEEP_DAILY` (14) dumps plus the newest per ISO week for
+  `KEEP_WEEKLY` (8) weeks — a dump survives if it is in the daily window or the newest of
+  a kept week; pruning logs every removed file. The scope's "confirm" on the numbers is
+  resolved by making them env-overridable with documented defaults.
+- **Scheduling:** host cron (daily 02:15) documented in the runbook; the cron log is the
+  alerting surface (the script exits non-zero on any failure). Manual runs supported —
+  that is the pre-upgrade backup point.
+- **Docs:** new ops page `docs/docs/operations/backups.md` (sidebar 3; security → 4,
+  development → 5): what one run saves, retention, scheduling, the restore runbook
+  (stop api → `gunzip -c … | psql --single-transaction -v ON_ERROR_STOP=1` → start →
+  verify), all-or-nothing semantics, same-major-version caveat, ES not backed up
+  (rebuild via `reindexSearch`), meta-backup note. Cross-linked from configuration.md
+  Secrets.
+- **Restore test performed (acceptance):** a script-produced dump restored into a fresh
+  scratch `postgres:16-alpine` on :55432 — row counts identical to the source
+  (`users=2 admins=1 refs=20 tables=15`), env copy byte-identical; scratch removed after.
+- **Retention proven:** 30 dumps staged (13 ISO weeks + same-day overflow) → one re-run
+  pruned exactly the 9 outside `14 daily + 8 weekly`, kept 21 (asserted per-file).
+- **Server-side user actions:** install the crontab line on the Ubuntu server; set
+  `BACKUP_DIR` off the pgdata volume (same category as V5-1's TLS/reboot acceptance).
+- Changelogs: BE `2.0.0-dev.26` / FE `2.0.0-dev.33` (no in-app entry — deployment
+  infra). No application code changed; verification was the script's own runtime runs.
 
 ### 2026-12-09 — TODO_V5 #V5-3: Pilot data strategy & working seed ✅
 - **What:** the seed is now two-profile and env-driven. `SEED_DEMO_DATA=false` (default)

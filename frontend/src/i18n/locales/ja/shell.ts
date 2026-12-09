@@ -10,7 +10,6 @@ const bundle = {
   expandSidebar: 'サイドバーを展開',
   signOut: 'サインアウト',
   newTicket: '新規チケット',
-  logIncident: '＋ インシデント記録',
   searchTickets: 'チケットID、件名、起票者メール、資産、タグで検索…',
   jumpTo: '移動',
   activeRole: '現在のエージェント／ロール',

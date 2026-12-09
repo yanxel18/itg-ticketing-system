@@ -99,13 +99,14 @@ placeholder read-only fix (PR #36) — both reviewed, merged to `main` and the
 branches deleted. `gh` CLI is now authenticated on this desktop, so PRs are
 opened from the CLI like any other repo step.
 
-**Ad-hoc (2026-12-09, in progress): RBAC UI gating + duplicate create button.**
+**Ad-hoc (2026-12-09): RBAC UI gating + duplicate create button — COMPLETE.**
 A requester session saw admin modules and its bootstrap failed on
-`routing.read`. Three-PR program: (1) auth payload carries the
-server-computed effective permissions — done (PR #38); (2) frontend gates
-sidebar nav and bootstrap fetches on them — done; (3) the duplicate in-page
-create-ticket button goes (the header's "New Ticket" is the single entry
-point) — next. See Task Log.
+`routing.read`. Three-PR program, all merged: (1) PR #38 — auth payload
+carries the server-computed effective permissions; (2) PR #39 — frontend
+gates sidebar nav and bootstrap fetches on them (a REQUESTER now sees only
+the ticket views + profile + changelog and signs in without an error toast);
+(3) PR #40 — the duplicate in-page create-ticket button is gone; the header's
+"New Ticket" is the single entry point. See Task Log.
 
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
@@ -227,6 +228,25 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — RBAC gating (3/3) + duplicate create-button removal ✅
+- **Reported:** "New Ticket" and "+ Log Incident" looked like the same
+  function — confirmed: both called `setCreateModalOpen(true)`, opening the
+  identical `CreateTicketModal`. Kept the header's **New Ticket** (visible on
+  every screen, every role — so REQUESTERs can still file tickets) and removed
+  the in-page duplicate from `App.tsx`, along with its now-unused
+  `shell.logIncident` keys in both locale bundles (the parity test guards
+  both sides).
+- **Bonus fix:** `App.tsx` carried a committed mojibake comment (a corrupted
+  "⌘K / Ctrl+K" search-hint line — a leftover of the earlier Set-Content
+  encoding incidents). Repaired; a repo-wide scan for the known mojibake
+  signatures found no other real instance (only the incident records in docs).
+- **Verified:** `tsc -b` clean, full suite **199/199** (schemaContract 5/5
+  with `GRAPHQL_SCHEMA_URL` set), `vite build` clean, and a headless-Edge
+  check: zero "Log Incident" text, exactly one `button[title="New Ticket"]`,
+  clicking it opens the modal.
+- Changelog: frontend `2.0.0-dev.28` + in-app `changelog.ts`. **The
+  three-part RBAC/create-button program is complete.**
 
 ### 2026-12-09 — RBAC gating (2/3): sidebar nav + bootstrap gated on permissions ✅
 - **What:** the frontend now consumes the `permissions` list added to the auth

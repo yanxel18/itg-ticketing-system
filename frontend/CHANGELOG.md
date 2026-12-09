@@ -5,6 +5,20 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.28] - 2026-12-09
+
+### Changed
+- **One create-ticket entry point.** The page header and the top bar used to
+  both offer a "create ticket" button ("+ Log Incident" and "New Ticket")
+  opening the same modal. The in-page duplicate is gone; the header's
+  **New Ticket** button — visible on every screen for every signed-in user —
+  is now the single way to open the create-ticket form. Its unused
+  `shell.logIncident` translation keys (EN + JA) were removed.
+
+### Fixed
+- Repaired a mojibake comment in `App.tsx` (a corrupted "⌘K / Ctrl+K" search
+  hint, a leftover from an earlier encoding incident). Comment-only change.
+
 ## [2.0.0-dev.27] - 2026-12-09
 
 ### Fixed

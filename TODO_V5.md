@@ -36,7 +36,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-2 | Prisma migration baseline | Replace `db push`-only schema management with a real `prisma/migrations` baseline + `migrate deploy`. | ✅ Done (2026-12-09) |
 | V5-3 | Pilot data strategy & working seed | Decide what a fresh pilot DB contains; make seeding work from the production image path. | ⬜ Open |
 | V5-4 | Backups & restore runbook | Scheduled `pg_dump` backups with retention, plus a verified restore procedure. | ✅ Done |
-| V5-5 | Pilot onboarding & accounts | Real accounts for the group: provisioning flow, role assignment, initial-password handling. | ⬜ Open |
+| V5-5 | Pilot onboarding & accounts | Real accounts for the group: provisioning flow, role assignment, initial-password handling. | 🔶 Docs done; 2 decisions + server open |
 | V5-6 | SMTP configuration & email verification | Configure a real SMTP server, send-verify all three notification triggers, check the outbox. | ⬜ Open |
 | V5-7 | Localized DTO validation errors | `exceptionFactory` on the global `ValidationPipe` so DTO violations return localized messages (carried over from V4-5). | ⬜ Open |
 | V5-8 | Search strategy for the pilot | Decide: run Elasticsearch in compose, or operate on the client-side fallback. Configure accordingly. | ⬜ Open |
@@ -320,7 +320,7 @@ end-to-end at least once.
 - **Server-side user actions (same category as V5-1's TLS/reboot):** install the crontab
   line on the Ubuntu server and set `BACKUP_DIR` to a path off the pgdata volume.
 
-### V5-5 — Pilot onboarding & accounts ⬜
+### V5-5 — Pilot onboarding & accounts 🔶 (docs + flow done 2026-12-09; **2 user decisions + server provisioning open**)
 
 **Why:** the pilot group needs real accounts; today only the admin and the user's own account
 exist (the DB was data-wiped).
@@ -337,6 +337,92 @@ exist (the DB was data-wiped).
 
 **Acceptance:** ≥1 admin, ≥1 agent, ≥N requesters provisioned and signed in successfully on
 the server; users page documents the flow.
+
+#### Done (2026-12-09)
+
+- **`docs/docs/operations/pilot-onboarding.md`** — the admin runbook: the provisioning flow,
+  a recommended role-split table, a field-by-field create-account table, username conventions,
+  a 5-step per-account verification checklist, change/disable/delete guidance and a
+  troubleshooting table.
+- **`docs/docs/getting-started/first-steps.md`** — the one-page non-technical guide: where to
+  sign in, username vs email, the sidebar, a field-by-field new-ticket walk-through
+  (verified against `CreateTicketModal.tsx`), following a ticket, troubleshooting.
+- Both pages added to `docs/sidebars.js`, and `docs/docs/intro.md` +
+  `docs/docs/ui/user-management.md` cross-link them.
+
+**🔧 A real onboarding blocker found and fixed, not documented around.** Login looks accounts
+up **by username**, but `CreateUserInput.username` was optional and `normalizeUsername` turned
+a blank into `null` — so an admin could create an account that could **never authenticate**,
+with nothing said at creation time. The failure surfaced only at the person's first sign-in,
+as "invalid credentials". Fixed at every boundary so no route can produce an unusable account:
+
+| Layer | Change |
+|---|---|
+| `users.resolver.ts` | `CreateUserInput.username` is now `@MinLength(1)` / `NON_NULL` (**breaking schema change**) |
+| `common/schemas.ts` | new `usernameSchema` wired into `createUserSchema` (required + trimmed; the 50-char bound stays with the DTO, which already runs first) |
+| `users.service.ts` | `create` reads the **parsed** username, so the stored value and the clash check are both the trimmed one |
+| `api-messages.ts` | new `USERNAME_REQUIRED` code, EN + JA |
+| `UserManagementView.tsx` | create-only required-field marker, `required` attribute, and a blocking localized toast |
+| locales (en/ja) | `users.usernameRequired` |
+
+**The update path had the same hole and was closed too.** `UpdateUserInput.username` stays
+`@IsOptional()` — it is a partial patch, so omitting the field leaves the username unchanged —
+but a value that trims to empty is now rejected with `USERNAME_REQUIRED` instead of being
+normalized to `null`. Blanking an existing account's username locks that person out permanently
+with nothing on screen to explain it; deactivating is how access is removed. The edit form
+enforces the same rule. An existing test (`'clears the username when blank'`) **asserted the old
+behaviour** and was replaced, along with a new one pinning the trimmed-on-update path.
+
+**Two pre-existing documentation defects found while surveying for this task, both fixed:**
+1. `docs/docs/ui/user-management.md` still called **email** the "sign-in identity" — wrong since
+   the 2026-12-09 move to username sign-in; that page was not in the set updated at the time.
+2. `docs/docs/operations/backups.md` was **orphaned from the sidebar**. V5-4's commit and
+   AGENTS entry both claimed a renumbered sidebar, but `git log -- docs/sidebars.js` showed the
+   file's last change was PR #28 — and because the sidebar is an explicit `items` array, the
+   frontmatter `sidebar_position` bumps did nothing. The page existed and built, but was
+   reachable only by direct URL. Now listed, and the frontmatter agrees with the array.
+
+**Verification:** backend `tsc --noEmit` clean + **310/310** tests; frontend `tsc -b` +
+`vite build` clean, **205/205** (5/5 `schemaContract` against the live schema); docs
+`npm run build` green with every sidebar id resolving to a source doc and a built page and
+no doc orphaned. Two **live API probes**, both clean afterwards:
+
+- **10/10** on the create path — `CreateUserInput.username` is `NON_NULL(String)`, a missing
+  username is rejected, a blank one is rejected with the localized JA message, a well-formed
+  account is created and signs in as REQUESTER, the stored username is trimmed.
+- **9/9** on the update path — a blank username is rejected on update with the same JA message,
+  **the account still signs in afterwards** (the lockout is what the fix prevents), a
+  legitimate rename is accepted and trimmed, and omitting the field leaves the username
+  unchanged (the partial-patch contract is intact).
+
+**Trap: the first update-probe run failed against a stale server.** `npm run start:dev` here is
+`ts-node src/main.ts` **without** `--watch`, so the dev backend keeps running the code it was
+started with. The probe reported the hole still open — which was correct about the *process*
+and wrong about the *source*. Restarting and re-running turned 6/9 into 9/9. A runtime probe
+against a server you did not restart tests the last build, not your change; the same run also
+left an orphan probe account behind (its `deleteUser` used `$id: ID!` where the schema wants
+`String!`), which a follow-up cleanup removed — the users table is back to its 2-row baseline.
+
+**Known remaining gap — documented, not fixed:** the GraphQL `register` mutation
+(`auth.service.register`) still creates an account from `{ email, name, passwordHash }` with
+**no username**, so such an account cannot sign in either. It is not reachable from the
+interface and requires an already-authenticated session, so it is not a pilot risk; closing it
+means a breaking change to a mutation nobody calls, or removing it — both larger than this
+ticket. Flagged in the runbook ("do not provision with `register`") and left as follow-up.
+This is the one route that can still produce an unusable account, and the runbook used to
+claim no route could — corrected rather than left overstated.
+
+**Deliberately not built:** the first-login password change. The onboarding page records the
+recommendation (**no**, for a small trusted group) *and* an explicit note that this is a
+recommendation and not a decision. Building a `mustChangePassword` flag speculatively would be
+a schema change plus a UI gate for a policy nobody has chosen yet.
+
+#### Open — needs the user
+
+1. **Who gets which role.** A recommended split is documented, but the names are not decided.
+2. **Whether a first-login password change is required.** Recommendation: no.
+3. **Provisioning on the server.** Acceptance needs ≥1 admin, ≥1 agent and ≥N requesters
+   created and signing in on the Ubuntu server — that needs server access (V5-1's territory).
 
 ### V5-6 — SMTP configuration & email verification ⬜
 

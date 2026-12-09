@@ -100,6 +100,34 @@ docs across all seven types. Verified the 8.15.x bundled client works against a
 (grouped-results UI) — the queue already filters hits by `type === 'ticket'`, so
 this needed no UI change. Changelogs BE 2.0.0-dev.27 / FE 2.0.0-dev.34 + in-app.
 
+**👥 v5 #V5-5 — Pilot onboarding & accounts: DOCS DONE, 2 DECISIONS OPEN (2026-12-09).**
+The provisioning flow and the user guide are written: `docs/operations/pilot-onboarding.md`
+(admin runbook — flow, recommended role split, create-account fields, verification
+checklist) and `docs/docs/getting-started/first-steps.md` (one-page non-technical guide —
+where to sign in, username vs email, the new-ticket form). **An onboarding blocker was found
+and fixed rather than documented around:** sign-in is by username, but
+`CreateUserInput.username` was optional and a blank normalised to `null`, so an admin could
+create an account that could **never authenticate** with nothing said at creation time — the
+failure surfaced only at that person's first sign-in as "invalid credentials". Fixed at every
+boundary: the input is now `NON_NULL(String)` (**breaking schema change**), a new
+`usernameSchema` requires and trims it, the service reads the parsed value so the stored and
+clash-checked usernames are the trimmed one, a new `USERNAME_REQUIRED` code is localized
+EN+JA, and the create form marks the field required and blocks a blank submit. Update stays
+optional — clearing it on an existing account is legitimate. **Two pre-existing documentation
+defects fixed on the way:** `ui/user-management.md` still called email the "sign-in identity"
+(wrong since the username sign-in change), and `operations/backups.md` was **orphaned from the
+sidebar** — V5-4 claimed a renumbered sidebar, but the sidebar is an explicit `items` array so
+the frontmatter `sidebar_position` bumps did nothing and the page was URL-only.
+**Not built on purpose:** the first-login password change — the page records the recommendation
+(no, for a small trusted group) *and* that it is a recommendation, not a decision.
+Verified: BE `tsc --noEmit` clean + 310/310; FE `tsc -b` + build clean, 205/205; docs build
+green with every sidebar id resolving to a doc and a built page and none orphaned; live API
+probes 10/10 (create) and 9/9 (update — blank rejected, **the account still signs in
+afterwards**, real renames trimmed, partial-patch contract intact), all probe accounts removed.
+**Open — needs the user:** (1) who gets ADMIN / AGENT / REQUESTER; (2) whether a first-login
+password change is required; (3) provisioning on the Ubuntu server (needs V5-1's server access).
+Changelogs BE 2.0.0-dev.28 / FE 2.0.0-dev.35 + in-app.
+
 **🩹 Refresh flash: FIXED (2026-12-09).** A page refresh briefly rendered the seed demo state (full sidebar + seed tickets) before the session's real permissions arrived — the store is recreated with demo data on every reload, and the sidebar gate treats a missing permissions list as "demo mode, gate nothing". The workspace now stays behind a "Restoring your session…" screen until `login`/`me` confirms the session (`sessionReady`), and an unverifiable session (expired token, API down) returns to the login screen instead of falling through to demo data. Verified live with a 3s API delay: mid-refresh shows zero menu items and zero ticket rows; FE 202/202. Frontend 2.0.0-dev.30.
 
 **🔑 Username sign-in: DONE (2026-12-09).** Login now takes the account's GID-format **username** (admin: `ad0000001`) instead of email — backend `login` mutation arg, lookup, both sign-in surfaces, locales (EN/JA), `VITE_DEFAULT_LOGIN_USERNAME`, and all specs/e2e/docs updated. Breaking GraphQL change: `login(email: …)` is now rejected. Email remains the contact field everywhere else. Verified at API level (6 probes incl. trim + rejection arms) and in a real browser; FE 199/199, BE targeted 68/68. Changelogs FE 2.0.0-dev.29 / BE 2.0.0-dev.21.

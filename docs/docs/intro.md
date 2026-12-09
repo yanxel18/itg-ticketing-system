@@ -43,6 +43,8 @@ see [Permissions](./api/permissions).
 
 ## Where to go next
 
+- **You have been given an account** → [Your first steps](./getting-started/first-steps)
+- **You are setting accounts up for others** → [Pilot onboarding](./operations/pilot-onboarding)
 - **You are deploying it** → [Installation](./operations/installation)
 - **You are changing it** → [Development](./operations/development) and [Architecture](./getting-started/architecture)
 - **You are using it** → [User interface](./ui/overview)

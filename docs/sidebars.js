@@ -11,7 +11,11 @@ const sidebars = {
       type: 'category',
       label: 'Getting started',
       collapsed: false,
-      items: ['getting-started/architecture', 'getting-started/technology'],
+      items: [
+        'getting-started/first-steps',
+        'getting-started/architecture',
+        'getting-started/technology',
+      ],
     },
     {
       type: 'category',
@@ -49,6 +53,8 @@ const sidebars = {
       items: [
         'operations/configuration',
         'operations/security',
+        'operations/backups',
+        'operations/pilot-onboarding',
         'operations/development',
         'CHANGELOG',
       ],

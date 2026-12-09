@@ -13,11 +13,13 @@ export class CreateUserInput {
   @IsEmail()
   email!: string;
 
-  @Field({ nullable: true })
-  @IsOptional()
+  // Required, unlike the update input: sign-in is by username, so an account
+  // created without one could never authenticate.
+  @Field()
   @IsString()
+  @MinLength(1)
   @MaxLength(50)
-  username?: string;
+  username!: string;
 
   @Field()
   @IsString()

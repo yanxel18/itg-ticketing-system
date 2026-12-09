@@ -141,24 +141,29 @@ describe('throwZodError', () => {
 });
 
 describe('createUserSchema', () => {
-  it('requires the three mandatory fields', () => {
+  it('requires the four mandatory fields', () => {
     expect(() => createUserSchema.parse({ email: 'a@b.co', name: 'A' })).toThrow();
     expect(() => createUserSchema.parse({ email: 'a@b.co', password: 'passw0rd!' })).toThrow();
     expect(() => createUserSchema.parse({ name: 'A', password: 'passw0rd!' })).toThrow();
+    // A missing or blank username would store `null`, and sign-in is by
+    // username — the account could then never authenticate.
+    expect(() => createUserSchema.parse({ email: 'a@b.co', username: '', name: 'A', password: 'passw0rd!' })).toThrow();
+    expect(() => createUserSchema.parse({ email: 'a@b.co', username: '   ', name: 'A', password: 'passw0rd!' })).toThrow();
   });
 
   it('accepts the fields the service reads and ignores the rest', () => {
     // Deliberately narrow: `base`/`role` are already constrained by the
-    // GraphQL DTO's @IsIn, and `username`/`title` need a uniqueness read, so
-    // a second validator here would only be dead code.
+    // GraphQL DTO's @IsIn, and `title` passes through untouched, so a second
+    // validator there would only be dead code.
     const out = createUserSchema.parse({
       email: ' a@b.co ',
+      username: ' jt0191340 ',
       name: ' Aisha ',
       password: 'passw0rd!',
       base: 'JTY',
       role: 'ADMIN',
     });
-    expect(out).toEqual({ email: 'a@b.co', name: 'Aisha', password: 'passw0rd!' });
+    expect(out).toEqual({ email: 'a@b.co', username: 'jt0191340', name: 'Aisha', password: 'passw0rd!' });
   });
 });
 

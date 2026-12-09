@@ -81,6 +81,13 @@ export default function UserManagementView() {
       pushToast(t('users.emailNameRequired'), 'error');
       return;
     }
+    // Sign-in is by username, so an account without one can never be used —
+    // whether it is created blank or edited blank. Caught here rather than by
+    // a server round-trip; the API rejects both the same way.
+    if (!draft.username?.trim()) {
+      pushToast(t('users.usernameRequired'), 'error');
+      return;
+    }
     if (!editingId && draft.password.length < 8) {
       pushToast(t('users.passwordTooShort'), 'error');
       return;
@@ -294,7 +301,8 @@ export default function UserManagementView() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="um-username">
-                    {t('users.colUsername')} <span className="font-normal text-slate-400">{t('users.usernameHint')}</span>
+                    {t('users.colUsername')} <span className="text-red-500"> *</span>{' '}
+                    <span className="font-normal text-slate-400">{t('users.usernameHint')}</span>
                   </label>
                   <input
                     id="um-username"
@@ -303,6 +311,7 @@ export default function UserManagementView() {
                     onChange={(e) => setDraft({ ...draft, username: e.target.value })}
                     placeholder="jt0191340"
                     className="input-base font-mono text-xs"
+                    required
                   />
                 </div>
                 <div>

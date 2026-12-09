@@ -67,6 +67,21 @@ export const nameSchema = z
   .max(NAME_MAX, { message: 'NAME_LENGTH' });
 
 /**
+ * Sign-in identity. `AuthService.login` looks accounts up by username, so an
+ * account created without one is unusable: it can never authenticate, and
+ * nothing says so until the person first tries to sign in. Required, not
+ * optional.
+ *
+ * Only the *required* rule lives here. The upper bound stays with the DTO's
+ * `@MaxLength`, which already runs first — re-stating it would be the second
+ * validator this file exists to avoid.
+ */
+export const usernameSchema = z
+  .string({ message: 'USERNAME_REQUIRED' })
+  .trim()
+  .min(1, { message: 'USERNAME_REQUIRED' });
+
+/**
  * Registration input (`auth.service.register`). Name bounds are 1–100 here,
  * matching the pre-zod inline check exactly.
  */
@@ -92,14 +107,21 @@ export const USER_BASES = ['JTY', 'CGTY', 'KKTY', 'MSTY', 'CCTY'] as const;
  * Admin user creation — the fields `UsersService.create` actually reads.
  *
  * Deliberately narrower than the `CreateUserInput` GraphQL DTO: `base`/`role`
- * are already constrained by the DTO's `@IsIn`, and `username`/`title` need a
- * uniqueness read or pass through untouched, so re-checking them here would be
- * a second validator with no effect. `password` is required by the schema even
- * though the DTO allows `undefined`, because the service would otherwise hand
- * `undefined` to `bcrypt.hash`.
+ * are already constrained by the DTO's `@IsIn`, and `title` passes through
+ * untouched, so re-checking them here would be a second validator with no
+ * effect. `password` is required by the schema even though the DTO allows
+ * `undefined`, because the service would otherwise hand `undefined` to
+ * `bcrypt.hash`.
+ *
+ * `username` is the one field the DTO does *not* fully cover: the DTO rejects
+ * an over-long value, but a **blank** one would reach the service and be
+ * stored as an empty username — and an account with no username can never
+ * sign in. That is why it is checked here. `UsersService.update` applies the
+ * same schema, so the two paths cannot disagree about what a valid username is.
  */
 export const createUserSchema = z.object({
   email: emailSchema,
+  username: usernameSchema,
   name: nameSchema,
   password: passwordSchema,
 });

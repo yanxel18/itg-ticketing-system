@@ -127,8 +127,8 @@ timestamp. The stored (normalised) value is recorded, not the raw input.
 
 | Column | Notes |
 |---|---|
-| `email` | Unique, sign-in identity |
-| `username` | Unique, optional, format **not** enforced |
+| `email` | Unique; contact and notification address. **Not** the sign-in identity |
+| `username` | **The sign-in identity.** Unique, format **not** enforced. The column is nullable, but the application requires a value on create and on update — a `null` here means the account can never authenticate |
 | `name`, `title` | Display |
 | `base` | Business unit, default `JTY` |
 | `passwordHash` | bcrypt, cost 12 |

@@ -109,6 +109,7 @@ export interface GqlUser {
   title?: string | null;
   username?: string | null;
   base?: string | null;
+  permissions: string[];
 }
 
 export function mapUser(u: GqlUser | null | undefined): UserProfile {
@@ -133,6 +134,7 @@ export function mapUser(u: GqlUser | null | undefined): UserProfile {
     onlineStatus: 'online',
     username: u.username ?? null,
     base: u.base ?? null,
+    permissions: u.permissions,
   };
 }
 

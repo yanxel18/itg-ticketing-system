@@ -5,6 +5,28 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.27] - 2026-12-09
+
+### Fixed
+- **REQUESTER sign-in no longer fails with "API bootstrap failed: Missing
+  permissions: routing.read".** The bootstrap fired every data fetch in one
+  `Promise.all` regardless of role, so the routing-rules fetch (guarded by
+  `routing.read`, which the REQUESTER baseline does not hold) rejected the
+  whole batch. Permission-scoped fetches are now skipped when the session is
+  not granted the permission; core fetches still surface real transport
+  errors.
+
+### Changed
+- **The sidebar now only shows modules the session can actually use.** Nav
+  items are gated on the server-computed effective permissions delivered by
+  the auth payload (PR #38), not a client-side role mirror — so per-user
+  permission grants are honoured exactly. A REQUESTER now sees the ticket
+  views, My Profile and Changelog only; Analytics, User Management, Macros &
+  Admin Config, Email Notifications and Settings appear only with the
+  matching permission. This is UI gating only: the backend guards were
+  already rejecting every forbidden query, so no data was ever exposed.
+  Offline/demo sessions (no permission list) are unaffected.
+
 ## [Unreleased]
 
 ### Changed

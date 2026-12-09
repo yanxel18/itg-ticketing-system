@@ -13,7 +13,14 @@ vi.mock('../../src/api/client', () => ({
   getToken: vi.fn(() => null),
 }));
 
-const gqlUser = { id: 'u1', name: 'U', email: 'u@x.com', role: 'AGENT', title: 'Eng' };
+const gqlUser = {
+  id: 'u1',
+  name: 'U',
+  email: 'u@x.com',
+  role: 'AGENT',
+  title: 'Eng',
+  permissions: ['ticket.read', 'routing.read'],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -42,6 +49,9 @@ describe('ticketingApi', () => {
       queryMock.mockResolvedValue({ data: { me: gqlUser } });
       const user = await api.apiMe();
       expect(user?.name).toBe('U');
+      // Effective permissions pass through unmapped: the UI gates on them
+      // exactly as the server computed them.
+      expect(user?.permissions).toEqual(['ticket.read', 'routing.read']);
     });
 
     it('apiMe returns null when unauthenticated', async () => {

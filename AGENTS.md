@@ -102,9 +102,10 @@ opened from the CLI like any other repo step.
 **Ad-hoc (2026-12-09, in progress): RBAC UI gating + duplicate create button.**
 A requester session saw admin modules and its bootstrap failed on
 `routing.read`. Three-PR program: (1) auth payload carries the
-server-computed effective permissions — done; (2) frontend gates sidebar nav
-and bootstrap fetches on them; (3) the duplicate in-page create-ticket button
-goes (the header's "New Ticket" is the single entry point). See Task Log.
+server-computed effective permissions — done (PR #38); (2) frontend gates
+sidebar nav and bootstrap fetches on them — done; (3) the duplicate in-page
+create-ticket button goes (the header's "New Ticket" is the single entry
+point) — next. See Task Log.
 
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
@@ -226,6 +227,34 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — RBAC gating (2/3): sidebar nav + bootstrap gated on permissions ✅
+- **What:** the frontend now consumes the `permissions` list added to the auth
+  payload in (1/3):
+  - `Sidebar.tsx`: each `NAV_ITEMS` entry carries an optional `perms` list
+    (any-of) and is filtered against `currentUser.permissions`; `profile` and
+    `changelog` are ungated. A session with no permission list (offline/demo
+    seed) gates nothing — demo mode is unchanged.
+  - `useTicketStore.bootstrap()`: the routing-rules and users fetches are
+    skipped when the session lacks `routing.read` / `user.manage`, so a
+    REQUESTER no longer gets "API bootstrap failed: Missing permissions:
+    routing.read". Core fetches (tickets/macros/agents/reference) remain
+    uncaught so real transport errors still toast.
+  - Plumbing: `UserProfile.permissions?` (optional — absent = demo), `GqlUser
+  .permissions` required, `mapUser` passes it through, `login`/`me` selections
+    fetch it.
+- **Design note:** gating uses the **server-computed** effective permissions,
+  not a client-side role mirror, so per-user grants work and the mapping
+  cannot drift from `permission-keys.ts`. This is UI gating only — the
+  backend guards were already rejecting every forbidden query.
+- **Verified** with a two-arm headless-Edge script (temp requester account,
+  deleted afterwards): Arm A admin sees exactly the 11 modules; Arm B requester
+  sees exactly the 6 permitted (ticket views + profile + changelog), with zero
+  `bootstrap failed` / `Missing permissions` toasts and all admin modules
+  absent — ALL PASS. `tsc -b` clean, affected specs 68/68, full-suite failures
+  limited to the known environmental `schemaContract` (5/5 with
+  `GRAPHQL_SCHEMA_URL` set).
+- Changelog: frontend `2.0.0-dev.27` + in-app `changelog.ts`.
 
 ### 2026-12-09 — RBAC gating (1/3): auth payload carries effective permissions ✅
 - **Why:** a requester session saw the admin modules in the sidebar and its

@@ -1088,12 +1088,22 @@ export const useTicketStore = create<TicketState>()(
       try {
         const me = await api.apiMe();
         if (me && get().apiConnected()) get().setCurrentUser(me); // guard mid-flight logout
+        // Permission-scoped fetches: skip the ones this session's
+        // server-computed effective permissions (PR #38) do not allow, so a
+        // requester's bootstrap cannot hard-fail on a 403 (routing.read is
+        // not in the REQUESTER baseline). Real transport errors still reject
+        // through the uncaught core fetches below and surface as a toast.
+        const granted = get().currentUser.permissions ?? [];
         await Promise.all([
           get().refreshTickets(),
           get().refreshMacros(),
-          get().refreshRoutingRules(),
+          granted.includes('routing.read')
+            ? get().refreshRoutingRules()
+            : Promise.resolve(),
           get().refreshAgents(),
-          get().refreshUsers().catch(() => undefined),
+          granted.includes('user.manage')
+            ? get().refreshUsers().catch(() => undefined)
+            : Promise.resolve(),
           get().refreshReferenceValues().catch(() => undefined),
         ]);
       } catch (err) {

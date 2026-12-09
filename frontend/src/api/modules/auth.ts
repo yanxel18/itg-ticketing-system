@@ -22,7 +22,7 @@ export async function apiLogin(email: string, password: string): Promise<UserPro
       mutation Login($email: String!, $password: String!) {
         login(email: $email, password: $password) {
           accessToken
-          user { id name email role title username base }
+          user { id name email role title username base permissions }
         }
       }
     `,
@@ -41,7 +41,7 @@ export async function apiMe(): Promise<UserProfile | null> {
   const result = await apolloClient.query<{ me: GqlUser | null }>({
     query: gql`
       query Me {
-        me { id name email role title username base }
+        me { id name email role title username base permissions }
       }
     `,
   });

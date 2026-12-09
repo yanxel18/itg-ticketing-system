@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.25',
+    date: '2026-12-09',
+    title: 'Poppins UI font',
+    items: [
+      { type: 'changed', text: 'The interface now uses the Poppins typeface (weights 400 to 700), loaded from the Google Fonts CDN. Japanese text falls back to your system font, because Poppins does not include Japanese glyphs.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.24',
     date: '2026-12-09',
     title: 'Loading skeletons',

@@ -215,6 +215,22 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
 
+### 2026-12-09 — Poppins UI font (user request) ✅
+- **What:** the interface typeface changed from Inter to Poppins, loaded from
+  the Google Fonts CDN in the four weights the UI actually uses (400/500/600/700).
+  `index.html` gained preconnect + stylesheet links; the sans stack in
+  `tailwind.config.js` and the base `html` font-family in `index.css` match.
+- **CJK:** Poppins has no CJK glyphs, so Japanese text falls back to the system
+  font per glyph — verified visually (EN renders Poppins, JA renders the system
+  face) and via `document.fonts.check('16px Poppins')` in a real browser.
+- **Verified:** `tsc -b` + `vite build` clean; headless-Edge load shows the font
+  actually downloading (4 CDN 200s, real woff2 bodies). The vitest failures in
+  the full-suite run are pre-existing/environmental: `schemaContract` needs
+  `GRAPHQL_SCHEMA_URL` against the root-path dev backend (5/5 with it set), and
+  `client.spec`'s first dynamic import of the Apollo chain sits at 4.0–5.4s
+  against the 5s `testTimeout` — a borderline flake that file does not import
+  anything this change touched.
+
 ### 2026-12-09 — Refactor: breaking long files into modules (PRs #32, #33) ✅
 - **Triggered by "some codes are long and should be broken down into smaller
   file codes. inspect it and break it down".** Measured every file in

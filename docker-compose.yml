@@ -45,6 +45,14 @@ services:
       RATE_LIMIT_TTL_MS: ${RATE_LIMIT_TTL_MS:-60000}
       ELASTICSEARCH_NODE: ${ELASTICSEARCH_NODE:-}
       ELASTICSEARCH_ENABLED: ${ELASTICSEARCH_ENABLED:-false}
+      # Pilot seed (TODO_V5 V5-3): passed through for the one-shot seed run
+      # (`docker compose run --rm api node dist/prisma/seed.js`); the
+      # long-running server ignores them.
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@localhost}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-System Administrator}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
     depends_on:
       postgres:
         condition: service_healthy

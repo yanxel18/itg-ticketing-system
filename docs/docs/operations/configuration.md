@@ -35,6 +35,9 @@ if a variable is read from the environment but missing from its `.env.example`.
 | `RATE_LIMIT_MUTATION` | `240` | Requests per minute, `reindexSearch` |
 | `RATE_LIMIT_TTL_MS` | `60000` | Sliding window length |
 | `TRUST_PROXY` | `loopback` | Express trust-proxy setting |
+| `SEED_DEMO_DATA` | `false` | Seed profile (TODO_V5 V5-3): `false` = clean pilot profile (configuration data + bootstrap admin); `true` = demo roster |
+| `SEED_ADMIN_USERNAME` / `SEED_ADMIN_EMAIL` / `SEED_ADMIN_NAME` | `admin` / `admin@localhost` / `System Administrator` | Bootstrap-admin identity for a clean DB that has no ADMIN account yet |
+| `SEED_ADMIN_PASSWORD` | *(empty)* | **Required** when the clean seed must create the bootstrap admin — the seed refuses a built-in password |
 
 ### Rate-limit defaults are deliberately generous
 
@@ -92,6 +95,7 @@ booting on a default.
 | `POSTGRES_PORT` | Host port the container publishes (default `5432`; do not publish on a real server — V5-1) |
 | `JWT_SECRET` | **Required.** Passed through to the api container |
 | `JWT_EXPIRES_IN`, `CORS_ORIGINS`, `CORS_ALLOW_LOCALHOST`, `SMTP_ENC_KEY`, `TRUST_PROXY`, `RATE_LIMIT_*`, `ELASTICSEARCH_*` | Passed through to the api container (same meanings as the backend table) |
+| `SEED_DEMO_DATA`, `SEED_ADMIN_USERNAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME`, `SEED_ADMIN_PASSWORD` | Passed through to the api container for the one-shot seed run (`docker compose run --rm api node dist/prisma/seed.js`); the long-running server ignores them |
 | `API_PREFIX` | Backend subpath prefix; also feeds the nginx health-proxy path |
 | `VITE_APP_TITLE`, `VITE_APP_SUBTITLE`, `VITE_API_URL`, `VITE_BASE_PATH`, `VITE_DEFAULT_LOGIN_USERNAME` | **Build args** for the web image — baked into the bundle; rebuild to change |
 | `WEB_PORT` | Host port of the web container (default `8080`) |

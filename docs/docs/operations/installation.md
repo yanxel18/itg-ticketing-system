@@ -78,7 +78,7 @@ The schema is managed by the `prisma/migrations/` baseline (`0_init`, created
 ```bash
 cd ../backend
 npx prisma migrate deploy   # creates all 14 tables + the _prisma_migrations bookkeeping
-npm run prisma:seed         # demo data — see the warning below
+npm run prisma:seed         # seed profile per SEED_DEMO_DATA — see below
 ```
 
 - **Schema changes from now on go through `prisma migrate dev`** (local
@@ -102,12 +102,23 @@ npm run prisma:seed         # demo data — see the warning below
   Verified: `prisma db seed` produced no seed output and no rows; the npm script is
   the real path.
 
-Seeding creates the demo users (password `Passw0rd!`), tickets, comments,
-subtasks, macros, routing rules, permissions and email templates. It is
-**idempotent by design** — users, permissions, role grants, macros, routing rules,
-reference values and email templates are `upsert`ed, and the ticket block runs
-only when `ticket.count() === 0`. **Skip the seed on a real deployment** — it
-inserts demo data and a known password.
+The seed has **two profiles** (TODO_V5 V5-3), selected by `SEED_DEMO_DATA`:
+
+- **`false` (default) — clean pilot profile:** permission catalog, role
+  baselines, reference values, email templates and a bootstrap admin created
+  from `SEED_ADMIN_USERNAME` / `SEED_ADMIN_EMAIL` / `SEED_ADMIN_NAME` /
+  `SEED_ADMIN_PASSWORD`. The seed **refuses to create the admin without
+  `SEED_ADMIN_PASSWORD`** — there is no built-in password on a real
+  deployment. No demo staff, macros, routing rules or tickets.
+- **`true` — demo profile:** the full demo roster on top of the configuration
+  data (9 users including admin `ad0000001` / `Passw0rd!`, 4 macros, 6 routing
+  rules, 10 tickets), for presentations only.
+
+Seeding is **idempotent by design**: users, permissions, role grants, macros,
+routing rules, reference values and email templates are `upsert`ed, the ticket
+block runs only when `ticket.count() === 0`, and the bootstrap admin is created
+only when no ADMIN account exists — so re-running is a no-op and never resets
+an existing admin's password.
 
 ### Docker route (`docker compose up --build`)
 
@@ -125,21 +136,26 @@ dependency, so it needs no host toolchain and downloads nothing from the
 registry. Order matters: `ReferenceService.onModuleInit` upserts the reference
 values on boot and fails to start against an unmigrated database.
 
-The container still **does not seed**. A from-nothing Docker install comes up
-with **zero users**, and every sign-in attempt fails until you seed it.
-
-**You cannot seed from inside the container.** `prisma:seed` runs `ts-node`, and
-`ts-node` is a **devDependency** that the Dockerfile's
-`npm prune --omit=dev` removes from the run stage. Verified against the built
-image: `node_modules/ts-node` is **absent**. So seed against the *published*
-database port from the host instead:
+A from-nothing Docker install comes up with **zero users** — sign-in fails
+until you seed. The seed **does run inside the image** (TODO_V5 V5-3): the
+compiled `dist/prisma/seed.js` ships in the run stage (its dependencies —
+`@prisma/client`, `bcryptjs`, `nodemailer` — are runtime dependencies), so the
+one-shot seed needs no ts-node and no host toolchain:
 
 ```bash
-cd backend
-npm install                       # needs ts-node, i.e. not --omit=dev
-npm run prisma:seed               # DATABASE_URL from backend/.env -> localhost:5432
-docker compose up --build -d
+docker compose up -d postgres
+docker compose run --rm api npm run prisma:migrate    # applies 0_init
+docker compose run --rm api node dist/prisma/seed.js  # SEED_* read from the root .env
+docker compose up -d --build
 ```
+
+The seed reads `SEED_DEMO_DATA` / `SEED_ADMIN_*` from the root `.env` (compose
+passes them to the api container). With the default clean profile and no
+`SEED_ADMIN_PASSWORD` set, the seed refuses with an instruction instead of
+creating an admin with a built-in password. `prisma:seed` (the ts-node script)
+still works **on the host** for CLI development; inside the image only the
+compiled form exists — `ts-node` is a devDependency that
+`npm prune --omit=dev` removes from the run stage.
 
 ### The root `.env` is mandatory for the compose stack
 
@@ -275,7 +291,10 @@ reference values on boot — which fails against an unmigrated database:
 docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d postgres
 docker compose -f docker-compose.yml -f docker-compose.traefik.yml \
   run --rm api npm run prisma:migrate
-# create the pilot accounts here (the demo seed is for demos only)
+# clean pilot profile: bootstrap admin from SEED_ADMIN_* in the server .env;
+# pilot accounts are then created in-app (User Management, V5-5)
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml \
+  run --rm api node dist/prisma/seed.js
 docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
 ```
 
@@ -312,7 +331,7 @@ survival of a server reboot. Check both after the first deploy.
 | API will not start | Missing or weak `JWT_SECRET` | Generate a strong secret |
 | `Can't reach database` | PostgreSQL not running | `docker compose up -d postgres` |
 | `/graphql` returns 404 | A prefix is configured | Use `<prefix>/graphql` |
-| Login fails for everyone | Seed not applied | `npm run prisma:seed` (not `prisma db seed` — see [step 5](#5-apply-the-schema)) |
+| Login fails for everyone | Seed not applied | Run the seed one-shot — compose: `docker compose run --rm api node dist/prisma/seed.js`; CLI: `npm run prisma:seed` (not `prisma db seed` — see [step 5](#5-apply-the-schema)) |
 | `P3005 — No migration found` | Checkout predates the `prisma/migrations/` baseline (2026-12-09) | Run from a current checkout; then `npx prisma migrate deploy` |
 | Search returns nothing | Elasticsearch down | Expected; check `ELASTICSEARCH_NODE` |
 | Outbox is empty | SMTP not configured | Normal — see [Email](../ui/email-notifications) |

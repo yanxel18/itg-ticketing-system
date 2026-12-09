@@ -6,7 +6,9 @@
  * map of the configuration surface, and it has drifted before (SMTP_ENC_KEY
  * was read by the notifications service but missing from the example for
  * releases). This spec parses the actual `process.env.*` / `config.get`
- * call sites in `src/` and fails on any key the example does not declare.
+ * call sites in `src/` and in `prisma/seed.ts` (the seed is deployment
+ * configuration too — TODO_V5 V5-3) and fails on any key the example does
+ * not declare.
  *
  * The spec asserts its own inputs are non-empty: a regex that silently
  * stops matching would otherwise pass green while checking nothing.
@@ -20,6 +22,7 @@ import { join, resolve } from 'node:path';
 // provides __dirname for test files.
 const BACKEND_ROOT = resolve(__dirname, '../..');
 const SRC_DIR = join(BACKEND_ROOT, 'src');
+const SEED_FILE = join(BACKEND_ROOT, 'prisma', 'seed.ts');
 const ENV_EXAMPLE = join(BACKEND_ROOT, '.env.example');
 
 /** Runtime flags, not deployment configuration — exempt from the guard. */
@@ -37,11 +40,18 @@ function listTsFiles(dir: string): string[] {
 
 function envKeysReadInSrc(): Set<string> {
   const keys = new Set<string>();
-  const patterns = [
+  const basePatterns = [
     /process\.env\.([A-Z_][A-Z0-9_]*)/g,
     /config\.get(?:<[^>]*>)?\(\s*'([A-Z_][A-Z0-9_]*)'/g,
   ];
-  for (const file of listTsFiles(SRC_DIR)) {
+  // The seed reads its surface through a parameter (optionsFromEnv(env)), so
+  // `process.env.X` never appears literally in it; `env.X` reads are exactly
+  // the seed's env surface.
+  const files: Array<[string, RegExp[]]> = [
+    ...listTsFiles(SRC_DIR).map((f): [string, RegExp[]] => [f, basePatterns]),
+    [SEED_FILE, [...basePatterns, /\benv\.([A-Z_][A-Z0-9_]*)/g]],
+  ];
+  for (const [file, patterns] of files) {
     const text = readFileSync(file, 'utf8');
     for (const pattern of patterns) {
       for (const match of text.matchAll(pattern)) keys.add(match[1]);
@@ -68,6 +78,8 @@ describe('.env.example environment completeness', () => {
     // would pass vacuously.
     expect(read.size).toBeGreaterThanOrEqual(8);
     expect(read.has('JWT_SECRET')).toBe(true);
+    // The seed's env surface (V5-3) must be picked up by the scan itself.
+    expect(read.has('SEED_DEMO_DATA')).toBe(true);
     expect(read.has('DATABASE_URL') || declared.has('DATABASE_URL')).toBe(true);
   });
 

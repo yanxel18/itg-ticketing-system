@@ -2,34 +2,63 @@ import { PrismaClient, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { DEFAULT_TEMPLATES } from '../src/notifications/notifications.service';
 
-const prisma = new PrismaClient();
+/**
+ * Password of the demo roster. Used only when SEED_DEMO_DATA=true — the
+ * clean pilot profile never carries a built-in password (TODO_V5 V5-3).
+ */
+const DEMO_PASSWORD = 'Passw0rd!';
 
-const PASSWORD = 'Passw0rd!';
+export interface SeedOptions {
+  /** true = full demo roster (users, macros, routing rules, tickets). */
+  demoData: boolean;
+  /**
+   * Bootstrap admin for a clean pilot DB. Consumed only when demoData is
+   * false AND no ADMIN account exists yet; a password is required there.
+   */
+  admin?: { username: string; email: string; name: string; password: string };
+}
 
-async function main() {
-  const hash = bcrypt.hashSync(PASSWORD, 10);
+/** Maps the seed's environment surface onto SeedOptions (documented in
+ *  backend/.env.example); pure so tests can drive both profiles. */
+export function optionsFromEnv(env: NodeJS.ProcessEnv = process.env): SeedOptions {
+  return {
+    demoData: env.SEED_DEMO_DATA === 'true',
+    admin: {
+      username: env.SEED_ADMIN_USERNAME?.trim() || 'admin',
+      email: env.SEED_ADMIN_EMAIL?.trim() || 'admin@localhost',
+      name: env.SEED_ADMIN_NAME?.trim() || 'System Administrator',
+      password: env.SEED_ADMIN_PASSWORD ?? '',
+    },
+  };
+}
 
-  // ---- Users ----
-  const usersData = [
-    { email: 'admin@acmecorp.com', username: 'ad0000001', name: 'System Admin', title: 'IT Operations', base: 'JTY' as const, role: 'ADMIN' as const },
-    { email: 'kenji@acmecorp.com', username: 'kt0191340', name: 'Kenji Takahashi', title: 'Principal SRE', base: 'JTY' as const, role: 'AGENT' as const },
-    { email: 'elena@acmecorp.com', username: 'er0191341', name: 'Elena Rostova', title: 'IAM Lead', base: 'CGTY' as const, role: 'AGENT' as const },
-    { email: 'marcus@acmecorp.com', username: 'mv0191342', name: 'Marcus Vance', title: 'SOC Tier 3 Analyst', base: 'KKTY' as const, role: 'AGENT' as const },
-    { email: 'priya@acmecorp.com', username: 'pn0191343', name: 'Priya Nair', title: 'Network Engineer', base: 'MSTY' as const, role: 'AGENT' as const },
-    { email: 'sarah@acmecorp.com', username: 'sj0191344', name: 'Sarah Jenkins', title: 'Service Desk Manager', base: 'CCTY' as const, role: 'AGENT' as const },
-    { email: 'lena.fischer@acmecorp.com', username: 'lf0191345', name: 'Lena Fischer', title: 'Checkout Engineering', base: 'CGTY' as const, role: 'REQUESTER' as const },
-    { email: 'tom.becker@acmecorp.com', username: 'tb0191346', name: 'Tom Becker', title: 'Finance ERP', base: 'MSTY' as const, role: 'REQUESTER' as const },
-    { email: 'aisha.khan@acmecorp.com', username: 'ak0191347', name: 'Aisha Khan', title: 'People Ops', base: 'JTY' as const, role: 'REQUESTER' as const },
-  ];
-
+export async function seedDatabase(prisma: PrismaClient, options: SeedOptions) {
+  const demo = options.demoData;
   const users: Record<string, any> = {};
-  for (const u of usersData) {
-    const user = await prisma.user.upsert({
-      where: { email: u.email },
-      update: { username: u.username, base: u.base },
-      create: { ...u, passwordHash: hash },
-    });
-    users[u.email] = user;
+
+  // ---- Users (demo roster only: a clean pilot DB has no demo staff) ----
+  if (demo) {
+    const hash = bcrypt.hashSync(DEMO_PASSWORD, 10);
+    const usersData = [
+      { email: 'admin@acmecorp.com', username: 'ad0000001', name: 'System Admin', title: 'IT Operations', base: 'JTY' as const, role: 'ADMIN' as const },
+      { email: 'kenji@acmecorp.com', username: 'kt0191340', name: 'Kenji Takahashi', title: 'Principal SRE', base: 'JTY' as const, role: 'AGENT' as const },
+      { email: 'elena@acmecorp.com', username: 'er0191341', name: 'Elena Rostova', title: 'IAM Lead', base: 'CGTY' as const, role: 'AGENT' as const },
+      { email: 'marcus@acmecorp.com', username: 'mv0191342', name: 'Marcus Vance', title: 'SOC Tier 3 Analyst', base: 'KKTY' as const, role: 'AGENT' as const },
+      { email: 'priya@acmecorp.com', username: 'pn0191343', name: 'Priya Nair', title: 'Network Engineer', base: 'MSTY' as const, role: 'AGENT' as const },
+      { email: 'sarah@acmecorp.com', username: 'sj0191344', name: 'Sarah Jenkins', title: 'Service Desk Manager', base: 'CCTY' as const, role: 'AGENT' as const },
+      { email: 'lena.fischer@acmecorp.com', username: 'lf0191345', name: 'Lena Fischer', title: 'Checkout Engineering', base: 'CGTY' as const, role: 'REQUESTER' as const },
+      { email: 'tom.becker@acmecorp.com', username: 'tb0191346', name: 'Tom Becker', title: 'Finance ERP', base: 'MSTY' as const, role: 'REQUESTER' as const },
+      { email: 'aisha.khan@acmecorp.com', username: 'ak0191347', name: 'Aisha Khan', title: 'People Ops', base: 'JTY' as const, role: 'REQUESTER' as const },
+    ];
+
+    for (const u of usersData) {
+      const user = await prisma.user.upsert({
+        where: { email: u.email },
+        update: { username: u.username, base: u.base },
+        create: { ...u, passwordHash: hash },
+      });
+      users[u.email] = user;
+    }
   }
 
   // ---- Permissions catalog ----
@@ -70,60 +99,90 @@ async function main() {
     }
   }
 
-  // ---- Macros ----
-  const macros = [
-    {
-      name: 'VPN Session Reset Guidance',
-      shortcut: '/vpn-reset',
-      body: 'Hi {{requester.name}}, please sign out of the GlobalProtect client, wait 30 seconds, then reconnect. If the issue persists, reply with the output of `gpui -s` and we will reset your session server-side.',
-    },
-    {
-      name: 'Escalation to War Room',
-      shortcut: '/escalate',
-      body: 'Escalating {{ticket.id}} ({{ticket.subject}}) to the incident war room. Priority: {{ticket.priority}}. Assignee: {{agent.name}}. Bridge details will follow in the internal notes.',
-    },
-    {
-      name: 'Request More Information',
-      shortcut: '/need-info',
-      body: 'Hi {{requester.name}}, could you provide the exact error message, the time it occurred, and a screenshot? This helps us reproduce the issue on {{ticket.id}}.',
-    },
-    {
-      name: 'Resolution Summary',
-      shortcut: '/resolve',
-      body: 'Hi {{requester.name}}, we have resolved {{ticket.id}}. Summary: root cause identified, fix applied and verified. If anything looks off, reopen this ticket and reference {{agent.name}}.',
-    },
-  ];
-  for (const m of macros) {
-    await prisma.macro.upsert({
-      where: { shortcut: m.shortcut },
-      update: { name: m.name, body: m.body },
-      create: m,
-    });
+  // ---- Bootstrap admin (clean pilot profile, TODO_V5 V5-3) ----
+  // A fresh server must be sign-in-capable: create exactly one ADMIN when
+  // none exists, from SEED_ADMIN_* env. Re-runs are no-ops and never reset
+  // an existing admin's password.
+  if (!demo) {
+    const adminCount = await prisma.user.count({ where: { role: 'ADMIN' } });
+    if (adminCount === 0) {
+      if (!options.admin?.password) {
+        throw new Error(
+          'Clean-profile seed requires SEED_ADMIN_PASSWORD: refusing to create the bootstrap admin with a built-in password. Set it in .env (or pass -e to the seed container), then re-run.',
+        );
+      }
+      await prisma.user.create({
+        data: {
+          username: options.admin.username,
+          email: options.admin.email,
+          name: options.admin.name,
+          role: 'ADMIN',
+          passwordHash: bcrypt.hashSync(options.admin.password, 10),
+        },
+      });
+      // eslint-disable-next-line no-console
+      console.log(`Created bootstrap admin "${options.admin.username}" from SEED_ADMIN_* env.`);
+    }
   }
 
-  // ---- Routing rules ----
-  const routing = [
-    { category: 'INFRASTRUCTURE_CLOUD' as const, team: 'Platform SRE', assignee: users['kenji@acmecorp.com'].id, slaMinutes: 60 },
-    { category: 'IDENTITY_IAM' as const, team: 'IAM Operations', assignee: users['elena@acmecorp.com'].id, slaMinutes: 45 },
-    { category: 'NETWORK_VPN' as const, team: 'Network Engineering', assignee: users['priya@acmecorp.com'].id, slaMinutes: 90 },
-    { category: 'SECURITY_INCIDENT' as const, team: 'SOC Tier 3', assignee: users['marcus@acmecorp.com'].id, slaMinutes: 30 },
-    { category: 'ENDPOINT_HARDWARE' as const, team: 'Endpoint Services', assignee: null, slaMinutes: 240 },
-    { category: 'ENTERPRISE_SAAS' as const, team: 'Business Apps', assignee: null, slaMinutes: 480 },
-  ];
-  for (const r of routing) {
-    await prisma.routingRule.upsert({
-      where: { category: r.category },
-      update: { team: r.team, assigneeId: r.assignee, slaMinutes: r.slaMinutes },
-      create: {
-        category: r.category,
-        team: r.team,
-        assigneeId: r.assignee,
-        slaMinutes: r.slaMinutes,
+  // ---- Macros (demo roster only) ----
+  if (demo) {
+    const macros = [
+      {
+        name: 'VPN Session Reset Guidance',
+        shortcut: '/vpn-reset',
+        body: 'Hi {{requester.name}}, please sign out of the GlobalProtect client, wait 30 seconds, then reconnect. If the issue persists, reply with the output of `gpui -s` and we will reset your session server-side.',
       },
-    });
+      {
+        name: 'Escalation to War Room',
+        shortcut: '/escalate',
+        body: 'Escalating {{ticket.id}} ({{ticket.subject}}) to the incident war room. Priority: {{ticket.priority}}. Assignee: {{agent.name}}. Bridge details will follow in the internal notes.',
+      },
+      {
+        name: 'Request More Information',
+        shortcut: '/need-info',
+        body: 'Hi {{requester.name}}, could you provide the exact error message, the time it occurred, and a screenshot? This helps us reproduce the issue on {{ticket.id}}.',
+      },
+      {
+        name: 'Resolution Summary',
+        shortcut: '/resolve',
+        body: 'Hi {{requester.name}}, we have resolved {{ticket.id}}. Summary: root cause identified, fix applied and verified. If anything looks off, reopen this ticket and reference {{agent.name}}.',
+      },
+    ];
+    for (const m of macros) {
+      await prisma.macro.upsert({
+        where: { shortcut: m.shortcut },
+        update: { name: m.name, body: m.body },
+        create: m,
+      });
+    }
   }
 
-  // ---- Tickets ----
+  // ---- Routing rules (demo roster only: their assignees are demo agents) ----
+  if (demo) {
+    const routing = [
+      { category: 'INFRASTRUCTURE_CLOUD' as const, team: 'Platform SRE', assignee: users['kenji@acmecorp.com'].id, slaMinutes: 60 },
+      { category: 'IDENTITY_IAM' as const, team: 'IAM Operations', assignee: users['elena@acmecorp.com'].id, slaMinutes: 45 },
+      { category: 'NETWORK_VPN' as const, team: 'Network Engineering', assignee: users['priya@acmecorp.com'].id, slaMinutes: 90 },
+      { category: 'SECURITY_INCIDENT' as const, team: 'SOC Tier 3', assignee: users['marcus@acmecorp.com'].id, slaMinutes: 30 },
+      { category: 'ENDPOINT_HARDWARE' as const, team: 'Endpoint Services', assignee: null, slaMinutes: 240 },
+      { category: 'ENTERPRISE_SAAS' as const, team: 'Business Apps', assignee: null, slaMinutes: 480 },
+    ];
+    for (const r of routing) {
+      await prisma.routingRule.upsert({
+        where: { category: r.category },
+        update: { team: r.team, assigneeId: r.assignee, slaMinutes: r.slaMinutes },
+        create: {
+          category: r.category,
+          team: r.team,
+          assigneeId: r.assignee,
+          slaMinutes: r.slaMinutes,
+        },
+      });
+    }
+  }
+
+  // ---- Tickets (demo roster only; the literal below is inert without it) ----
   const now = Date.now();
   const mins = (n: number) => new Date(now - n * 60_000);
 
@@ -338,7 +397,7 @@ async function main() {
   ];
 
   const existingCount = await prisma.ticket.count();
-  if (existingCount === 0) {
+  if (demo && existingCount === 0) {
     for (const t of ticketSeeds) {
       const requester = users[t.requester];
       const assignee = t.assignee ? users[t.assignee] : null;
@@ -402,7 +461,7 @@ async function main() {
     }
     // eslint-disable-next-line no-console
     console.log(`Seeded ${ticketSeeds.length} tickets.`);
-  } else {
+  } else if (demo) {
     // eslint-disable-next-line no-console
     console.log('Tickets already present; skipping ticket seed.');
   }
@@ -432,15 +491,25 @@ async function main() {
   }
 
   // eslint-disable-next-line no-console
-  console.log('Seed complete. Default password for all seeded users:', PASSWORD);
+  console.log(
+    demo
+      ? `Seed complete. Default password for all seeded demo users: ${DEMO_PASSWORD}`
+      : 'Clean-profile seed complete (permissions, role baselines, reference values, email templates, bootstrap admin). Demo roster skipped — set SEED_DEMO_DATA=true for demo data.',
+  );
 }
 
-main()
-  .catch((e) => {
-    // eslint-disable-next-line no-console
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+// CLI entry: `node dist/prisma/seed.js` (production image, no ts-node
+// needed) or `ts-node prisma/seed.ts` (dev). Importing this module — e.g.
+// from a test — must not connect to a database.
+if (require.main === module) {
+  const prisma = new PrismaClient();
+  seedDatabase(prisma, optionsFromEnv())
+    .catch((e) => {
+      // eslint-disable-next-line no-console
+      console.error(e);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}

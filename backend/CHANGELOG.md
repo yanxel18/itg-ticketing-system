@@ -6,7 +6,37 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
-## [2.0.0-dev.22] - 2026-12-09
+## [2.0.0-dev.23] - 2026-12-09
+
+### Added
+- **`prisma/migrations/0_init`** — the first real migration baseline (TODO_V5
+  #V5-2), generated from the current `schema.prisma` with
+  `prisma migrate diff --from-empty` and reviewed statement by statement: 9
+  enums, 14 tables, all unique/composite indexes (including the V3-7 analytics
+  indexes) and all foreign keys. `migrate deploy` against an empty database
+  now produces the full schema, and the seed then runs on top of it (verified
+  end-to-end on a scratch database). The existing dev database was baselined
+  with `migrate resolve --applied 0_init`; a `migrate diff --from-url` drift
+  check reports no differences.
+- **`prisma` moved from devDependencies to dependencies.** The runtime image
+  prunes dev dependencies, so the deploy runbook's one-shot migration step
+  (`docker compose run --rm api npm run prisma:migrate`) now runs entirely
+  inside the image — lockfile-pinned version, no registry download at deploy
+  time.
+
+### Changed
+- **The api container no longer mutates the schema on start.** The CMD was
+  `npx prisma db push --skip-generate && node dist/src/main.js` — a schema
+  change attempted on every reboot, and (with the CLI pruned from the image)
+  an `npx` registry fetch on every container start. The CMD is now just
+  `node dist/src/main.js`. Migrations are an explicit one-shot step in the
+  deploy runbook instead, per the TODO_V5 V5-2 recommendation: a bad migration
+  applied on every reboot is a self-inflicted outage. Order matters —
+  `ReferenceService.onModuleInit` upserts reference values on boot and fails
+  to start against an unmigrated database, so the migrate step runs after
+  postgres is healthy and before `up`.
+- **Docs switched to the migrate workflow:** README, installation guide,
+  schema page, AGENTS.md command table and the PROJECT_STATUS gap entry.
 
 ### Added
 - **`CORS_ALLOW_LOCALHOST`** — the localhost/127.0.0.1 browser-origin exception

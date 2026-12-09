@@ -72,23 +72,25 @@ deployment. See [Configuration](./configuration) for a subpath deployment.
 
 ### CLI route (what this page walks through)
 
-This repository ships **`prisma/schema.prisma` only — there is no
-`prisma/migrations/` directory**, and the schema has never been baselined into a
-migration. That has two consequences you have to work around:
+The schema is managed by the `prisma/migrations/` baseline (`0_init`, created
+2026-12-09 from the current `schema.prisma`). On a fresh database:
 
 ```bash
 cd ../backend
-npx prisma db push      # creates the tables — this is what actually works
-npm run prisma:seed     # demo data — see the warning below
+npx prisma migrate deploy   # creates all 14 tables + the _prisma_migrations bookkeeping
+npm run prisma:seed         # demo data — see the warning below
 ```
 
-- **`npx prisma migrate deploy` fails.** It exits with **`P3005 — No migration
-  found in prisma/migrations`** because there are no migration files. Verified
-  against a live database that has all 14 tables: `db push` created them and left
-  **no `_prisma_migrations` table behind**. Use `db push` for a fresh install.
-  Before adopting migrations on an existing database, run
-  `prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script`
-  and baseline it deliberately — `db push` cannot evolve an existing schema safely.
+- **Schema changes from now on go through `prisma migrate dev`** (local
+  development): it generates a new migration folder from the diff between
+  `schema.prisma` and a shadow database, then applies it. `prisma db push` is
+  no longer part of the documented workflow.
+- **Databases created with `db push` before the baseline existed** have all the
+  tables but no `_prisma_migrations` bookkeeping. Mark the baseline as applied
+  once — `npx prisma migrate resolve --applied 0_init` — rather than
+  re-creating anything. (This repository's development database has already
+  been baselined this way, and a `migrate diff --from-url` drift check reports
+  no differences.)
 - **`npx prisma db seed` is a silent no-op.** `backend/package.json` declares no
   `prisma` → `seed` block, so Prisma has no seed command to run: it exits `0` and
   prints nothing. **The working command is the npm script:**
@@ -109,10 +111,22 @@ inserts demo data and a known password.
 
 ### Docker route (`docker compose up --build`)
 
-The `api` container creates the schema itself — its `CMD` runs
-`npx prisma db push` before starting the API — but it **does not seed**. A
-from-nothing Docker install comes up with **zero users**, and every sign-in
-attempt fails until you seed it.
+The `api` container **does not touch the schema on start** (TODO_V5 #V5-2): its
+CMD is just `node dist/src/main.js`. Migrations are an explicit one-shot step —
+run it after postgres is healthy and before the API comes up:
+
+```bash
+docker compose up -d postgres
+docker compose run --rm api npm run prisma:migrate   # applies 0_init; safe to re-run
+```
+
+The one-shot step runs **inside the image** — the `prisma` CLI is a runtime
+dependency, so it needs no host toolchain and downloads nothing from the
+registry. Order matters: `ReferenceService.onModuleInit` upserts the reference
+values on boot and fails to start against an unmigrated database.
+
+The container still **does not seed**. A from-nothing Docker install comes up
+with **zero users**, and every sign-in attempt fails until you seed it.
 
 **You cannot seed from inside the container.** `prisma:seed` runs `ts-node`, and
 `ts-node` is a **devDependency** that the Dockerfile's
@@ -121,17 +135,11 @@ image: `node_modules/ts-node` is **absent**. So seed against the *published*
 database port from the host instead:
 
 ```bash
-docker compose up -d postgres
 cd backend
 npm install                       # needs ts-node, i.e. not --omit=dev
-npx prisma db push                # the container may have done this already
 npm run prisma:seed               # DATABASE_URL from backend/.env -> localhost:5432
 docker compose up --build -d
 ```
-
-The Dockerfile comment claiming the seed "is run manually via
-`docker compose exec`" is **wrong** — it documents a command that fails in that
-image.
 
 ### The root `.env` is mandatory for the compose stack
 
@@ -221,7 +229,7 @@ gitignored — never commit them.
 | `Can't reach database` | PostgreSQL not running | `docker compose up -d postgres` |
 | `/graphql` returns 404 | A prefix is configured | Use `<prefix>/graphql` |
 | Login fails for everyone | Seed not applied | `npm run prisma:seed` (not `prisma db seed` — see [step 5](#5-apply-the-schema)) |
-| `P3005 — No migration found` | No `migrations/` directory exists | `npx prisma db push` |
+| `P3005 — No migration found` | Checkout predates the `prisma/migrations/` baseline (2026-12-09) | Run from a current checkout; then `npx prisma migrate deploy` |
 | Search returns nothing | Elasticsearch down | Expected; check `ELASTICSEARCH_NODE` |
 | Outbox is empty | SMTP not configured | Normal — see [Email](../ui/email-notifications) |
 | Sign-in rate limited | 10 attempts/min | Wait, or check `RATE_LIMIT_AUTH` |

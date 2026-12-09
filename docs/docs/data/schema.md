@@ -26,10 +26,10 @@ erDiagram
 
 ## Tables
 
-`prisma db push` creates **all 14 tables, 9 PostgreSQL enums and 18 non-primary
-indexes**. Verified by pushing the schema into an empty database and counting the
-objects PostgreSQL reported back. The four models without an explicit `@@map`
-still get a table — Prisma derives the name from the model.
+The `0_init` migration creates **all 14 tables, 9 PostgreSQL enums and 18
+non-primary indexes**. Verified by applying the baseline into an empty database
+and counting the objects PostgreSQL reported back. The four models without an
+explicit `@@map` still get a table — Prisma derives the name from the model.
 
 | Model | Table | Purpose |
 |---|---|---|
@@ -181,25 +181,30 @@ newest-first query.
 
 ## Migrations
 
-**There is no `prisma/migrations/` directory**, so there are no migrations to
-apply. The schema is pushed straight to the database:
+The schema is managed by `prisma/migrations/`. The `0_init` baseline (2026-12-09,
+TODO_V5 #V5-2) was generated from the current `schema.prisma` with
+`prisma migrate diff --from-empty` and reviewed statement by statement. A fresh
+database is created with:
 
 ```bash
-npx prisma db push
+npx prisma migrate deploy
 ```
 
-`npx prisma migrate deploy` **fails with `P3005 — No migration found in
-prisma/migrations`** on this repository. Verified: a database built with
-`db push` has all 14 tables and **no `_prisma_migrations` table**.
+For schema changes during development use `prisma migrate dev` — it generates a
+new migration folder from the diff between `schema.prisma` and a shadow database,
+then applies it. `prisma db push` is no longer part of the documented workflow.
 
-`db push` diffs the schema against the live database and applies the difference.
-That is fine for development, but it means **destructive changes are applied
-without warning** — dropping a field, for instance, will not prompt. Before
-adopting migrations on a database that already has data, baseline it:
+Databases created with `db push` **before** the baseline existed have all the
+tables but no `_prisma_migrations` bookkeeping. Mark the baseline as applied
+once, rather than re-creating anything:
 
 ```bash
-npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script
+npx prisma migrate resolve --applied 0_init
 ```
+
+The development database in this repository has already been baselined this way,
+and `prisma migrate diff --from-url <live> --to-schema-datamodel prisma/schema.prisma`
+reports no drift against it.
 
 See [Installation](../operations/installation) for the full from-nothing
 procedure.

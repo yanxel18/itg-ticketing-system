@@ -38,7 +38,6 @@ export default function App() {
   const { t } = useTranslation();
   const activeView = useTicketStore((s) => s.activeView);
   const tickSla = useTicketStore((s) => s.tickSla);
-  const setCreateModalOpen = useTicketStore((s) => s.setCreateModalOpen);
   const bootstrap = useTicketStore((s) => s.bootstrap);
   const ticketsLoading = useTicketStore((s) => s.ticketsLoading);
   // Auth wall (v2 #12): the workspace only renders for authenticated sessions.
@@ -55,7 +54,7 @@ export default function App() {
     void bootstrap();
   }, [bootstrap]);
 
-  // 遶壼ｩ・/ Ctrl+K focuses global search
+  // Cmd/Ctrl+K focuses global search
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -86,11 +85,6 @@ export default function App() {
         <main className="flex-1 overflow-y-auto">
           <div className="flex items-center justify-between px-4 pt-4">
             <h1 className="text-base font-semibold text-slate-900">{t(VIEW_TITLE_KEYS[activeView] ?? '')}</h1>
-            {activeView !== 'changelog' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'analytics' && (
-              <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setCreateModalOpen(true)}>
-                {t('shell.logIncident')}
-              </button>
-            )}
           </div>
           {/* Skeletons stand in for the real widgets on the very first load so
               the layout is already the right shape, instead of collapsing to

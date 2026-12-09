@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.28',
+    date: '2026-12-09',
+    title: 'Single create-ticket button',
+    items: [
+      { type: 'changed', text: 'The duplicate "+ Log Incident" button next to the page title is gone — the "New Ticket" button in the top bar is now the single way to create a ticket, on every screen.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.27',
     date: '2026-12-09',
     title: 'Role-based sidebar & bootstrap fix',

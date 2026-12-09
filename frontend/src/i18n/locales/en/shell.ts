@@ -11,7 +11,6 @@ const bundle = {
   expandSidebar: 'Expand sidebar',
   signOut: 'Sign Out',
   newTicket: 'New Ticket',
-  logIncident: '+ Log Incident',
   searchTickets: 'Search tickets by ID, subject, requester email, asset, or tag…',
   jumpTo: 'Jump to',
   activeRole: 'Active agent / role',

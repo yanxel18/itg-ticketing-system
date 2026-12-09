@@ -5,6 +5,19 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.30] - 2026-12-09
+
+### Fixed
+- **No more flash of the full menu and ticket data on page refresh.** Until
+  now, a refresh briefly rendered the built-in demo state — every sidebar
+  module and the seed tickets — before the session's real permissions
+  arrived, and then hid what your account is not entitled to. The workspace
+  now stays hidden behind a short "Restoring your session…" screen until the
+  server confirms who you are, so only your permitted modules and data are
+  ever shown. If the session cannot be verified (expired token, API down),
+  you are returned to the sign-in screen with an explanatory toast instead of
+  an unverified workspace.
+
 ## [2.0.0-dev.29] - 2026-12-09
 
 ### Changed

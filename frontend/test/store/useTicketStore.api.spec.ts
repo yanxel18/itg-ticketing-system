@@ -44,6 +44,11 @@ beforeEach(async () => {
   // ensure every test starts disconnected
   const { setToken } = await import('../../src/api/client');
   setToken(null);
+  // the store is a module singleton — reset the session gate too, or a
+  // previous test's bootstrap leaves it true
+  useTicketStore.setState((s) => {
+    s.sessionReady = false;
+  });
 });
 
 describe('store API actions', () => {
@@ -115,6 +120,67 @@ describe('store API actions', () => {
       useTicketStore.getState().toasts.some((t) => t.message.includes('boom')),
     ).toBe(true);
     setToken(null);
+  });
+
+  it('bootstrap keeps the session unready while me is in flight', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    let resolveMe!: (v: unknown) => void;
+    vi.mocked(api.apiMe).mockReturnValue(
+      new Promise((r) => {
+        resolveMe = r as (v: unknown) => void;
+      }) as ReturnType<typeof api.apiMe>,
+    );
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+    vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+    vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+    const done = useTicketStore.getState().bootstrap();
+    // Until `me` lands the store still holds the seed demo user — the
+    // workspace must not render (App gates on sessionReady).
+    expect(useTicketStore.getState().sessionReady).toBe(false);
+    resolveMe({
+      id: 'x1',
+      name: 'X',
+      email: 'x@x.com',
+      role: 'admin',
+      department: 'IT',
+      avatarInitials: 'X',
+      onlineStatus: 'online',
+      permissions: ['ticket.read'],
+    });
+    await done;
+    expect(useTicketStore.getState().sessionReady).toBe(true);
+    setToken(null);
+  });
+
+  it('bootstrap signs the session out when me cannot be verified', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    vi.mocked(api.apiMe).mockRejectedValue(new Error('expired'));
+    await useTicketStore.getState().bootstrap();
+    // An unverifiable session must not fall through to the demo state.
+    expect(api.apiLogout).toHaveBeenCalled();
+    expect(useTicketStore.getState().sessionReady).toBe(false);
+    setToken(null);
+  });
+
+  it('login marks the session ready immediately', async () => {
+    vi.mocked(api.apiLogin).mockResolvedValue({
+      id: 'u2',
+      name: 'Ready',
+      email: 'r@x.com',
+      role: 'agent',
+      department: 'SRE',
+      avatarInitials: 'RD',
+      onlineStatus: 'online',
+      permissions: ['ticket.read'],
+    });
+    vi.mocked(api.apiMe).mockResolvedValue(null);
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+    vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+    vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+    await useTicketStore.getState().login('au0000001', 'pw');
+    expect(useTicketStore.getState().sessionReady).toBe(true);
   });
 
   it('login stores the user and bootstraps', async () => {

@@ -1,6 +1,7 @@
 const bundle = {
   signIn: 'サインイン',
   signingIn: 'サインイン中…',
+  restoring: 'セッションを復元しています…',
   usernameLabel: 'ユーザー名',
   usernamePlaceholder: '例：ad0000001',
   passwordPlaceholder: '••••••••',

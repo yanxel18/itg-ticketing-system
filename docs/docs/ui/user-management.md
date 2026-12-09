@@ -27,7 +27,7 @@ The username is intentionally not constrained to a pattern. Organisations vary
 in how identifiers are formed, and a hard rule here would reject legitimate
 accounts.
 
-:::warning The username is required, and it is what people sign in with
+:::warning[The username is required, and it is what people sign in with]
 Sign-in looks accounts up **by username**, not by email. An account created
 without one could never authenticate — and before this was made mandatory
 nothing said so at creation time, so the failure surfaced only when the person

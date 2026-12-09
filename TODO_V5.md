@@ -36,7 +36,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-2 | Prisma migration baseline | Replace `db push`-only schema management with a real `prisma/migrations` baseline + `migrate deploy`. | ✅ Done (2026-12-09) |
 | V5-3 | Pilot data strategy & working seed | Decide what a fresh pilot DB contains; make seeding work from the production image path. | ⬜ Open |
 | V5-4 | Backups & restore runbook | Scheduled `pg_dump` backups with retention, plus a verified restore procedure. | ✅ Done |
-| V5-5 | Pilot onboarding & accounts | Real accounts for the group: provisioning flow, role assignment, initial-password handling. | 🔶 Docs done; 2 decisions + server open |
+| V5-5 | Pilot onboarding & accounts | Real accounts for the group: provisioning flow, role assignment, initial-password handling. | 🔶 Done; provisioning is the owner's, on the server |
 | V5-6 | SMTP configuration & email verification | Configure a real SMTP server, send-verify all three notification triggers, check the outbox. | ⬜ Open |
 | V5-7 | Localized DTO validation errors | `exceptionFactory` on the global `ValidationPipe` so DTO violations return localized messages (carried over from V4-5). | ⬜ Open |
 | V5-8 | Search strategy for the pilot | Decide: run Elasticsearch in compose, or operate on the client-side fallback. Configure accordingly. | ⬜ Open |
@@ -403,6 +403,20 @@ against a server you did not restart tests the last build, not your change; the 
 left an orphan probe account behind (its `deleteUser` used `$id: ID!` where the schema wants
 `String!`), which a follow-up cleanup removed — the users table is back to its 2-row baseline.
 
+**Trap found after the merge: admonition titles need square brackets.** Seven `:::info Title`
+/ `:::warning Title` blocks across the three docs pages this task touched rendered as **visible
+literal text** — the opener and closer each became an ordinary paragraph, the body rendered as
+normal markdown, and every build reported SUCCESS. `micromark-extension-directive` 3.0.2 does
+not parse the space-separated title form; it needs `:::info[Title]`. Isolated with a 5-case
+probe straight against `mdast-util-from-markdown`: `:::note`, `:::mydir` and `:::note[t]` all
+yield a `containerDirective`, while `:::info Title` yields paragraphs — so it is the *title
+syntax*, not the directive. CRLF, `@docusaurus/faster` (all its defaults are `false`) and a
+per-file frontmatter `format: mdx` override were each tested and ruled out; a site-wide
+`markdown.format` change was not tried. Fixed by bracketing all seven; verified in the built
+HTML (0 literal `:::`, 7 admonition callouts, `<code>`/`<strong>` inside titles intact). Recorded in
+`docs/operations/development.md` with a one-line built-HTML check, because a green build proves
+links resolve and says nothing about whether a directive was understood.
+
 **Known remaining gap — documented, not fixed:** the GraphQL `register` mutation
 (`auth.service.register`) still creates an account from `{ email, name, passwordHash }` with
 **no username**, so such an account cannot sign in either. It is not reachable from the
@@ -412,17 +426,28 @@ ticket. Flagged in the runbook ("do not provision with `register`") and left as 
 This is the one route that can still produce an unusable account, and the runbook used to
 claim no route could — corrected rather than left overstated.
 
-**Deliberately not built:** the first-login password change. The onboarding page records the
-recommendation (**no**, for a small trusted group) *and* an explicit note that this is a
-recommendation and not a decision. Building a `mustChangePassword` flag speculatively would be
-a schema change plus a UI gate for a policy nobody has chosen yet.
+**No first-login password change — decided, not merely recommended.** The owner confirmed on
+2026-12-10 that it is **not required**. Nothing enforces it and nothing will: there is no
+first-login detection in the codebase, no `mustChangePassword` flag, and no prompt on a first
+sign-in — verified by searching the frontend for `firstLogin|mustChange` and finding neither.
+The only password path is the voluntary **Profile → Change password** form, which requires the
+current password. The runbook recorded this as a recommendation rather than a decision until
+that confirmation; it now says so as a decision. Building the flag speculatively would have been
+a schema change plus a UI gate for a policy nobody had chosen.
 
-#### Open — needs the user
+#### Decided (2026-12-10)
 
-1. **Who gets which role.** A recommended split is documented, but the names are not decided.
-2. **Whether a first-login password change is required.** Recommendation: no.
-3. **Provisioning on the server.** Acceptance needs ≥1 admin, ≥1 agent and ≥N requesters
-   created and signing in on the Ubuntu server — that needs server access (V5-1's territory).
+1. **Role split** — the owner decides who gets which role and **creates every account by
+   hand**. The runbook's role table is reference material for choosing, not a batch plan.
+2. **First-login password change** — **not required**; nothing enforces it.
+
+#### Still open — needs the user
+
+**Provisioning on the server.** Acceptance needs ≥1 admin, ≥1 agent and ≥N requesters created
+and signing in on the Ubuntu server — that needs server access (V5-1's territory) and is now
+entirely the owner's to perform, since they are creating each account by hand. The mechanics,
+the verification checklist and the troubleshooting table are all written; nothing further is
+needed from development.
 
 ### V5-6 — SMTP configuration & email verification ⬜
 

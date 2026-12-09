@@ -164,10 +164,12 @@ now `NON_NULL` (**breaking**) with a localized `USERNAME_REQUIRED` code and a re
 field. Two pre-existing doc defects fixed on the way: `ui/user-management.md` still called
 email the sign-in identity, and `operations/backups.md` was **orphaned from the sidebar** (the
 sidebar is an explicit `items` array, so V5-4's frontmatter renumbering did nothing).
-**Two decisions still need the user** — who gets which role, and whether a first-login password
-change is required (recommendation: no, not built speculatively) — plus provisioning on the
-server. See Task Log. 18 tasks: deployment half
-(env-completeness audit, migration
+**Both decisions settled 2026-12-10:** the owner decides the role split and **creates every
+account by hand**, and a first-login password change is **not required** (nothing enforces it,
+nothing will — there is no first-login detection and no `mustChangePassword` flag in the
+codebase). What remains is the provisioning itself on the server, which is now entirely the
+owner's; the mechanics, verification checklist and troubleshooting are written. See Task Log.
+18 tasks: deployment half (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
 overhaul, role-aware workspace incl. requester-scoped read-only kanban, filter dropdowns,
@@ -397,10 +399,33 @@ tracked as follow-up work, not a V3-7 regression.
   body links resolve, and the build's own `onBrokenLinks: 'throw'` / `onDuplicateRoutes: 'throw'`
   mean an unresolved sidebar id fails the build rather than shipping.
 - Changelogs: BE `2.0.0-dev.28`, FE `2.0.0-dev.35` + in-app `changelog.ts`.
-- **Open — needs the user:** (1) who gets ADMIN / AGENT / REQUESTER; (2) whether a first-login
-  password change is required (recommendation: no); (3) the acceptance criterion itself —
-  ≥1 admin, ≥1 agent and ≥N requesters provisioned and signing in **on the server**, which
-  needs the Ubuntu box from V5-1.
+- **Trap found after the merge: admonition titles shipped as literal text.** Seven
+  `:::info Title` / `:::warning Title` blocks across the three new/edited docs pages rendered
+  as visible `:::info …` paragraphs on the published site — the opener and closer each became
+  an ordinary paragraph and the body rendered as normal markdown. `micromark-extension-directive`
+  3.0.2 does **not** parse the space-separated title form Docusaurus's own docs use; it needs
+  `:::info[Title]`. Isolated with a 5-case probe against `mdast-util-from-markdown` directly:
+  `:::note`, `:::mydir` and `:::note[t]` all produce a `containerDirective`, while
+  `:::info Title` produces paragraphs — so it is the *title syntax*, not the directive. CRLF,
+  `@docusaurus/faster` (all its defaults are `false`) and a per-file frontmatter `format: mdx`
+  override were each tested and ruled out; a site-wide `markdown.format` change was not tried.
+  Fixed by bracketing all seven titles; verified in the built HTML (0 literal `:::`, 7
+  `theme-admonition` blocks, inline `<code>`/`<strong>` inside titles intact). **The lesson is
+  the verification, not the syntax:** every one of those builds reported SUCCESS. A green build
+  proves links and routing resolve; it says nothing about whether a directive was understood.
+  Recorded in `docs/operations/development.md` with the one-line built-HTML check.
+- **Decided 2026-12-10, after the PR merged.** The owner answered both open questions: the
+  role split is theirs and they will **create every account by hand**, and a first-login
+  password change is **not required**. The second was verified rather than taken on trust —
+  searching the frontend for `firstLogin|mustChange` returns **neither**, so there is no
+  first-login detection and no forced-change flag anywhere; the only password path is the
+  voluntary Profile form, which requires the current password. The runbook's "this is a
+  recommendation, not a decision" note is replaced with the decision, and the end-user tip
+  ("change your password straight away") is left as advice since it never claimed enforcement.
+  Provisioning on the server is now entirely the owner's; nothing further is needed from
+  development.
+- **Remaining acceptance item:** ≥1 admin, ≥1 agent and ≥N requesters provisioned and signing
+  in **on the server** — needs the Ubuntu box from V5-1, and is the owner's to perform.
 
 ### 2026-12-09 — TODO_V5 #V5-17 (backend half): permission-scoped search ✅
 - **Why it was a hard gate:** the `search` query carried only

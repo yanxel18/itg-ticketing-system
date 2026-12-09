@@ -41,7 +41,7 @@ Your username is not your email. If you type your email address here, sign-in
 will fail. If you are not sure what your username is, ask your administrator —
 it is shown on your profile page once you are signed in.
 
-:::tip First time in?
+:::tip[First time in?]
 Change your password straight away. Open **Profile** in the left-hand menu and
 use **Change password**. You will be asked for the password you were given
 first.
@@ -86,7 +86,7 @@ Press **Create ticket**. You immediately get a ticket number like `INC-4109`.
 **Keep that number** — it is how you and the support team refer to the same
 issue.
 
-:::info Two things worth knowing
+:::info[Two things worth knowing]
 - **You do not need to know the right team or priority.** Pick something
   reasonable and move on. Routing rules send the ticket to the right team
   automatically.

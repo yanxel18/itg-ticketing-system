@@ -403,6 +403,15 @@ against a server you did not restart tests the last build, not your change; the 
 left an orphan probe account behind (its `deleteUser` used `$id: ID!` where the schema wants
 `String!`), which a follow-up cleanup removed — the users table is back to its 2-row baseline.
 
+**Known remaining gap — documented, not fixed:** the GraphQL `register` mutation
+(`auth.service.register`) still creates an account from `{ email, name, passwordHash }` with
+**no username**, so such an account cannot sign in either. It is not reachable from the
+interface and requires an already-authenticated session, so it is not a pilot risk; closing it
+means a breaking change to a mutation nobody calls, or removing it — both larger than this
+ticket. Flagged in the runbook ("do not provision with `register`") and left as follow-up.
+This is the one route that can still produce an unusable account, and the runbook used to
+claim no route could — corrected rather than left overstated.
+
 **Deliberately not built:** the first-login password change. The onboarding page records the
 recommendation (**no**, for a small trusted group) *and* an explicit note that this is a
 recommendation and not a decision. Building a `mustChangePassword` flag speculatively would be

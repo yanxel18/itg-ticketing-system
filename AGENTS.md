@@ -336,6 +336,17 @@ tracked as follow-up work, not a V3-7 regression.
   This is the case for the self-review step being a real step: the create-side fix looked
   complete, and only reading the *whole* diff against the invariant it claims ("no route can
   produce an unusable account") showed the second door open.
+- **Self-review then found a third door — and the honest response was to document it, not to
+  widen the PR.** `auth.service.register` creates an account from
+  `{ email, name, passwordHash }`, with no username, so it produces the same unusable account.
+  It is unreachable from the interface and needs an already-authenticated session, so it is
+  not a pilot risk; closing it means a breaking change to a mutation nobody calls, or removing
+  it. Both are larger than this ticket, so it is recorded as follow-up instead. What *was*
+  simply wrong and is now corrected is the runbook's own claim that "an unusable account
+  cannot be created by any route" — an overstatement my own change had not yet earned. It now
+  names `register` as the exception, warns against provisioning through it, and adds the
+  matching troubleshooting row. **A doc that overstates a safety property is worse than no
+  doc**: the next person trusts it, and trusts it exactly where it is wrong.
 - **Two pre-existing documentation defects found while surveying, both fixed:**
   1. `docs/docs/ui/user-management.md` described **email** as the "sign-in identity". Wrong
      since sign-in moved to username; that page was simply not in the set updated at the time.

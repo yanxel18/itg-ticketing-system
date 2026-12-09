@@ -82,9 +82,16 @@ with a message about invalid credentials that points nowhere near the real
 cause.
 
 The field is now required in the form, in the GraphQL API, and in the service
-layer, so an unusable account cannot be created by any route. If you are reading
-this in an older deployment, check the create-user form: if the username field
-has no red asterisk, you have a build from before this was fixed.
+layer, on both create and edit. If you are reading this in an older deployment,
+check the create-user form: if the username field has no red asterisk, you have
+a build from before this was fixed.
+
+:::warning Do not provision with the `register` mutation
+The GraphQL `register` mutation still creates an account **without a username**,
+so such an account cannot sign in. It is not reachable from the interface and
+requires an already-authenticated session, so it is not a pilot risk — but it is
+a real gap, tracked as follow-up work. **Use Settings → User Management.**
+:::
 
 ### Username conventions
 
@@ -167,6 +174,7 @@ keeps the record intact.
 | Symptom | Cause | Fix |
 |---|---|---|
 | "Invalid username or password" | Wrong username, or the password was mistyped at set time | Verify the username on the user's row; reset the password |
+| Sign-in works for nobody on a row that looks fine | The account has no username — it was created before usernames were mandatory, or via the `register` mutation | Edit the user and set a username |
 | New account sees the wrong menus | Role is not what you intended | Edit the user; check Settings → Permissions for per-user grants |
 | "Username already taken" | Another account holds that ID | Find it on the users list — do not create a near-duplicate |
 | Cannot delete an account | It has tickets or audit history | Deactivate it instead |

@@ -79,15 +79,13 @@ The repo's docker-compose file can still provide just the database:
 
 ```bash
 docker compose up -d postgres   # only the DB container; app runs via CLI
-npx prisma db push              # inside backend/ — creates the tables
+npx prisma migrate deploy       # inside backend/ — creates the tables (0_init baseline)
 npm run prisma:seed             # inside backend/ — demo data (optional)
 ```
 
 > **`npx prisma db seed` does not work here.** `backend/package.json` declares no
 > `prisma` → `seed` block, so that command is a silent no-op: it exits `0` and
-> seeds nothing. Use the npm script above. Likewise `prisma migrate deploy` fails
-> with `P3005` — the repo ships the schema but no `prisma/migrations/` directory,
-> so `db push` is the only working way to create tables.
+> seeds nothing. Use the npm script above.
 >
 > The seed is idempotent (`upsert`s, and tickets only when the table is empty).
 > It creates users with the known password `Passw0rd!` — **do not seed production**.
@@ -116,7 +114,7 @@ npm run build
 cd backend
 npm install
 # configure .env (see .env.example), then:
-npx prisma db push
+npx prisma migrate deploy
 npm run dev
 ```
 

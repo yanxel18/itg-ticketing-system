@@ -87,7 +87,7 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 | Backend type-check | `npx tsc --noEmit` | `backend/` |
 | Backend tests | `npm test` (vitest) | `backend/` |
 | Backend coverage | `npm run test:cov` (90% gate) | `backend/` |
-| DB schema | `npx prisma db push` (**not** `migrate deploy` — no `migrations/` dir exists) | `backend/` |
+| DB schema | `npx prisma migrate deploy` (baseline `0_init`; `migrate dev` for new changes) | `backend/` |
 | DB seed | `npm run prisma:seed` (**not** `prisma db seed` — it is a no-op) | `backend/` |
 
 ## Current Status
@@ -121,14 +121,19 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (1/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (2/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
 `.env.example` with fail-fast `${VAR:?…}` secrets, envsubst nginx template (no baked-in
 paths in the web image), `CORS_ALLOW_LOCALHOST` production toggle, env-completeness guard
 specs on both sides; compose stack verified healthy end-to-end with five runtime probes.
-See Task Log. 18 tasks: deployment half (env-completeness audit, migration
+See Task Log. **V5-2 migration baseline DONE (2026-12-09):** `prisma/migrations/0_init`
+— `migrate deploy` on an empty DB produces the full schema (verified through the seed),
+the dev DB is baselined via `migrate resolve` with a clean drift check, and the api
+container no longer mutates the schema on start (one-shot runbook step instead; the
+`prisma` CLI moved to runtime dependencies). See Task Log. 18 tasks: deployment half
+(env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
 overhaul, role-aware workspace incl. requester-scoped read-only kanban, filter dropdowns,
@@ -258,6 +263,42 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V5 #V5-2: Prisma migration baseline ✅
+- **What:** replaced `db push`-only schema management with a real migration baseline.
+  `backend/prisma/migrations/0_init/migration.sql` (new, 305 lines) generated with
+  `prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script`
+  and reviewed statement by statement: 9 enums, 14 tables, 18 indexes (including the
+  V3-7 analytics indexes), all FKs with their intended `ON DELETE` behaviour. The
+  existing dev DB (created by `db push`) was baselined with `migrate resolve --applied
+  0_init`; `migrate status` is up to date and a `migrate diff --from-url` drift check is
+  empty.
+- **Dockerfile CMD** changed from `npx prisma db push --skip-generate && node
+  dist/src/main.js` to `node dist/src/main.js`. The old CMD attempted a schema change on
+  every container start and — with the CLI pruned from the image — made `npx` fetch
+  prisma from the registry on every start. Migrations are now an explicit one-shot
+  runbook step (`docker compose run --rm api npm run prisma:migrate`), per the TODO_V5
+  V5-2 recommendation: a bad migration applied on every reboot is a self-inflicted
+  outage. Order matters — `ReferenceService.onModuleInit` fails to boot against an
+  unmigrated DB, so: postgres healthy → migrate → `up`.
+- **`prisma` moved devDependency → dependency** (lockfile updated) so the one-shot step
+  runs inside the image with the lockfile-pinned CLI — offline, no registry download at
+  deploy time.
+- **Docs** switched to the migrate workflow: README (database + backend dev sections),
+  `installation.md` (CLI + Docker routes rewritten, P3005 troubleshooting row),
+  `schema.md` (new Migrations section), AGENTS.md command table, PROJECT_STATUS gap
+  entry. Backend changelog 2.0.0-dev.23. No frontend change, so no FE changelog entry.
+- **Verification:** empty scratch DB → `migrate deploy` → 15 tables +
+  `_prisma_migrations` → `npm run prisma:seed` → 9 users / 10 tickets / 24 permissions /
+  6 routing rules / 4 macros / 3 templates. Image rebuilt with the new Dockerfile; the
+  one-shot step re-run **inside the image** against a second fresh scratch DB (musl
+  schema engine) → same result; scratch dropped. Recreated `ticketing-api` on the new
+  image → healthy; login through nginx returns an ADMIN `accessToken`. Backend
+  `tsc --noEmit` clean + **282/282**.
+- **Trap:** moving `prisma` between dependency sections changes `package*.json`, which
+  invalidates the Dockerfile `npm ci` layer cache — the next build re-downloads all
+  ~350 packages; the first attempt on this desktop died with a transient corporate-proxy
+  `ETIMEDOUT` (retry succeeded in 68.7s).
 
 ### 2026-12-09 — TODO_V5 #V5-13: Environment-completeness audit (FE + BE) ✅
 - **User rule:** *"if there are variables that should be in env like using localhost,

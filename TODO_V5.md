@@ -33,7 +33,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | # | Todo | Scope | Status |
 |---|------|-------|--------|
 | V5-1 | Production deployment on Ubuntu server | Make `docker compose up -d` on a fresh Ubuntu server produce a working, secure, restart-safe pilot deployment. | ⬜ Open |
-| V5-2 | Prisma migration baseline | Replace `db push`-only schema management with a real `prisma/migrations` baseline + `migrate deploy`. | ⬜ Open |
+| V5-2 | Prisma migration baseline | Replace `db push`-only schema management with a real `prisma/migrations` baseline + `migrate deploy`. | ✅ Done (2026-12-09) |
 | V5-3 | Pilot data strategy & working seed | Decide what a fresh pilot DB contains; make seeding work from the production image path. | ⬜ Open |
 | V5-4 | Backups & restore runbook | Scheduled `pg_dump` backups with retention, plus a verified restore procedure. | ⬜ Open |
 | V5-5 | Pilot onboarding & accounts | Real accounts for the group: provisioning flow, role assignment, initial-password handling. | ⬜ Open |
@@ -95,7 +95,7 @@ needs an unattended, restart-safe service on the Ubuntu server.
 up -d --build` → join Traefik network → sign in as admin at `https://<local-domain>/ticket/`
 over TLS; survives `reboot`.
 
-### V5-2 — Prisma migration baseline ⬜
+### V5-2 — Prisma migration baseline ✅
 
 **Why:** there is no `prisma/migrations/` directory; the schema exists only via `db push`,
 so `migrate deploy` fails with `P3005` and schema changes on the server are unauditable.
@@ -115,6 +115,47 @@ This must land **before** real pilot data exists, and before V5-1's server deplo
 
 **Acceptance:** empty DB → `migrate deploy` → full schema + seed works; `db push` no longer
 needed; docs corrected.
+
+**Done (2026-12-09, branch `v5/migration-baseline`).** What landed:
+
+- **`prisma/migrations/0_init/migration.sql` (new)** — baseline generated with
+  `prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script`
+  and reviewed statement by statement: 9 `CREATE TYPE` enums, 14 `CREATE TABLE`s (all
+  snake_case via `@@map`), 18 indexes including the V3-7 analytics ones
+  (`tickets_status_createdAt_idx`, `tickets_resolvedAt_idx`,
+  `tickets_status_priority_category_idx`), every FK with its intended `ON DELETE` behaviour.
+- **Dev DB baselined** — `prisma migrate resolve --applied 0_init` on the existing
+  `db push`-created database; `migrate status` reports up to date and a
+  `migrate diff --from-url <live> --to-schema-datamodel prisma/schema.prisma` drift
+  check is empty.
+- **Dockerfile CMD** — was `npx prisma db push --skip-generate && node dist/src/main.js`:
+  a schema change attempted on every container start and, with the CLI pruned from the
+  image, an `npx` registry fetch on every start. Now `node dist/src/main.js` — migrations
+  are the explicit one-shot runbook step recommended above
+  (`docker compose run --rm api npm run prisma:migrate`). Order matters:
+  `ReferenceService.onModuleInit` upserts reference values on boot and fails to start
+  against an unmigrated database, so the runbook runs postgres-healthy → migrate → `up`.
+- **`prisma` moved devDependency → dependency** (lockfile updated) so the one-shot step
+  runs inside the image with the lockfile-pinned CLI — offline, no registry download at
+  deploy time.
+- **Docs** — README (database + backend dev sections), `installation.md` (CLI + Docker
+  routes rewritten; P3005 troubleshooting row), `schema.md` (Tables intro + new Migrations
+  section), AGENTS.md command table, PROJECT_STATUS gap entry; backend changelog
+  2.0.0-dev.23. No frontend change, so no FE changelog entry.
+
+**Verification:** empty scratch DB (host side) → `migrate deploy` applies `0_init` →
+15 tables + `_prisma_migrations` → `npm run prisma:seed` → 9 users / 10 tickets /
+24 permissions / 6 routing rules / 4 macros / 3 templates. Image rebuilt with the new
+Dockerfile; the one-shot step re-run **inside the image** (`docker compose run --rm api
+npm run prisma:migrate`, musl schema engine) against a second fresh scratch DB → same
+15 tables; scratch dropped. Recreated `ticketing-api` on the new image → healthy;
+login through nginx returns an ADMIN `accessToken`. Backend `tsc --noEmit` clean +
+282/282.
+
+**Trap:** moving `prisma` between dependency sections changes `package*.json`, which
+invalidates the Dockerfile's `npm ci` layer cache — the next image build re-downloads
+all ~350 packages, and the first attempt on this desktop died with a transient
+corporate-proxy `ETIMEDOUT` (the retry succeeded in 68.7s).
 
 ### V5-3 — Pilot data strategy & working seed ⬜
 

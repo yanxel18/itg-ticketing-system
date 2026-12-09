@@ -9,6 +9,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
+import { PermissionsService } from '../permissions/permissions.service';
 import { LoginResult } from './auth.resolver';
 import { assertStrongPassword } from '../users/users.service';
 import { localizedBadRequest, localizedConflict, localizedException, localizedUnauthorized } from '../common/localized-errors';
@@ -34,6 +35,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly permissionsService: PermissionsService,
   ) {}
 
   async login(
@@ -78,6 +80,9 @@ export class AuthService {
         role: user!.role,
         username: user!.username,
         base: user!.base,
+        permissions: await this.permissionsService.getEffectivePermissions(
+          user!.id,
+        ),
       },
     };
   }
@@ -106,6 +111,9 @@ export class AuthService {
       email: user.email,
       name: user.name,
       role: user.role,
+      permissions: await this.permissionsService.getEffectivePermissions(
+        user.id,
+      ),
     };
   }
 
@@ -114,7 +122,10 @@ export class AuthService {
     if (!user || !user.active) {
       localizedUnauthorized('USER_NOT_FOUND_OR_INACTIVE');
     }
-    return user;
+    return {
+      ...user,
+      permissions: await this.permissionsService.getEffectivePermissions(id),
+    };
   }
 
   /**

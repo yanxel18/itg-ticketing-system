@@ -23,6 +23,12 @@ export class AuthUser {
   base?: string | null;
   @Field()
   role: string;
+  // Server-computed effective permissions (role baseline + explicit grants).
+  // The frontend gates navigation and bootstrap fetches on this instead of
+  // mirroring the role matrix client-side, so per-user grants are honoured
+  // without a second definition of the rules drifting from the server's.
+  @Field(() => [String])
+  permissions: string[];
 }
 
 @ObjectType()

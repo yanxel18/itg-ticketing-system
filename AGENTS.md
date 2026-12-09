@@ -99,6 +99,13 @@ placeholder read-only fix (PR #36) — both reviewed, merged to `main` and the
 branches deleted. `gh` CLI is now authenticated on this desktop, so PRs are
 opened from the CLI like any other repo step.
 
+**Ad-hoc (2026-12-09, in progress): RBAC UI gating + duplicate create button.**
+A requester session saw admin modules and its bootstrap failed on
+`routing.read`. Three-PR program: (1) auth payload carries the
+server-computed effective permissions — done; (2) frontend gates sidebar nav
+and bootstrap fetches on them; (3) the duplicate in-page create-ticket button
+goes (the header's "New Ticket" is the single entry point). See Task Log.
+
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
 ⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⭐ **#V4-2 Japanese UI layout audit: DONE** ·
@@ -219,6 +226,21 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — RBAC gating (1/3): auth payload carries effective permissions ✅
+- **Why:** a requester session saw the admin modules in the sidebar and its
+  bootstrap hard-failed with `Missing permissions: routing.read`. Audit:
+  `NAV_ITEMS` has **no** role/permission gating at all (the server still 403s
+  every underlying query, so this is a UI-layer leak, not a data leak), and
+  the frontend had no way to know a session's effective permissions without
+  mirroring the role matrix client-side — which per-user grants would defeat.
+- **What:** `AuthUser` gains `permissions: [String!]!`, populated on `login`,
+  `register` and `me` from `PermissionsService.getEffectivePermissions`
+  (role baseline + explicit grants); `AuthModule` imports `PermissionsModule`.
+  Enforcement unchanged — guards still check every operation server-side.
+- **Verified:** backend 277/277, `tsc --noEmit` clean; live login as admin
+  returns all 24 keys in the payload. Frontend consumption follows in the
+  next two entries (nav/bootstrap gating, create-button dedupe).
 
 ### 2026-12-09 — Reference Data: placeholder rows read-only + post-wipe re-seed ✅
 - **Reported:** "Update reference value failed: Reference value

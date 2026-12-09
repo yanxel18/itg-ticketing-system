@@ -12,11 +12,20 @@ import * as bcrypt from 'bcryptjs';
 describe('AuthService', () => {
   const prisma = createPrismaMock();
   const jwtService = { signAsync: vi.fn().mockResolvedValue('token-123') };
+  const permissionsService = {
+    getEffectivePermissions: vi
+      .fn()
+      .mockResolvedValue(['ticket.read', 'routing.read']),
+  };
   let service: AuthService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new AuthService(prisma as any, jwtService as any);
+    service = new AuthService(
+      prisma as any,
+      jwtService as any,
+      permissionsService as any,
+    );
   });
 
   describe('login', () => {
@@ -39,6 +48,12 @@ describe('AuthService', () => {
       expect(result.user.email).toBe('a@b.com');
       expect(result.user.username).toBe('au0000001');
       expect(result.user.base).toBe('CCTY');
+      // The auth payload carries the server-computed effective permissions
+      // so the frontend can gate on them without mirroring the role matrix.
+      expect(result.user.permissions).toEqual(['ticket.read', 'routing.read']);
+      expect(permissionsService.getEffectivePermissions).toHaveBeenCalledWith(
+        'u1',
+      );
       expect(jwtService.signAsync).toHaveBeenCalledWith({
         sub: 'u1',
         email: 'a@b.com',
@@ -111,6 +126,7 @@ describe('AuthService', () => {
       );
       const result = await service.register('new@b.com', 'New', 'password123');
       expect(result.email).toBe('new@b.com');
+      expect(result.permissions).toEqual(['ticket.read', 'routing.read']);
       expect(prisma.user.create).toHaveBeenCalledOnce();
       const created = prisma.user.create.mock.calls[0][0].data;
       expect(created.passwordHash).not.toBe('password123');
@@ -154,10 +170,16 @@ describe('AuthService', () => {
   });
 
   describe('validateUserById', () => {
-    it('returns the user when found and active', async () => {
+    it('returns the user with effective permissions when found and active', async () => {
       const user = { id: 'u1', active: true };
       prisma.user.findUnique.mockResolvedValue(user);
-      await expect(service.validateUserById('u1')).resolves.toBe(user);
+      await expect(service.validateUserById('u1')).resolves.toEqual({
+        ...user,
+        permissions: ['ticket.read', 'routing.read'],
+      });
+      expect(permissionsService.getEffectivePermissions).toHaveBeenCalledWith(
+        'u1',
+      );
     });
 
     it('throws when not found', async () => {

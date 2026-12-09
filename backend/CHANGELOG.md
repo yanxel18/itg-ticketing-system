@@ -6,6 +6,48 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.28] - 2026-12-09
+
+### Changed
+- **BREAKING: `CreateUserInput.username` is now required.** Sign-in looks
+  accounts up **by username**, so an account created without one could never
+  authenticate — and nothing said so at creation time. `username` was optional
+  in the DTO and `normalizeUsername` turned a blank into `null`, so the failure
+  surfaced only when the person first tried to sign in and was told their
+  credentials were invalid. The field is `@MinLength(1)` / `NON_NULL(String)`
+  on the input, enforced by `usernameSchema` in `common/schemas.ts`, and read
+  from the **parsed** value in `UsersService.create` so a padded username is
+  stored trimmed rather than storing the raw input.
+  Clients sending `createUser` without a username now get
+  `GRAPHQL_VALIDATION_FAILED` instead of a silently unusable account.
+- **A blank username is also rejected on update.** `UpdateUserInput.username`
+  stays `@IsOptional()` — it is a partial patch, so omitting the field leaves
+  the username unchanged — but a value that trims to empty is now rejected with
+  `USERNAME_REQUIRED` rather than normalized to `null`. Blanking it would lock
+  the account out permanently with nothing on screen to explain why;
+  deactivating the account is how access is removed. The edit form enforces the
+  same rule, so the UI cannot offer an action the API refuses.
+- `UsersService.create` checks the username clash against the trimmed value
+  from the parsed input, matching what is stored.
+
+### Added
+- **`USERNAME_REQUIRED` error code** in the `ApiErrorCode` catalog, with
+  English and Japanese copy. Sign-in is by username, so a blank username is a
+  hard failure rather than something to normalise away.
+- **Pilot onboarding runbook** — `docs/operations/pilot-onboarding.md`: the
+  account-provisioning flow, a recommended role split, per-account
+  verification steps, and an explicit note that the roster split and the
+  first-login-password-change question are **open decisions**, not settled
+  policy.
+
+### Fixed
+- `docs/sidebars.js` now lists `operations/backups`, which was **orphaned from
+  the navigation** since it was added: the sidebar uses an explicit `items`
+  array, so the frontmatter `sidebar_position` bumps made in the backups task
+  had no effect and the page was reachable only by direct URL. The
+  `sidebar_position` values of the Operations pages are corrected to agree with
+  the array.
+
 ## [2.0.0-dev.27] - 2026-12-09
 
 ### Added

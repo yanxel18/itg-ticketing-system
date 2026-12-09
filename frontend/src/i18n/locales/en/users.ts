@@ -26,6 +26,7 @@ const bundle = {
   updateUser: 'Update User',
   createUser: 'Create User',
   emailNameRequired: 'Email and full name are required',
+  usernameRequired: 'Username is required — it is what the account signs in with',
   passwordTooShort: 'Password must be at least 8 characters',
   userUpdated: 'User updated',
   userCreated: 'User created',

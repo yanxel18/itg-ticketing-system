@@ -5,6 +5,33 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.35] - 2026-12-09
+
+### Changed
+- **Username is a visibly required field on the user form** (TODO_V5 #V5-5):
+  the Users & Roles form marks it with a red asterisk, sets `required` on the
+  input, and blocks submit with a localized toast if it is blank — when
+  **creating and when editing**. Sign-in is **by username**, so an account
+  without one could never be used; previously a blank was accepted silently and
+  the failure only appeared when the person first tried to sign in. The API
+  rejects it too (backend 2.0.0-dev.28), so the form cannot offer an edit the
+  server would refuse.
+
+### Added
+- **"Your first steps" user guide** — `docs/docs/getting-started/first-steps.md`:
+  a one-page, non-technical introduction for the pilot group. Where to sign in,
+  the username-vs-email distinction, what each sidebar entry does, and a
+  field-by-field walk-through of the new-ticket form.
+- **Pilot onboarding runbook** — `docs/operations/pilot-onboarding.md`
+  (admin-facing; see backend 2.0.0-dev.28).
+
+### Fixed
+- `docs/docs/ui/user-management.md` described **email** as the "sign-in
+  identity". That stopped being true on 2026-12-09 when sign-in moved to
+  username; the page was not in the set updated at the time. It now says email
+  is the contact and notification address, and that the username is the
+  sign-in identity.
+
 ## [2.0.0-dev.34] - 2026-12-09
 
 ### Security

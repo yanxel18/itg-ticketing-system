@@ -16,9 +16,9 @@ controls for users who lack it.
 
 | Field | Notes |
 |---|---|
-| Username | Directory-style identifier, e.g. `jt0191340`. Format is **not** enforced |
+| Username | **The sign-in identity.** Directory-style identifier, e.g. `jt0191340`. Format is **not** enforced, only uniqueness |
 | Full name | Display name |
-| Email | Sign-in identity; validated for format |
+| Email | Contact address and notification target; validated for format. **Not** used to sign in |
 | Base | Business unit — `JTY`, `CGTY`, `KKTY`, `MSTY`, `CCTY` |
 | Role | `ADMIN`, `AGENT` or `REQUESTER` |
 | Status | Active or deactivated |
@@ -26,6 +26,21 @@ controls for users who lack it.
 The username is intentionally not constrained to a pattern. Organisations vary
 in how identifiers are formed, and a hard rule here would reject legitimate
 accounts.
+
+:::warning The username is required, and it is what people sign in with
+Sign-in looks accounts up **by username**, not by email. An account created
+without one could never authenticate — and before this was made mandatory
+nothing said so at creation time, so the failure surfaced only when the person
+first tried to sign in and was told their credentials were invalid.
+
+The field is now required in the form, in the `CreateUserInput` API, and in the
+service layer — on **both** create and edit. Clearing it on an existing account
+is rejected for the same reason: it would leave someone who cannot sign in, with
+nothing on screen to explain why. Deactivate the account instead.
+:::
+
+Provisioning a whole group is a separate task from managing one account — see
+[Pilot onboarding](../operations/pilot-onboarding).
 
 ## What you can do
 

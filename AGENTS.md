@@ -122,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (5/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (6/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
@@ -155,7 +155,18 @@ requester can no longer surface user or audit records; three new doc loaders
 (teams / routing rules / reference values) joined the index and the vestigial
 `comment` type was removed. Proven live: one query returned `audit,routing,team,ticket,
 user` as admin vs `team,ticket` as a temporary requester. The frontend half (grouped
-results) stays open. See Task Log. 18 tasks: deployment half
+results) stays open. See Task Log. **V5-5 pilot onboarding DONE-but-OPEN (2026-12-09):**
+the provisioning runbook (`docs/operations/pilot-onboarding.md`) and the non-technical user
+guide (`docs/docs/getting-started/first-steps.md`) are written, and a real blocker was fixed
+along the way — an account created **without a username** could never sign in (login is by
+username; the field was optional and a blank became `null`), so `CreateUserInput.username` is
+now `NON_NULL` (**breaking**) with a localized `USERNAME_REQUIRED` code and a required form
+field. Two pre-existing doc defects fixed on the way: `ui/user-management.md` still called
+email the sign-in identity, and `operations/backups.md` was **orphaned from the sidebar** (the
+sidebar is an explicit `items` array, so V5-4's frontmatter renumbering did nothing).
+**Two decisions still need the user** — who gets which role, and whether a first-login password
+change is required (recommendation: no, not built speculatively) — plus provisioning on the
+server. See Task Log. 18 tasks: deployment half
 (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
@@ -287,6 +298,98 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V5 #V5-5: pilot onboarding & accounts (docs + a real blocker) 🔶
+- **Scope:** document the provisioning flow, decide initial-password handling, and write a
+  one-page guide for a group that is non-technical for this tool. The two decisions that are
+  genuinely the user's (roster split, first-login password change) were **prepared and flagged,
+  never guessed** — the runbook records the recommendation and says explicitly that it is a
+  recommendation, not a decision.
+- **The blocker found while grounding the task.** Sign-in looks accounts up **by username**
+  (the 2026-12-09 change), but `CreateUserInput.username` was **optional** and
+  `normalizeUsername` turned a blank into `null`. So an admin could create an account that
+  could **never authenticate**, with nothing said at creation time — the failure surfaced only
+  when that person first tried to sign in and was told their credentials were invalid. On a
+  pilot where the admin provisions accounts for people who are not looking at the admin panel,
+  that is the single most likely way to lose a day. Fixed at every boundary rather than
+  documented around:
+
+  | Layer | Change |
+  |---|---|
+  | `users.resolver.ts` | `CreateUserInput.username` → `@MinLength(1)` / `NON_NULL` — **breaking schema change** |
+  | `common/schemas.ts` | new `usernameSchema` (required + trimmed) wired into `createUserSchema` |
+  | `users.service.ts` | `create` reads the **parsed** username, so the stored value and the clash check are both trimmed |
+  | `api-messages.ts` | new `USERNAME_REQUIRED` code, EN + JA |
+  | `UserManagementView.tsx` | create-only required marker + `required` + a blocking localized toast |
+  | locales en/ja | `users.usernameRequired` |
+
+  **Self-review found the same hole in `update`, and it was closed in the same pass.**
+  `UpdateUserInput.username` stays `@IsOptional()` — it is a partial patch, so omitting the
+  field leaves the username unchanged — but a value trimming to empty is now rejected rather
+  than normalized to `null`, because blanking an existing account's username locks that person
+  out permanently with nothing on screen to explain it. The frontend's create-only guard was
+  widened to cover edit as well, so the form cannot offer an action the API refuses. An
+  existing test, `'clears the username when blank'`, **asserted the old behaviour** — it was
+  written when username was genuinely optional, and replacing it was the point, not an
+  obstacle. `normalizeUsername` became dead code and was deleted; leaving a helper whose doc
+  comment says "blank username is treated as null" would have invited the bug straight back.
+  This is the case for the self-review step being a real step: the create-side fix looked
+  complete, and only reading the *whole* diff against the invariant it claims ("no route can
+  produce an unusable account") showed the second door open.
+- **Two pre-existing documentation defects found while surveying, both fixed:**
+  1. `docs/docs/ui/user-management.md` described **email** as the "sign-in identity". Wrong
+     since sign-in moved to username; that page was simply not in the set updated at the time.
+  2. `docs/docs/operations/backups.md` was **orphaned from the sidebar**. V5-4's commit message
+     and its AGENTS entry both claimed a renumbered sidebar, but `git log -- docs/sidebars.js`
+     showed the file's last change was PR #28 — and because `sidebars.js` uses an explicit
+     `items` array, the frontmatter `sidebar_position` bumps **did nothing**. The page built
+     fine and was in the sitemap, but was reachable only by direct URL. A plausible-looking
+     claim in a commit message is not evidence that the change was made.
+- **New pages:** `docs/docs/operations/pilot-onboarding.md` (admin runbook: provisioning flow,
+  recommended role split, create-account field table, username conventions, a 5-step
+  per-account verification checklist, change/disable/delete, troubleshooting) and
+  `docs/docs/getting-started/first-steps.md` (user guide: where to sign in, username vs email,
+  sidebar, field-by-field new-ticket walk-through verified against `CreateTicketModal.tsx`,
+  troubleshooting). Both wired into `sidebars.js`; `intro.md` and `user-management.md`
+  cross-link them.
+- **Verification:** backend `tsc --noEmit` clean + **310/310**; frontend `tsc -b` + `vite build`
+  clean, **205/205** (5/5 `schemaContract` against the live schema); docs `npm run build`
+  green. A throwaway probe confirmed all 29 docs are reachable from the sidebar, no doc is
+  orphaned, and every sidebar id resolves to both a source doc and a built page. Two live API
+  probes: **10/10** on create (`NON_NULL(String)`, missing and blank both rejected with the
+  **Japanese** message, account created + signs in as REQUESTER, username stored trimmed) and
+  **9/9** on update (blank rejected with the same message, **the account still signs in
+  afterwards** — that is the lockout the fix prevents — a real rename is accepted and trimmed,
+  and omitting the field leaves it unchanged, so the partial-patch contract survives).
+- **Trap: a runtime probe against a server you did not restart tests the last build, not your
+  change.** The first update-probe run came back 6/9 with "NO ERROR — the hole is still open",
+  which read like the fix had failed. It had not: `npm run start:dev` in this repo is
+  `ts-node src/main.ts` **without `--watch`**, so the dev backend was still running the code
+  from before the edit. Restart → 9/9. Worth recording because the failure looked exactly like
+  a real defect and the instinct would have been to go debugging source that was already
+  correct. The stale run also left an orphan probe account behind — its `deleteUser` passed
+  `$id: ID!` where the schema declares `String!` — removed by a cleanup pass; the users table
+  is back to its 2-row baseline.
+- **Three probe bugs of my own, all caught before they became conclusions.** (1) The first
+  sidebar check matched *any* quoted lowercase string, so it reported `type: 'category'` and
+  `type: 'doc'` as unresolved doc ids. (2) The rewrite matched only `id:` values and reported 24
+  of 29 docs — the real sidebar uses **bare strings** (`'ui/kanban'`) with `id:` only on
+  category links, so five same-line array entries looked orphaned. (3) The disk-side path
+  comparison carried a leading separator, so *everything* looked orphaned. A check that reports
+  a catastrophic result is more often wrong about itself than right about the repo; each of
+  these was resolved by reading `sidebars.js` directly.
+- **Docs verification, correctly done.** Docusaurus emits **flat** files
+  (`build/operations/backups.html`, not a directory), the minifier strips quotes from hrefs
+  (`href=/operations/pilot-onboarding`), and the sidebar renders **client-side** — so grepping
+  `build/index.html` for route strings finds nothing and looks like total breakage. What
+  actually proves it: the built `.html` files exist, all three slugs are in `sitemap.xml`, the
+  body links resolve, and the build's own `onBrokenLinks: 'throw'` / `onDuplicateRoutes: 'throw'`
+  mean an unresolved sidebar id fails the build rather than shipping.
+- Changelogs: BE `2.0.0-dev.28`, FE `2.0.0-dev.35` + in-app `changelog.ts`.
+- **Open — needs the user:** (1) who gets ADMIN / AGENT / REQUESTER; (2) whether a first-login
+  password change is required (recommendation: no); (3) the acceptance criterion itself —
+  ≥1 admin, ≥1 agent and ≥N requesters provisioned and signing in **on the server**, which
+  needs the Ubuntu box from V5-1.
 
 ### 2026-12-09 — TODO_V5 #V5-17 (backend half): permission-scoped search ✅
 - **Why it was a hard gate:** the `search` query carried only

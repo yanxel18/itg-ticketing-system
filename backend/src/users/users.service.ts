@@ -8,7 +8,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { BCRYPT_ROUNDS } from '../auth/auth.service';
 import { localizedBadRequest, localizedConflict, localizedNotFound } from '../common/localized-errors';
-import { createUserSchema, emailSchema, nameSchema, parseField, parseInput } from '../common/schemas';
+import { createUserSchema, emailSchema, nameSchema, parseField, parseInput, usernameSchema } from '../common/schemas';
 
 /** Shared password policy (security audit v2 #5): minimum 8 characters. */
 export function assertStrongPassword(password: string | undefined): void {
@@ -53,13 +53,6 @@ async function guardWrite<T>(op: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Trim + empty-string normalization; blank username is treated as null. */
-function normalizeUsername(username: string | null | undefined): string | null {
-  if (username === undefined) return undefined as any;
-  const clean = (username ?? '').trim();
-  return clean === '' ? null : clean;
-}
-
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
@@ -83,11 +76,12 @@ export class UsersService {
     const cleanEmail = parsed.email;
     const existing = await this.prisma.user.findUnique({ where: { email: cleanEmail } });
     if (existing) localizedConflict('EMAIL_REGISTERED');
-    const username = normalizeUsername(fields.username);
-    if (username) {
-      const clash = await this.prisma.user.findUnique({ where: { username } });
-      if (clash) localizedConflict('USERNAME_TAKEN');
-    }
+    // Taken from the parsed input, not `fields.username`: usernameSchema has
+    // already trimmed it and rejected a blank one, which would otherwise store
+    // `null` and produce an account that can never sign in.
+    const username = parsed.username;
+    const clash = await this.prisma.user.findUnique({ where: { username } });
+    if (clash) localizedConflict('USERNAME_TAKEN');
     const passwordHash = await bcrypt.hash(parsed.password, BCRYPT_ROUNDS);
     return guardWrite(() =>
       this.prisma.user.create({
@@ -119,8 +113,11 @@ export class UsersService {
       payload.email = cleanEmail;
     }
     if (data.username !== undefined) {
-      const username = normalizeUsername(data.username);
-      if (username && username !== existing.username) {
+      // Rejected rather than normalised to `null`, as in `create`: a blank
+      // username would lock the account out permanently, and the owner would
+      // have no way to see why. Deactivating is how access is removed.
+      const username = parseField(usernameSchema, data.username);
+      if (username !== existing.username) {
         const clash = await this.prisma.user.findUnique({ where: { username } });
         if (clash) localizedConflict('USERNAME_TAKEN');
       }

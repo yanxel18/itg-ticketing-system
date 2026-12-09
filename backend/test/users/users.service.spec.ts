@@ -13,6 +13,7 @@ describe('UsersService', () => {
 
   const baseCreate = {
     email: 'a@b.com',
+    username: 'au0000001',
     name: 'A',
     password: 'password123',
     role: 'AGENT',
@@ -67,14 +68,18 @@ describe('UsersService', () => {
       expect(user.base).toBe('CCTY');
     });
 
-    it('normalizes blank usernames to null', async () => {
-      prisma.user.findUnique.mockResolvedValue(null);
-      prisma.user.create.mockImplementation(({ data }: any) =>
-        Promise.resolve({ id: 'u1', ...data }),
+    it('rejects a blank or missing username rather than storing an unusable account', async () => {
+      // Sign-in looks accounts up by username. Storing `null` here would
+      // create an account that can never authenticate, with no error at
+      // creation time — the failure would only appear at first sign-in.
+      await expect(
+        service.create({ ...baseCreate, username: '   ' }),
+      ).rejects.toThrow(BadRequestException);
+      const { username: _omitted, ...withoutUsername } = baseCreate;
+      await expect(service.create(withoutUsername as any)).rejects.toThrow(
+        BadRequestException,
       );
-      await service.create({ ...baseCreate, username: '   ' });
-      const data = prisma.user.create.mock.calls[0][0].data;
-      expect(data.username).toBeNull();
+      expect(prisma.user.create).not.toHaveBeenCalled();
     });
 
     it('throws ConflictException on duplicate email', async () => {
@@ -178,17 +183,29 @@ describe('UsersService', () => {
       ).rejects.toThrow(ConflictException);
     });
 
-    it('clears the username when blank', async () => {
+    it('rejects a blank username on update rather than locking the account out', async () => {
       prisma.user.findUnique.mockResolvedValue({
         id: 'u1',
         email: 'a@b.com',
         username: 'jt1',
       });
+      // Blanking the username would leave an account that can never sign in,
+      // with nothing on screen to explain it. Same invariant as `create`.
+      await expect(service.update('u1', { username: '  ' })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('stores a trimmed username on update', async () => {
+      prisma.user.findUnique
+        .mockResolvedValueOnce({ id: 'u1', email: 'a@b.com', username: 'jt1' })
+        .mockResolvedValueOnce(null); // no clash
       prisma.user.update.mockImplementation(({ data }: any) =>
         Promise.resolve({ id: 'u1', ...data }),
       );
-      const user: any = await service.update('u1', { username: '  ' });
-      expect(user.username).toBeNull();
+      const user: any = await service.update('u1', { username: ' jt0191340 ' });
+      expect(user.username).toBe('jt0191340');
     });
 
     it('rejects a username that collides with another user', async () => {

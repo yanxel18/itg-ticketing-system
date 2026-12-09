@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.35',
+    date: '2026-12-09',
+    title: 'Usernames are required when creating an account',
+    items: [
+      { type: 'changed', text: 'When an administrator creates or edits a user, the Username field is now required and marked as such. You sign in with your username, so an account without one could never be used — the omission used to be accepted silently and only failed the first time that person tried to sign in. To remove someone from the system, deactivate their account rather than clearing the username.' },
+      { type: 'added', text: 'A new "Your first steps" guide in the documentation covers where to sign in, the difference between your username and your email address, and how to file a ticket, for anyone using the system for the first time.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.34',
     date: '2026-12-09',
     title: 'Search respects your access',

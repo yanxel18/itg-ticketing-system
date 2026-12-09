@@ -237,7 +237,7 @@ describe('UsersResolver', () => {
 
   it('createUser delegates with the input object', async () => {
     usersService.create.mockResolvedValue({ id: 'u1' });
-    const input = { email: 'a@b.com', name: 'A', password: 'password123', role: 'AGENT' as any };
+    const input = { email: 'a@b.com', username: 'au0000001', name: 'A', password: 'password123', role: 'AGENT' as any };
     await resolver.createUser(input);
     expect(usersService.create).toHaveBeenCalledWith(input);
   });

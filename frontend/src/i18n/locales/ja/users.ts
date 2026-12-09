@@ -26,6 +26,7 @@ const bundle = {
   updateUser: 'ユーザーを更新',
   createUser: 'ユーザーを作成',
   emailNameRequired: 'メールアドレスと氏名は必須です',
+  usernameRequired: 'ユーザー名は必須です（サインインに使用します）',
   passwordTooShort: 'パスワードは8文字以上である必要があります',
   userUpdated: 'ユーザーを更新しました',
   userCreated: 'ユーザーを作成しました',

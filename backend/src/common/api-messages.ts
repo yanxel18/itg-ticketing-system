@@ -34,6 +34,7 @@ export type ApiErrorCode =
   | 'SUBTASK_NOT_FOUND'
   | 'EMAIL_INVALID'
   | 'FULLNAME_REQUIRED'
+  | 'USERNAME_REQUIRED'
   | 'USERNAME_TAKEN'
   | 'FIELD_EXISTS'
   | 'USER_HAS_RECORDS'
@@ -81,6 +82,12 @@ export const API_ERROR_MESSAGES: Record<ApiErrorCode, CatalogEntry> = {
   SUBTASK_NOT_FOUND: { en: 'Subtask {id} not found', ja: 'サブタスク {id} が見つかりません' },
   EMAIL_INVALID: { en: 'A valid email address is required', ja: '有効なメールアドレスが必要です' },
   FULLNAME_REQUIRED: { en: 'Full name is required', ja: '氏名を入力してください' },
+  // Sign-in is by username, so an account without one can never authenticate.
+  // The failure would otherwise only surface when the person first tries.
+  USERNAME_REQUIRED: {
+    en: 'Username is required — it is what the account signs in with',
+    ja: 'ユーザー名を入力してください（サインインに使用します）',
+  },
   USERNAME_TAKEN: { en: 'Username already taken', ja: 'このユーザー名は既に使用されています' },
   FIELD_EXISTS: { en: '{field} already exists', ja: '{field} は既に存在します' },
   USER_HAS_RECORDS: { en: 'User has related records (tickets, comments, or audit logs). Deactivate the account instead of deleting it.', ja: 'ユーザーに関連レコード（チケット、コメント、監査ログ）があります。削除する代わりにアカウントを無効化してください。' },

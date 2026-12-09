@@ -121,6 +121,19 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
+**➡️ Phase: Version 5 — backlog created (0/18).** Backlog and workflow: `TODO_V5.md`
+(2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
+behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
+goes dormant — docs-only). 18 tasks: deployment half (env-completeness audit, migration
+baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
+split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
+overhaul, role-aware workspace incl. requester-scoped read-only kanban, filter dropdowns,
+universal access-scoped search, SLA at-risk horizon → Settings). **Security finding
+scoped into V5-17:** the ES search index holds users/macros/audit docs but `search` needs
+only `ticket.read`, so a requester's search returns user records today — the backend
+permission-filter must land before pilot accounts exist. User reviews the backlog before
+execution starts.
+
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
 ⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⭐ **#V4-2 Japanese UI layout audit: DONE** ·
@@ -241,6 +254,37 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V5: in-house pilot backlog created ✅
+- **Trigger:** the user plans to test the system with their group as an in-house
+  ticketing system, deploying on an **Ubuntu server behind Traefik** (frontend subpath
+  `/ticket`, backend `/ticket-api`, TLS + local domain terminated by Traefik). Tailscale
+  was only used to check on agent work from home → **dormant, not removed** (no code
+  change needed; dev servers already bind all interfaces).
+- **Wrote `TODO_V5.md` — 18 tasks.** Deployment half: V5-13 env-completeness audit (all
+  hosts/ports/keys/paths env-driven, FE+BE — user rule), V5-2 Prisma migration baseline
+  (no `migrations/` dir exists; `db push` only), V5-1 Ubuntu/Traefik deployment (secrets
+  out of compose — `JWT_SECRET: "change-me-in-production"` is currently hardcoded there),
+  V5-3 pilot data strategy + working seed (the production image **cannot seed**:
+  `npm prune --omit=dev` removes ts-node), V5-4 backups + verified restore, V5-12 ops
+  runbook, V5-9 Tailscale-dormancy docs, V5-10 bundle splitting, V5-11 coverage gate
+  (~87% vs 90%), V5-7 localized DTO errors (carried from V4-5), V5-8 search-mode decision.
+- **Pilot-UX half (user request):** V5-14 header/account-menu overhaul — avatar becomes
+  the account menu (Profile/Sign out); removes the top Sign Out control, the demo
+  "acting as" agent selector (`setCurrentUser` identity swap), and the Jump-to box
+  (user confirmed removal; global search already covers ticket numbers via the ES
+  `ticketNumber` index). V5-15 role-aware workspace — requester kanban shows **only their
+  own tickets** and is **read-only**. V5-16 queue filter dropdowns for enumerated fields
+  (reference-data-fed). V5-17 universal access-scoped search. V5-18 SLA at-risk horizon
+  (default 30 min, currently an inline KPI-bar box **any user can change, per-browser
+  only**) moves to Settings → General, admin-only, server-persisted.
+- **⚠️ Security finding scoped into V5-17 while grounding the tasks:** the V3-5
+  Elasticsearch index contains **users, macros and audit docs**, but the `search` query is
+  guarded only by `ticket.read` — a requester's search returns user records and audit
+  entries today. Backend permission-filtering of hits is a **hard gate before V5-5**
+  (pilot accounts), independent of the new grouped-results UI.
+- Documentation-only task: no app code, no changelog entries (same convention as the
+  TODO_V4 backlog creation). User reviews the backlog before execution begins.
 
 ### 2026-12-09 — Refresh flash: workspace hidden until the session is verified ✅
 - **Reported:** on page refresh, all menus + ticket info appeared for a

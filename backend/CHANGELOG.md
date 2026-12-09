@@ -6,6 +6,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.25] - 2026-12-09
+
+### Added
+- **Two-profile seed with a fail-fast bootstrap admin (TODO_V5 #V5-3).**
+  `prisma/seed.ts` is driven by `SEED_DEMO_DATA`: `false` (default) writes the
+  clean pilot profile — permission catalog, role baselines, reference values,
+  email templates and a bootstrap admin from `SEED_ADMIN_USERNAME` /
+  `SEED_ADMIN_EMAIL` / `SEED_ADMIN_NAME` / `SEED_ADMIN_PASSWORD`, refusing to
+  create the admin without the password (no built-in password on a real
+  deployment); `true` keeps the full demo roster (9 users, macros, routing
+  rules, tickets). The seed is exported as `seedDatabase(prisma, options)` and
+  self-executes only as the CLI entry, so the gating is unit-tested without a
+  database (`test/prisma/seed.spec.ts`).
+- **Seeding runs inside the production image** (`prisma:seed:compiled` →
+  `node dist/prisma/seed.js`). The compiled seed already ships in the run
+  stage and every module it imports (`@prisma/client`, `bcryptjs`,
+  `nodemailer`) is a runtime dependency, so the one-shot
+  `docker compose run --rm api node dist/prisma/seed.js` needs no ts-node and
+  no host toolchain. Compose passes `SEED_*` from the root `.env` to the api
+  service for that run.
+
+### Changed
+- Idempotency extended to the bootstrap admin: created only when no ADMIN
+  account exists, never reset on re-run. The demo password is printed only in
+  the demo profile. `SEED_*` keys documented in `backend/.env.example`, the
+  root `.env.example` and `configuration.md`; the env-completeness guard now
+  scans `prisma/seed.ts` as well.
+
 ## [2.0.0-dev.24] - 2026-12-09
 
 ### Added

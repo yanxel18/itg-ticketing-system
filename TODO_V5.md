@@ -204,7 +204,7 @@ invalidates the Dockerfile's `npm ci` layer cache — the next image build re-do
 all ~350 packages, and the first attempt on this desktop died with a transient
 corporate-proxy `ETIMEDOUT` (the retry succeeded in 68.7s).
 
-### V5-3 — Pilot data strategy & working seed ⬜
+### V5-3 — Pilot data strategy & working seed ✅
 
 **Why:** two known problems: (1) the production API image cannot seed at all —
 `npm prune --omit=dev` removes `ts-node`, so the documented `docker compose exec` seed
@@ -223,6 +223,57 @@ command cannot run; (2) the pilot must decide what a fresh server contains.
 
 **Acceptance:** fresh compose stack → documented single command → sign-in-capable DB with
 the chosen data profile; re-running the seed is a no-op.
+
+**Done (2026-12-09, branch `v5/pilot-seed`).** What landed:
+
+- **Profile contract implemented in `prisma/seed.ts`** — `SEED_DEMO_DATA` selects the
+  clean pilot profile (default: permissions catalog, role baselines, reference values,
+  email templates + bootstrap admin from `SEED_ADMIN_*`) or the demo roster (previous
+  behaviour, demo staff/macros/routing/tickets). The seed is exported as
+  `seedDatabase(prisma, options)` with a `require.main === module` CLI guard, so the
+  gating is unit-tested (`backend/test/prisma/seed.spec.ts`, 8 tests) without a database.
+  **The clean profile refuses to create the admin without `SEED_ADMIN_PASSWORD`** —
+  `Passw0rd!` is no longer a seed default on a real deployment; re-runs never reset an
+  existing admin (created only when no ADMIN exists).
+- **Production seeding path proven** — the compiled `dist/prisma/seed.js` was already
+  emitted into the run stage by the existing build (tsconfig includes `prisma/seed.ts`),
+  and every module it imports (`@prisma/client`, `bcryptjs`, `nodemailer`) is a runtime
+  dependency, so `docker compose run --rm api node dist/prisma/seed.js` works in the
+  pruned image with no ts-node. New npm alias `prisma:seed:compiled`; the compose api
+  service passes `SEED_*` from the root `.env` (one-shot use only; the long-running
+  server ignores them).
+- **Env surface documented + guarded** — `SEED_DEMO_DATA` / `SEED_ADMIN_*` in
+  `backend/.env.example`, the root `.env.example`, the compose api environment and
+  `configuration.md`; the V5-13 env-completeness guard now also scans `prisma/seed.ts`
+  (its `env.X` reads need an extra pattern — `process.env.X` never appears literally
+  there).
+- **Docs** — `installation.md` (step 5 profile contract, Docker route rewritten around
+  the in-image one-shot seed, server deploy order, troubleshooting row) and
+  `configuration.md` (backend + compose tables). Backend changelog 2.0.0-dev.25. No
+  frontend change, so no FE changelog entry.
+- **Reference-data question answered:** `ReferenceService.onModuleInit` upserts the same
+  20 defaults the seed writes, so a clean pilot DB is covered even before the seed runs
+  (re-verified by inspection; the seed's own upserts are belt-and-braces).
+
+**Verification (scratch Postgres 16 container, four databases):**
+
+| Probe | Result |
+|---|---|
+| clean seed (host, compiled entry) | `users=1 permissions=24 role_permissions=44 reference_values=20 templates=3 tickets=0 macros=0 routing=0` |
+| clean re-run | no-op — no admin created, counts unchanged |
+| bootstrap-admin sign-in capability | stored hash verifies against `SEED_ADMIN_PASSWORD` (bcrypt compare) |
+| clean seed without `SEED_ADMIN_PASSWORD` | exits 1 with the refusal message; no admin created |
+| demo profile (`SEED_DEMO_DATA=true`) | `users=9 tickets=10 macros=4 routing=6`; `ad0000001` hash verifies against `Passw0rd!` |
+| in-image (`docker run` on the pruned image) | create → no-op re-run → bcrypt match; ts-node absent and not needed |
+| compose form (`docker compose run --rm api node dist/prisma/seed.js`) | admin created via `SEED_ADMIN_PASSWORD`; `compose config` shows the `SEED_*` passthrough |
+| unit + typecheck | backend 290/290, `tsc --noEmit` clean |
+
+**Traps:** (1) a Docker Desktop recycle mid-verification stopped the scratch container
+and orphaned the image build's buildkit worker — the hung in-image `tsc` step never
+finished; killing the client and rebuilding recovered it. (2) `localhost` inside a
+`compose run` container is the container itself — probes against a host-published
+scratch DB need `host.docker.internal`. (3) changing `backend/package.json` invalidates
+the Dockerfile `npm ci` layer cache (V5-2 trap), so the rebuild re-ran `npm ci`.
 
 ### V5-4 — Backups & restore runbook ⬜
 

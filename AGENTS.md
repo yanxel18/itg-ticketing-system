@@ -88,7 +88,8 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 | Backend tests | `npm test` (vitest) | `backend/` |
 | Backend coverage | `npm run test:cov` (90% gate) | `backend/` |
 | DB schema | `npx prisma migrate deploy` (baseline `0_init`; `migrate dev` for new changes) | `backend/` |
-| DB seed | `npm run prisma:seed` (**not** `prisma db seed` — it is a no-op) | `backend/` |
+| DB seed (host, dev) | `npm run prisma:seed` (**not** `prisma db seed` — it is a no-op) | `backend/` |
+| DB seed (image, one-shot) | `docker compose run --rm api node dist/prisma/seed.js` (profile per `SEED_DEMO_DATA`) | repo root |
 
 ## Current Status
 
@@ -121,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (3/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (4/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
@@ -138,7 +139,12 @@ routing, no published ports, `TRUST_PROXY=1` pin, bare-path 301, fail-fast env g
 — plus a web healthcheck and immutable asset caching under any base path; verified
 end-to-end in a local Traefik simulation (incl. per-client rate-limit buckets); the
 server deploy itself (TLS + reboot on a clean Ubuntu VM) is a user action. See Task
-Log. 18 tasks: deployment half
+Log. **V5-3 pilot seed strategy DONE (2026-12-09):** two-profile seed (`SEED_DEMO_DATA`)
+with a fail-fast bootstrap admin (`SEED_ADMIN_PASSWORD` required — no built-in password
+on a real deployment); the compiled seed runs inside the production image, so
+`docker compose run --rm api node dist/prisma/seed.js` is the documented one-shot;
+verified on scratch databases (clean/demo/no-op/fail-fast/in-image/compose form).
+See Task Log. 18 tasks: deployment half
 (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
@@ -269,6 +275,47 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V5 #V5-3: Pilot data strategy & working seed ✅
+- **What:** the seed is now two-profile and env-driven. `SEED_DEMO_DATA=false` (default)
+  seeds the **clean pilot profile**: permission catalog (24), role baselines (24/14/6 =
+  44 grants), 20 reference values, 3 email templates, and a bootstrap admin built from
+  `SEED_ADMIN_USERNAME` / `SEED_ADMIN_EMAIL` / `SEED_ADMIN_NAME` /
+  `SEED_ADMIN_PASSWORD`. `SEED_DEMO_DATA=true` adds the demo roster (9 users incl.
+  `ad0000001` / `Passw0rd!`, 4 macros, 6 routing rules, 10 tickets) on top — routing
+  rules reference demo agent ids, so they gate with the demo profile.
+- **Fail-fast admin:** the clean seed **refuses to create the bootstrap admin without
+  `SEED_ADMIN_PASSWORD`** (exit 1 + instruction) — no built-in password on a real
+  deployment. The admin is created only when no ADMIN account exists; re-runs never
+  reset an existing admin's password.
+- **Production seeding path proven:** `seedDatabase()` / `optionsFromEnv()` are exported
+  (self-execution only under `require.main === module`), and the compiled
+  `dist/prisma/seed.js` already ships in the runtime image — its imports (`@prisma/client`,
+  `bcryptjs`, `nodemailer`, `@nestjs/common`) are all runtime dependencies, so the
+  one-shot needs **no ts-node** (which `npm prune --omit=dev` removes). Documented
+  command: `docker compose run --rm api node dist/prisma/seed.js`; npm alias
+  `prisma:seed:compiled`.
+- **Env surface:** `SEED_DEMO_DATA` + the four `SEED_ADMIN_*` keys added to
+  `backend/.env.example`, the root `.env.example`, `docker-compose.yml` (api passthrough,
+  one-shot use only) and the docs; the V5-13 env-completeness guard now also scans
+  `prisma/seed.ts` — the seed reads via an `env` parameter, so the guard got a seed-only
+  `env.X` pattern plus a teeth-check on `SEED_DEMO_DATA`.
+- **Verified:** backend `tsc --noEmit` clean + **290/290** (new
+  `test/prisma/seed.spec.ts`, 8 tests). Scratch postgres:16 on :55432 — clean seed
+  `1|24|44|20|3|0|0|0`, clean re-run no-op, stored hash verifies against
+  `SEED_ADMIN_PASSWORD` via bcrypt, missing-password run exits 1 with the refusal
+  message, demo profile `9|10|4|6` with the `ad0000001` hash verifying, in-image run on
+  the rebuilt pruned image (create → no-op → bcrypt true), and the compose form
+  (`docker compose run --no-deps … api node dist/prisma/seed.js`) creating the admin.
+- **Traps:** Docker Desktop recycled mid-verification (scratch container Exited 255; an
+  orphaned buildkit worker hung the in-image tsc ~20 min — client kill +
+  `docker builder prune -f` recovered); inside a `compose run` container `localhost` is
+  the container itself (use `host.docker.internal` for a host-published scratch DB); a
+  `package.json` change invalidates the Dockerfile `npm ci` layer cache (V5-2 trap,
+  re-hit).
+- **Docs:** installation.md (step 5 profiles + Docker-route one-shot + deploy order +
+  troubleshooting row), configuration.md (backend + compose tables), BE changelog
+  `2.0.0-dev.25`, TODO_V5.md, PROJECT_STATUS.md, AGENTS.md command table.
 
 ### 2026-12-09 — TODO_V5 #V5-2: Prisma migration baseline ✅
 - **What:** replaced `db push`-only schema management with a real migration baseline.

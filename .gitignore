@@ -34,3 +34,6 @@ npm-debug.log*
 
 # Docker
 *.local
+
+# Database backups + .env copies (TODO_V5 V5-4) — contain real data and secrets
+backups/

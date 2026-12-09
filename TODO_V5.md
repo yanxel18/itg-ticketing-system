@@ -35,7 +35,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-1 | Production deployment on Ubuntu server | Make `docker compose up -d` on a fresh Ubuntu server produce a working, secure, restart-safe pilot deployment. | ✅ Done (2026-12-09) — server deploy is a user action |
 | V5-2 | Prisma migration baseline | Replace `db push`-only schema management with a real `prisma/migrations` baseline + `migrate deploy`. | ✅ Done (2026-12-09) |
 | V5-3 | Pilot data strategy & working seed | Decide what a fresh pilot DB contains; make seeding work from the production image path. | ⬜ Open |
-| V5-4 | Backups & restore runbook | Scheduled `pg_dump` backups with retention, plus a verified restore procedure. | ⬜ Open |
+| V5-4 | Backups & restore runbook | Scheduled `pg_dump` backups with retention, plus a verified restore procedure. | ✅ Done |
 | V5-5 | Pilot onboarding & accounts | Real accounts for the group: provisioning flow, role assignment, initial-password handling. | ⬜ Open |
 | V5-6 | SMTP configuration & email verification | Configure a real SMTP server, send-verify all three notification triggers, check the outbox. | ⬜ Open |
 | V5-7 | Localized DTO validation errors | `exceptionFactory` on the global `ValidationPipe` so DTO violations return localized messages (carried over from V4-5). | ⬜ Open |
@@ -275,7 +275,7 @@ finished; killing the client and rebuilding recovered it. (2) `localhost` inside
 scratch DB need `host.docker.internal`. (3) changing `backend/package.json` invalidates
 the Dockerfile `npm ci` layer cache (V5-2 trap), so the rebuild re-ran `npm ci`.
 
-### V5-4 — Backups & restore runbook ⬜
+### V5-4 — Backups & restore runbook ✅
 
 **Why:** real tickets = data someone will care about. This is the cheapest pilot-killer
 preventer that exists.
@@ -292,6 +292,33 @@ preventer that exists.
 
 **Acceptance:** a dump exists automatically; a documented restore was performed and verified
 end-to-end at least once.
+
+**Done (2026-12-09, branch `v5/backups`).**
+- `scripts/backup-db.sh` (new): `pg_dump` runs **inside the postgres container** (the host
+  never handles credentials), the dump is gzipped and `gzip -t`-checked before it replaces
+  the `.part` file (a failed pipe never leaves a half dump), plus a timestamped copy of the
+  root `.env` — a DB restore without `JWT_SECRET` / `SMTP_ENC_KEY` signs everyone out and
+  decrypts nothing. Dir `700` / files `600`; `backups/` gitignored.
+- Retention: newest **14 daily** dumps + newest **per ISO week for 8 weeks**
+  (`KEEP_DAILY` / `KEEP_WEEKLY` overridable — the scope's "confirm" is resolved by making
+  the numbers configuration, defaults documented). Pruning logs every removed file.
+- Scheduling: host cron line documented in the runbook (daily 02:15, log file = alerting
+  surface); the script is safe to run by hand — that is the pre-upgrade backup point.
+- **Restore runbook:** new ops page `docs/docs/operations/backups.md` (sidebar position 3;
+  security/development renumbered to 4/5) — stop api → single-transaction restore
+  (`--single-transaction -v ON_ERROR_STOP=1`, all-or-nothing) → start api → verify;
+  same-major-image-version caveat; ES note (rebuild via `reindexSearch`, not backed up);
+  meta-backup note (BACKUP_DIR outside pgdata, off-server copy). Cross-linked from
+  `configuration.md` Secrets.
+- **Restore test performed (acceptance):** script-produced dump restored into a fresh
+  scratch `postgres:16-alpine` on :55432 — row counts identical to the source
+  (`users=2 admins=1 refs=20 tables=15`), env copy byte-identical; scratch removed after.
+- **Retention proven:** 30 dumps staged (13 ISO weeks + same-day overflow) → one re-run
+  pruned exactly the 9 outside `14 daily + 8 weekly` (3 oldest daily-window, 5 weeks past
+  the horizon, the older W48 duplicate), kept 21.
+- Changelogs: BE 2.0.0-dev.26 / FE 2.0.0-dev.33 (no in-app entry — deployment infra).
+- **Server-side user actions (same category as V5-1's TLS/reboot):** install the crontab
+  line on the Ubuntu server and set `BACKUP_DIR` to a path off the pgdata volume.
 
 ### V5-5 — Pilot onboarding & accounts ⬜
 

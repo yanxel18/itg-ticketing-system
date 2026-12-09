@@ -6,6 +6,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.26] - 2026-12-09
+
+### Added
+- **Scheduled database backups with retention and a verified restore
+  (TODO_V5 #V5-4).** `scripts/backup-db.sh` runs `pg_dump` inside the
+  postgres container (the host never handles credentials), gzip-compresses
+  the dump and integrity-checks it (`gzip -t`) before it replaces the
+  `.part` file, and keeps a timestamped copy of the server `.env` — a
+  database restore without `JWT_SECRET` / `SMTP_ENC_KEY` signs everyone out
+  and decrypts nothing. Retention: newest 14 dumps plus the newest per ISO
+  week for the last 8 weeks (`KEEP_DAILY` / `KEEP_WEEKLY` overridable).
+  Restore runbook and the performed end-to-end restore test:
+  `docs/operations/backups.md`.
+
 ## [2.0.0-dev.25] - 2026-12-09
 
 ### Added

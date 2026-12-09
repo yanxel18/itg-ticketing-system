@@ -121,10 +121,14 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — backlog created (0/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (1/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
-goes dormant — docs-only). 18 tasks: deployment half (env-completeness audit, migration
+goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
+`.env.example` with fail-fast `${VAR:?…}` secrets, envsubst nginx template (no baked-in
+paths in the web image), `CORS_ALLOW_LOCALHOST` production toggle, env-completeness guard
+specs on both sides; compose stack verified healthy end-to-end with five runtime probes.
+See Task Log. 18 tasks: deployment half (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
 overhaul, role-aware workspace incl. requester-scoped read-only kanban, filter dropdowns,
@@ -254,6 +258,60 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V5 #V5-13: Environment-completeness audit (FE + BE) ✅
+- **User rule:** *"if there are variables that should be in env like using localhost,
+  127.0.0.1 or ports, keys etc, should be on env — front end and backend should have
+  that."* Deployment moves to an Ubuntu server behind Traefik, so any dev default baked
+  into code or committed config becomes a production bug or a leaked secret.
+- **Sweep:** both codebases checked for deployment-specific literals. Real gaps:
+  `docker-compose.yml` hardcoded `JWT_SECRET: "change-me-in-production"` and
+  `ticketing/ticketing` DB credentials; `frontend/nginx.conf` hardcoded the proxy paths;
+  the web image had no way to inject `VITE_*` at build time; the Vite dev proxy target was
+  hardcoded. Everything else already read from env (`src/config/env.ts`, `ConfigService`);
+  remaining localhost literals classified as documented dev defaults, the CORS localhost
+  exception (now toggleable), or the intentional `0.0.0.0` bind.
+- **Changes (16 files):**
+  - **New root `.env.example`** — the compose stack's interpolation source; secrets use
+    `${VAR:?…}` fail-fast interpolation so `up` without a filled `.env` errors with
+    instructions. Local `.env` (gitignored) created with generated secrets.
+  - **`docker-compose.yml`** — every value env-driven; api healthcheck probes
+    `127.0.0.1` (trap 1 below); web gets `VITE_*` build args + four nginx runtime vars.
+  - **New `frontend/nginx/default.conf.template`** (envsubst; replaces the deleted static
+    `frontend/nginx.conf`); `frontend/Dockerfile` gained ARG/ENV for the five `VITE_*`
+    build-time vars and the runtime nginx vars.
+  - **`backend/src/cors.ts`** — new `CORS_ALLOW_LOCALHOST` toggle (default `true`;
+    `false` in production closes the localhost-origin exception); `backend/.env.example`
+    documents it and `SMTP_ENC_KEY`.
+  - **`frontend/vite.config.ts`** — dev proxy target is `VITE_DEV_PROXY_TARGET`
+    (loadEnv-only, never bundled into the app).
+  - **New guard specs** `backend/test/config/env-example.spec.ts` +
+    `frontend/test/config/env-example.spec.ts` — scan the sources for env reads and
+    assert every key is declared in the matching `.env.example`, with teeth-checks
+    (minimum read counts, `JWT_SECRET` presence, typed-key coverage) so they cannot pass
+    vacuously.
+  - **Docs** — `installation.md` ("the root `.env` is mandatory" section, fail-fast
+    behaviour, `POSTGRES_PASSWORD` first-init caveat, envsubst explanation, VITE_* rebuild
+    note); `configuration.md` (three-`.env`-files overview, new variables, Docker Compose
+    section); changelogs FE 2.0.0-dev.31 / BE 2.0.0-dev.22; `TODO_V5.md` +
+    `PROJECT_STATUS.md`.
+- **Verification:** backend `tsc --noEmit` clean + **282/282**; frontend `tsc -b` clean +
+  **205/205** (`schemaContract` needs `GRAPHQL_SCHEMA_URL` → a *dev* backend, trap 5) +
+  clean production build; both Docker images build; the compose stack comes up fully
+  healthy; five runtime probes through nginx green (index 200, `/health` reports the DB
+  up, login → token + 24 permissions, Bearer `me`, unauthenticated → 401).
+- **Traps (all recorded in `TODO_V5.md`):** (1) busybox wget resolves `localhost` → `::1`
+  first while the API binds IPv4-only — healthchecks must use `127.0.0.1` (the check
+  failed 13× against a perfectly healthy app); (2) a `${VAR:?message}` whose message
+  contains `: ` must be quoted in the compose YAML or the file fails to parse; (3)
+  `POSTGRES_PASSWORD` applies only at first volume init — existing volumes keep the old
+  credentials; (4) the Qwen tool shell injects the project `.env` into its environment,
+  so shell-based compose-interpolation probes are unreliable — verified the fail-fast
+  behaviour with a clean temp-directory compose file instead; (5) the production image
+  runs `NODE_ENV=production`, where Apollo Server disables GraphQL introspection, so
+  `schemaContract.spec.ts` must point at a dev backend (noted in that spec's header).
+- **Carried into V5-1:** `POSTGRES_PORT` exposure on a real server and the Traefik
+  subpath values — the env surface now supports both with zero code changes.
 
 ### 2026-12-09 — TODO_V5: in-house pilot backlog created ✅
 - **Trigger:** the user plans to test the system with their group as an in-house

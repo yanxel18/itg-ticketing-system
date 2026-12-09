@@ -44,7 +44,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-10 | Frontend bundle splitting | Split the >500 kB chunk (lazy-load recharts/analytics and other heavy views). | ⬜ Open |
 | V5-11 | Backend coverage gate to 90% | Close the pre-existing gap (~87% statements): `search.service.ts` + untested resolvers. | ⬜ Open |
 | V5-12 | Pilot operations runbook | Start/stop/upgrade/rollback, logs, health monitoring, and a feedback channel for the pilot group. | ⬜ Open |
-| V5-13 | Environment-completeness audit (FE + BE) | Every deployment-specific value (hosts, ports, keys, base paths) must come from env — no hardcoded `localhost`/`127.0.0.1`/ports/secrets in code or committed config. | ⬜ Open |
+| V5-13 | Environment-completeness audit (FE + BE) | Every deployment-specific value (hosts, ports, keys, base paths) must come from env — no hardcoded `localhost`/`127.0.0.1`/ports/secrets in code or committed config. | ✅ Done (2026-12-09) |
 | V5-14 | Header & account-menu overhaul | Avatar becomes the account menu (Profile / Sign out); remove the top sign-out control, the "acting as" agent selector, and the Jump-to box. | ⬜ Open |
 | V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ⬜ Open |
 | V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ⬜ Open |
@@ -274,7 +274,7 @@ answers should exist before they happen.
 
 **Acceptance:** a colleague could run the server unattended using only the runbook.
 
-### V5-13 — Environment-completeness audit (FE + BE) ⬜
+### V5-13 — Environment-completeness audit (FE + BE) ✅
 
 **Why:** user decision (2026-12-09): *"if there are variables that should be in env like
 using localhost, 127.0.0.1 or ports, keys etc, should be on env — front end and backend
@@ -304,6 +304,56 @@ production bug or a leaked secret.
 **Acceptance:** a reviewer can deploy to any host/domain by editing only `.env` files —
 zero code edits for addresses, ports, or keys; `.env.example` documents every variable with
 dev default + production note; guard test (if added) passes.
+
+**Done (2026-12-09, branch `v5/env-audit`).** What landed:
+
+- **Root `.env.example` (new)** — the compose stack's interpolation source: Postgres
+  credentials, `JWT_SECRET`, JWT expiry, `API_PREFIX`, CORS, `SMTP_ENC_KEY`, trust proxy,
+  rate limits, ES node, `VITE_*` build args, nginx runtime vars, `WEB_PORT`. Secrets use
+  `${VAR:?…}` fail-fast interpolation, so `docker compose up` without a filled `.env` errors
+  with instructions instead of booting on defaults. The local `.env` is gitignored.
+- **`docker-compose.yml`** — every deployment value env-driven. The web image no longer bakes
+  in paths: `VITE_*` arrive as build args; runtime nginx vars (`APP_BASE_PATH`,
+  `API_GRAPHQL_PATH`, `API_HEALTH_PATH`, `API_PROXY_TARGET`) render through an envsubst
+  template (`frontend/nginx/default.conf.template`, replacing the static `frontend/nginx.conf`).
+- **Backend** — new `CORS_ALLOW_LOCALHOST` toggle (default `true`; set `false` in production
+  to close the localhost-origin exception); `backend/.env.example` documents `SMTP_ENC_KEY`
+  and the toggle; confirmed `ConfigService` is the only source of env reads in `src/`.
+- **Frontend** — every `VITE_*` read goes through `src/config/env.ts` / `vite.config.ts`
+  (nothing reads `import.meta.env` ad-hoc); the dev proxy target is now `VITE_DEV_PROXY_TARGET`
+  (loadEnv-only, never bundled); every declared key is typed in `vite-env.d.ts`.
+- **Guard specs (new, both with teeth-checks)** — `backend/test/config/env-example.spec.ts`
+  and `frontend/test/config/env-example.spec.ts` scan the sources for env reads and assert
+  every key is declared in the matching `.env.example` (backend: ≥8 reads incl. `JWT_SECRET`,
+  ≥10 declared keys; frontend: every typed `VITE_*` key declared).
+- **Docs** — `installation.md` gained "the root `.env` is mandatory for the compose stack"
+  (fail-fast behaviour, `POSTGRES_PASSWORD` first-init caveat, envsubst explanation, VITE_*
+  rebuild note); `configuration.md` gained the three-`.env`-files overview, the new variables
+  and a Docker Compose section.
+
+**Verification:** backend `tsc --noEmit` clean + **282/282**; frontend `tsc -b` clean +
+**205/205** + production build clean; both Docker images build; the compose stack comes up
+fully healthy; five runtime probes through nginx all green (index 200, `/health` reports the
+DB up, login → token + 24 permissions, Bearer `me`, unauthenticated → 401).
+
+**Traps recorded while verifying:**
+1. **Compose healthchecks must probe `127.0.0.1`, not `localhost`** — busybox wget in the
+   images resolves `localhost` → `::1` first while the API binds IPv4-only; the check failed
+   13× "connection refused" against a perfectly healthy app before this was fixed.
+2. **A `${VAR:?message}` whose message contains `: ` must be quoted** in the compose YAML or
+   the whole file fails to parse ("mapping values are not allowed in this context").
+3. **`POSTGRES_PASSWORD` applies only at first volume init** — an existing `pgdata` volume
+   keeps the old credentials; changing it needs a volume reset or `ALTER USER` in-container.
+4. **The Qwen tool shell injects the project `.env` into its environment** — shell-based
+   compose-interpolation probes are unreliable (renaming/removing `.env` changes nothing);
+   the fail-fast behaviour was verified with a clean temp-directory compose file instead.
+5. **The production image disables GraphQL introspection** (Apollo's default under
+   `NODE_ENV=production`), so `schemaContract.spec.ts` must point `GRAPHQL_SCHEMA_URL` at a
+   **dev** backend — noted in that spec's header.
+
+**Carried into V5-1:** `POSTGRES_PORT` exposure on a real server (port hygiene) and the
+Traefik subpath values (`/ticket`, `/ticket-api`) — the env surface now supports both with
+zero code changes.
 
 ### V5-14 — Header & account-menu overhaul ⬜
 

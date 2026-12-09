@@ -133,9 +133,36 @@ The Dockerfile comment claiming the seed "is run manually via
 `docker compose exec`" is **wrong** — it documents a command that fails in that
 image.
 
-`docker-compose.yml` also sets `JWT_SECRET: change-me-in-production`. The API
-**refuses to start** on a weak secret, so override it before the full stack will
-come up — see [Configuration](./configuration).
+### The root `.env` is mandatory for the compose stack
+
+`docker-compose.yml` contains **no secrets and no server-specific values** —
+everything is interpolated from a root `.env` (copy the repository-root
+`.env.example` and fill it in). Required variables fail fast with an
+instruction instead of booting on a default:
+
+```bash
+copy .env.example .env      # repository root (not backend/)
+# then set POSTGRES_PASSWORD and JWT_SECRET at minimum
+docker compose up -d --build
+```
+
+Two gotchas:
+
+- **`POSTGRES_PASSWORD` only applies on first initialization** of the
+  `pgdata` volume. If the volume already exists (e.g. created by an older
+  compose file with hardcoded credentials), changing the value here does
+  nothing to the database — either `ALTER USER` inside the container or
+  recreate the volume (data loss).
+- On a real server, **do not publish Postgres** — set `POSTGRES_PORT` to a
+  free port or remove the mapping in `docker-compose.yml` (tracked as
+  V5-1 port hygiene).
+
+The web container's nginx configuration is rendered from environment at
+container start (`APP_BASE_PATH`, `API_GRAPHQL_PATH`, `API_HEALTH_PATH`,
+`API_PROXY_TARGET`), so a subpath or gateway deployment is an `.env` change,
+never a code edit. The `VITE_*` values are baked into the bundle at build
+time — changing one requires `docker compose build`, not just a restart.
+See [Configuration](./configuration).
 
 ## 6. Run it
 

@@ -1,17 +1,25 @@
+# Docker Compose stack: postgres + api + web.
+#
+# All deployment-specific values are interpolated from the root .env (copy
+# .env.example → .env and fill it in). Secrets use the ${VAR:?message} form
+# so `docker compose up` fails fast with instructions instead of booting on
+# a hardcoded default. See .env.example for the full variable list.
 services:
   postgres:
     image: postgres:16-alpine
     container_name: ticketing-postgres
     environment:
-      POSTGRES_USER: ticketing
-      POSTGRES_PASSWORD: ticketing
-      POSTGRES_DB: ticketing
+      POSTGRES_USER: ${POSTGRES_USER:-ticketing}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required — copy .env.example to .env and set it}
+      POSTGRES_DB: ${POSTGRES_DB:-ticketing}
     ports:
-      - "5432:5432"
+      # Publishing Postgres is a development convenience. On a pilot server,
+      # set POSTGRES_PORT to a free port or drop this mapping (TODO_V5 V5-1).
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ticketing -d ticketing"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-ticketing} -d $${POSTGRES_DB:-ticketing}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -21,15 +29,29 @@ services:
     build: ./backend
     container_name: ticketing-api
     environment:
-      DATABASE_URL: "postgresql://ticketing:ticketing@postgres:5432/ticketing?schema=public"
-      JWT_SECRET: "change-me-in-production"
-      JWT_EXPIRES_IN: "12h"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-ticketing}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-ticketing}?schema=public"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required — copy .env.example to .env and set it; generate with: node -e \"require('crypto').randomBytes(48).toString('hex')\"}"
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
       PORT: "4000"
+      API_PREFIX: ${API_PREFIX:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      CORS_ALLOW_LOCALHOST: ${CORS_ALLOW_LOCALHOST:-true}
+      SMTP_ENC_KEY: ${SMTP_ENC_KEY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-loopback}
+      RATE_LIMIT_DEFAULT: ${RATE_LIMIT_DEFAULT:-600}
+      RATE_LIMIT_MUTATION: ${RATE_LIMIT_MUTATION:-240}
+      RATE_LIMIT_AUTH: ${RATE_LIMIT_AUTH:-10}
+      RATE_LIMIT_TTL_MS: ${RATE_LIMIT_TTL_MS:-60000}
+      ELASTICSEARCH_NODE: ${ELASTICSEARCH_NODE:-}
+      ELASTICSEARCH_ENABLED: ${ELASTICSEARCH_ENABLED:-false}
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health | grep -q '\"status\":\"ok\"' || exit 1"]
+      # $$ keeps the expansion inside the container, where API_PREFIX is set.
+      # 127.0.0.1, not localhost: the API binds IPv4 only (0.0.0.0) and
+      # busybox wget resolves localhost to ::1 first -> connection refused.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000$${API_PREFIX:-}/health | grep -q '\"status\":\"ok\"' || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -37,10 +59,24 @@ services:
     restart: unless-stopped
 
   web:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        # VITE_* values are baked into the bundle at build time.
+        VITE_APP_TITLE: ${VITE_APP_TITLE:-AcmeCorp ITSM}
+        VITE_APP_SUBTITLE: ${VITE_APP_SUBTITLE:-Enterprise Workspace}
+        VITE_API_URL: ${VITE_API_URL:-/graphql}
+        VITE_BASE_PATH: ${VITE_BASE_PATH:-/}
+        VITE_DEFAULT_LOGIN_USERNAME: ${VITE_DEFAULT_LOGIN_USERNAME:-ad0000001}
     container_name: enterprise-ticketing
+    environment:
+      # nginx template vars (rendered at container start by the image).
+      APP_BASE_PATH: ${APP_BASE_PATH:-${VITE_BASE_PATH:-/}}
+      API_GRAPHQL_PATH: ${API_GRAPHQL_PATH:-${VITE_API_URL:-/graphql}}
+      API_HEALTH_PATH: ${API_HEALTH_PATH:-${API_PREFIX:-}/health}
+      API_PROXY_TARGET: ${API_PROXY_TARGET:-http://api:4000}
     ports:
-      - "8080:80"
+      - "${WEB_PORT:-8080}:80"
     depends_on:
       api:
         condition: service_healthy

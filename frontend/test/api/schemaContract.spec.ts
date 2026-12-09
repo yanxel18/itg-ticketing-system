@@ -19,6 +19,12 @@ import { resolve } from 'node:path';
  * Requires a running backend. With one down, the "has a live schema" check
  * fails loudly instead of the file passing vacuously — a green here that never
  * looked at a schema is worse than a red one.
+ *
+ * Point it at a DEVELOPMENT backend, not the Docker compose stack: the API
+ * image runs with NODE_ENV=production, where Apollo Server disables GraphQL
+ * introspection by default, so every introspection query gets a 400 and this
+ * file reports "no schema reachable" even though the stack is perfectly
+ * healthy (verified 2026-12-09 while auditing V5-13).
  */
 
 // The backend serves under a prefix (`setGlobalPrefix`), so a bare `/graphql`

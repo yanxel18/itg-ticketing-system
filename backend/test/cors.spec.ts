@@ -55,6 +55,24 @@ describe('buildCorsOrigin', () => {
     expect(bad.allow).toBe(false);
   });
 
+  it('denies localhost origins when CORS_ALLOW_LOCALHOST=false', () => {
+    const env = { CORS_ALLOW_LOCALHOST: 'false' };
+    for (const origin of ['http://localhost:5173', 'http://127.0.0.1:8080']) {
+      const { err, allow } = call(origin, env);
+      expect(err).toBeInstanceOf(Error);
+      expect(allow).toBe(false);
+    }
+  });
+
+  it('treats any non-"false" value as allowing localhost (default convenience)', () => {
+    for (const value of [undefined, 'true', '']) {
+      const env: NodeJS.ProcessEnv =
+        value === undefined ? {} : { CORS_ALLOW_LOCALHOST: value };
+      const { allow } = call('http://localhost:5173', env);
+      expect(allow).toBe(true);
+    }
+  });
+
   it('reads the allowlist from the provided env, not global process.env', () => {
     // Empty CORS_ORIGINS in the passed env => foreign origin denied even if
     // process.env happened to define it.

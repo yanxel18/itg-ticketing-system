@@ -6,8 +6,15 @@ sidebar_position: 2
 
 # Configuration
 
-Every changeable value lives in a `.env` file, one per package. Both files are
-gitignored; `.env.example` is committed as the reference.
+Every changeable value lives in a `.env` file. There are three: the
+**repository root** (the `docker compose` interpolation source — secrets and
+server-specific values), plus one **per package** (`backend/.env` and
+`frontend/.env` for the non-Docker dev route). All are gitignored; the
+committed `.env.example` files are the reference for each.
+
+No deployment-specific value — host, port, path, key — may live in code or a
+committed file (TODO_V5 #V5-13); a guard test in each package fails the suite
+if a variable is read from the environment but missing from its `.env.example`.
 
 ## Backend
 
@@ -19,6 +26,8 @@ gitignored; `.env.example` is committed as the reference.
 | `PORT` | `4000` | API port |
 | `API_PREFIX` | *(empty)* | Subpath prefix for all HTTP routes |
 | `CORS_ORIGINS` | *(empty)* | Extra allowed origins, comma-separated |
+| `CORS_ALLOW_LOCALHOST` | `true` | Allow `localhost`/`127.0.0.1` browser origins — dev convenience; set `false` on a real deployment |
+| `SMTP_ENC_KEY` | *(empty)* | AES-256-GCM key for stored SMTP passwords — **required in production** |
 | `ELASTICSEARCH_NODE` | `http://localhost:9200` | Search index endpoint |
 | `ELASTICSEARCH_ENABLED` | `true` | Set `false` to disable search integration |
 | `RATE_LIMIT_DEFAULT` | `600` | Requests per minute, general |
@@ -64,6 +73,35 @@ deliberately.
 Frontend variables are **baked in at build time** by Vite and must be prefixed
 `VITE_`. Changing one requires a rebuild, not a restart.
 
+`VITE_DEV_PROXY_TARGET` (frontend `.env.example`) is the exception: it is read
+by `vite.config.ts` only, decides where the **dev-server** proxy forwards API
+requests, and never reaches the bundle.
+
+## Docker Compose — the root `.env`
+
+`docker-compose.yml` holds no secrets and no server-specific values. Every
+deployment-specific input is interpolated from the **repository-root** `.env`;
+required variables (`POSTGRES_PASSWORD`, `JWT_SECRET`) use the `${VAR:?message}`
+form, so `docker compose up` fails immediately with instructions instead of
+booting on a default.
+
+| Variable | Purpose |
+|---|---|
+| `POSTGRES_USER` / `POSTGRES_DB` | Database name/user (default `ticketing`) |
+| `POSTGRES_PASSWORD` | **Required.** Applies only on first volume initialization — changing it later does nothing to an existing `pgdata` volume |
+| `POSTGRES_PORT` | Host port the container publishes (default `5432`; do not publish on a real server — V5-1) |
+| `JWT_SECRET` | **Required.** Passed through to the api container |
+| `JWT_EXPIRES_IN`, `CORS_ORIGINS`, `CORS_ALLOW_LOCALHOST`, `SMTP_ENC_KEY`, `TRUST_PROXY`, `RATE_LIMIT_*`, `ELASTICSEARCH_*` | Passed through to the api container (same meanings as the backend table) |
+| `API_PREFIX` | Backend subpath prefix; also feeds the nginx health-proxy path |
+| `VITE_APP_TITLE`, `VITE_APP_SUBTITLE`, `VITE_API_URL`, `VITE_BASE_PATH`, `VITE_DEFAULT_LOGIN_USERNAME` | **Build args** for the web image — baked into the bundle; rebuild to change |
+| `WEB_PORT` | Host port of the web container (default `8080`) |
+| `APP_BASE_PATH`, `API_GRAPHQL_PATH`, `API_HEALTH_PATH`, `API_PROXY_TARGET` | nginx template variables, rendered at container start; default to the `VITE_*`/`API_PREFIX` values and only need overriding when the browser-facing and nginx-facing paths differ |
+
+The web container's nginx config is an **envsubst template**
+(`frontend/nginx/default.conf.template`), so the root layout (`/`), a subpath
+(`/ticket/`) or a gateway-fronted deployment is an `.env` change — never a code
+edit or a rebuild of nginx logic.
+
 ## Deployment layouts
 
 | Layout | Frontend | API | Settings |
@@ -92,7 +130,9 @@ subpath settings.
 | Secret | Handling |
 |---|---|
 | `JWT_SECRET` | Required; the API will not start without a strong value |
+| `POSTGRES_PASSWORD` | Required by compose; keep out of version control |
 | `DATABASE_URL` | Contains credentials; keep out of version control |
+| `SMTP_ENC_KEY` | Encryption key for the stored SMTP password — required in production; back it up with the database (a restore without it decrypts nothing) |
 | SMTP password | Stored **encrypted** in the database, not in `.env` |
 | TLS certificates | `certs/`, gitignored |
 

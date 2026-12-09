@@ -47,7 +47,7 @@ describe('SearchService (Elasticsearch integration)', () => {
     expect(esMock.ping).not.toHaveBeenCalled();
     await svc.indexDoc({ id: 't1', type: 'ticket', title: 'x', body: '', tags: [], ref: '', createdAt: '' });
     expect(esMock.index).not.toHaveBeenCalled();
-    expect(await svc.search('anything')).toEqual([]);
+    expect(await svc.search('anything', 20, ['ticket'])).toEqual([]);
   });
 
   it('indexes a document when ES is reachable', async () => {
@@ -79,7 +79,33 @@ describe('SearchService (Elasticsearch integration)', () => {
     esMock.ping.mockResolvedValue(false);
     const svc = makeService({});
     await svc.onModuleInit();
-    expect(await svc.search('vpn')).toEqual([]);
+    expect(await svc.search('vpn', 20, ['ticket'])).toEqual([]);
+  });
+
+  it('search returns [] and marks ES unavailable when the query throws', async () => {
+    esMock.search.mockRejectedValue(new Error('ECONNRESET'));
+    const svc = makeService({});
+    await svc.onModuleInit();
+    expect(await svc.search('vpn', 20, ['ticket'])).toEqual([]);
+  });
+
+  it('search returns [] without querying ES when no doc types are allowed', async () => {
+    const svc = makeService({});
+    await svc.onModuleInit();
+    expect(await svc.search('vpn', 20, [])).toEqual([]);
+    expect(esMock.search).not.toHaveBeenCalled();
+  });
+
+  it('search applies the allow-list as an ES-side terms filter on type', async () => {
+    esMock.search.mockResolvedValue({ hits: { hits: [] } });
+    const svc = makeService({});
+    await svc.onModuleInit();
+    await svc.search('vpn', 7, ['ticket', 'team']);
+    const arg = esMock.search.mock.calls[0][0];
+    expect(arg.size).toBe(7);
+    expect(arg.query.bool.must[0].multi_match).toMatchObject({ query: 'vpn' });
+    // Filtering inside ES keeps `size` = top N permitted hits, not top N then drop.
+    expect(arg.query.bool.filter).toEqual([{ terms: { type: ['ticket', 'team'] } }]);
   });
 
   it('search maps hits with snippets', async () => {
@@ -97,7 +123,7 @@ describe('SearchService (Elasticsearch integration)', () => {
     });
     const svc = makeService({});
     await svc.onModuleInit();
-    const hits = await svc.search('vpn');
+    const hits = await svc.search('vpn', 20, ['ticket']);
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ id: 't1', type: 'ticket', ref: 'INC-4106', score: 3.2 });
     expect(hits[0].snippet).toBe('split tunnel failure');

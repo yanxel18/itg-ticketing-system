@@ -5,6 +5,16 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.34] - 2026-12-09
+
+### Security
+- **Search results are scoped to the caller's permissions** (TODO_V5 #V5-17,
+  backend half — backend 2.0.0-dev.27): the global search bar can no longer
+  surface user or audit records to accounts that lack the matching
+  permission. No frontend code change was needed — the queue already filters
+  hits by `type === 'ticket'` — so the grouped-results UI (V5-17 frontend
+  half) remains open.
+
 ## [2.0.0-dev.33] - 2026-12-09
 
 ### Added

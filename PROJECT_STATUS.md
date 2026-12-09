@@ -75,6 +75,31 @@ proven separately (30 staged dumps → exactly 9 pruned). Server-side user actio
 install the crontab line and point `BACKUP_DIR` off the pgdata volume.
 Changelogs BE 2.0.0-dev.26 / FE 2.0.0-dev.33 (no in-app entry — deployment infra).
 
+**🔍 v5 #V5-17 — Permission-scoped search (backend half): DONE (2026-12-09).**
+Closes the security gate that blocked the pilot accounts: the `search` query was
+guarded only by `ticket.read` while the Elasticsearch index held user, macro and
+audit documents, so a REQUESTER's search returned user records. Search hits are
+now filtered **in the query** by the caller's effective permissions —
+`search-permissions.ts` holds the single doc-type → permission allow-list
+(ticket/team → `ticket.read`, macro → `macro.read`, reference → `reference.read`,
+routing → `routing.read`, audit → `audit.read`, user → `user.manage`), and
+`SearchResolver` resolves the allow-list from `PermissionsService` before calling
+the service. An **allow-list** (not a deny-list) so a stale or vestigial doc type
+is invisible to everyone; filtering is an ES `terms` filter rather than
+post-filtering so `size` still means "top N hits the caller may see"; and it fails
+**closed** — an unresolvable caller or an empty allow-list returns `[]` without
+touching Elasticsearch. The index also grew three loaders (`loadTeams`,
+`loadRoutingRules`, `loadReferenceValues`, all wired into `reindexAll`), and the
+vestigial `comment` type was dropped — no loader has emitted it since V3-5.
+**Proven at runtime** (throwaway ES 9.2.3 + seeded probe data, 10/10 checks):
+one query, `"Ops"`, returned doc types `audit,routing,team,ticket,user` as admin
+and `team,ticket` as a temporary REQUESTER — zero user hits; reindex reported 29
+docs across all seven types. Verified the 8.15.x bundled client works against a
+9.x server. BE 308/308, `tsc --noEmit` clean; search-module coverage 91.25%
+(`search-permissions.ts` 100% on every metric). The **frontend half stays open**
+(grouped-results UI) — the queue already filters hits by `type === 'ticket'`, so
+this needed no UI change. Changelogs BE 2.0.0-dev.27 / FE 2.0.0-dev.34 + in-app.
+
 **🩹 Refresh flash: FIXED (2026-12-09).** A page refresh briefly rendered the seed demo state (full sidebar + seed tickets) before the session's real permissions arrived — the store is recreated with demo data on every reload, and the sidebar gate treats a missing permissions list as "demo mode, gate nothing". The workspace now stays behind a "Restoring your session…" screen until `login`/`me` confirms the session (`sessionReady`), and an unverifiable session (expired token, API down) returns to the login screen instead of falling through to demo data. Verified live with a 3s API delay: mid-refresh shows zero menu items and zero ticket rows; FE 202/202. Frontend 2.0.0-dev.30.
 
 **🔑 Username sign-in: DONE (2026-12-09).** Login now takes the account's GID-format **username** (admin: `ad0000001`) instead of email — backend `login` mutation arg, lookup, both sign-in surfaces, locales (EN/JA), `VITE_DEFAULT_LOGIN_USERNAME`, and all specs/e2e/docs updated. Breaking GraphQL change: `login(email: …)` is now rejected. Email remains the contact field everywhere else. Verified at API level (6 probes incl. trim + rejection arms) and in a real browser; FE 199/199, BE targeted 68/68. Changelogs FE 2.0.0-dev.29 / BE 2.0.0-dev.21.

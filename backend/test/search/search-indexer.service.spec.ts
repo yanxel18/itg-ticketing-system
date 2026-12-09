@@ -192,15 +192,116 @@ describe('SearchIndexerService', () => {
     });
     prisma.ticket.findMany.mockResolvedValue([ticketRow()]);
     prisma.user.findMany.mockResolvedValue([]);
+    prisma.routingRule.findMany.mockResolvedValue([]);
     prisma.macro.findMany.mockResolvedValue([]);
+    prisma.referenceValue.findMany.mockResolvedValue([]);
     prisma.auditLog.findMany.mockResolvedValue([]);
 
     await expect(service.reindexAll()).resolves.toBe(42);
     expect(search.reindexAll).toHaveBeenCalledTimes(1);
     expect(prisma.ticket.findMany).toHaveBeenCalled();
     expect(prisma.user.findMany).toHaveBeenCalled();
+    expect(prisma.routingRule.findMany).toHaveBeenCalled();
     expect(prisma.macro.findMany).toHaveBeenCalled();
+    expect(prisma.referenceValue.findMany).toHaveBeenCalled();
     expect(prisma.auditLog.findMany).toHaveBeenCalled();
+  });
+
+  it('maps teams by aggregating ticket assignments and routing rules', async () => {
+    prisma.ticket.findMany.mockResolvedValue([
+      { assignedTeam: 'Platform SRE' },
+      { assignedTeam: 'Platform SRE' },
+      { assignedTeam: null },
+      { assignedTeam: 'Network Ops' },
+      { assignedTeam: 'Walk-in Desk' },
+    ]);
+    prisma.routingRule.findMany.mockResolvedValue([
+      { team: 'Platform SRE', category: 'INFRASTRUCTURE_CLOUD' },
+      { team: 'Network Ops', category: 'NETWORK_VPN' },
+      { team: '', category: 'SECURITY_INCIDENT' },
+      { team: 'Service Desk', category: 'ENDPOINT_HARDWARE' },
+    ]);
+
+    const docs = await service.loadTeams();
+    // Duplicates collapse, nulls drop, rule-only teams appear, insertion order holds.
+    expect(docs.map((d) => d.id)).toEqual([
+      'Platform SRE',
+      'Network Ops',
+      'Walk-in Desk',
+      'Service Desk',
+    ]);
+    expect(docs[0]).toMatchObject({
+      type: 'team',
+      title: 'Platform SRE',
+      ref: 'Platform SRE',
+      body: 'Service team — handles INFRASTRUCTURE_CLOUD',
+      tags: ['team'],
+    });
+    // A team known only from ticket assignments still gets a doc.
+    expect(docs.find((d) => d.id === 'Walk-in Desk')?.body).toBe('Service team');
+  });
+
+  it('maps routing rules with assignee and SLA details', async () => {
+    prisma.routingRule.findMany.mockResolvedValue([
+      {
+        id: 'r1',
+        category: 'NETWORK_VPN',
+        team: 'Network Ops',
+        slaMinutes: 45,
+        assignee: { name: 'Kenji Sato' },
+      },
+      {
+        id: 'r2',
+        category: 'IDENTITY_IAM',
+        team: 'Platform SRE',
+        slaMinutes: 60,
+        assignee: null,
+      },
+    ]);
+
+    const docs = await service.loadRoutingRules();
+    expect(docs[0]).toMatchObject({
+      id: 'r1',
+      type: 'routing',
+      title: 'Routing — NETWORK_VPN',
+      body: 'Team Network Ops · assignee Kenji Sato · SLA 45 min',
+      ref: 'NETWORK_VPN',
+      tags: ['NETWORK_VPN'],
+    });
+    expect(docs[1].body).toBe('Team Platform SRE · SLA 60 min');
+  });
+
+  it('maps active reference values and falls back to the key for empty labels', async () => {
+    prisma.referenceValue.findMany.mockResolvedValue([
+      {
+        id: 'v1',
+        kind: 'TICKET_STATUS',
+        key: 'OPEN',
+        label: 'Open',
+        createdAt: new Date('2026-11-06T00:00:00Z'),
+      },
+      {
+        id: 'v2',
+        kind: 'CATEGORY',
+        key: 'NEW_STATUS',
+        label: '',
+        createdAt: new Date('2026-11-07T00:00:00Z'),
+      },
+    ]);
+
+    const docs = await service.loadReferenceValues();
+    expect(docs[0]).toMatchObject({
+      id: 'v1',
+      type: 'reference',
+      title: 'TICKET_STATUS — Open',
+      body: 'Reference value · kind TICKET_STATUS · key OPEN',
+      ref: 'TICKET_STATUS:OPEN',
+    });
+    expect(docs[1].title).toBe('CATEGORY — NEW_STATUS');
+    // Archived values must not be searchable.
+    expect(prisma.referenceValue.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { active: true } }),
+    );
   });
 });
 

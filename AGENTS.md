@@ -94,9 +94,10 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 v2 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
-**Ad-hoc (2026-12-09):** Poppins UI font (branch `feat/poppins-font`) and the
-Reference Data placeholder read-only fix (branch `fix/reference-fallback-readonly`,
-stacked on the font branch) — committed locally; opening PRs needs `gh auth login`.
+**Ad-hoc (2026-12-09):** Poppins UI font (PR #35) and the Reference Data
+placeholder read-only fix (PR #36) — both reviewed, merged to `main` and the
+branches deleted. `gh` CLI is now authenticated on this desktop, so PRs are
+opened from the CLI like any other repo step.
 
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:

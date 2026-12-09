@@ -15,6 +15,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   per domain instead of a single 730-line file). The largest resulting file is
   117 lines. Nothing observable changed: same strings, same queries, same data.
 
+## [2.0.0-dev.25] - 2026-12-09
+
+### Changed
+- **The interface font is now Poppins**, loaded from the Google Fonts CDN in
+  weights 400/500/600/700 — the weights the UI actually uses — replacing Inter.
+  The sans stack in `tailwind.config.js` and the base `html` font-family in
+  `index.css` were updated to match.
+  - Poppins has **no CJK glyphs**: Japanese text falls back to the system font
+    per glyph through the existing fallback stack. Both scripts are covered.
+
 ## [2.0.0-dev.24] - 2026-12-09
 
 ### Added

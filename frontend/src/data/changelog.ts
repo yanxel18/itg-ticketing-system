@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.27',
+    date: '2026-12-09',
+    title: 'Role-based sidebar & bootstrap fix',
+    items: [
+      { type: 'fixed', text: 'Signing in as a Requester no longer shows "API bootstrap failed: Missing permissions: routing.read" — the app now skips the data fetches your account is not entitled to instead of failing the whole startup.' },
+      { type: 'changed', text: 'The sidebar now only lists modules your account can use, based on the permissions the server sends at sign-in. Requesters see the ticket views, profile and changelog; admin modules appear only for accounts with the matching permission.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.26',
     date: '2026-12-09',
     title: 'Reference data fix',

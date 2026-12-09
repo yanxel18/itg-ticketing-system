@@ -29,18 +29,44 @@ import type { ViewKey } from '../../types/ticketing';
 import { APP_TITLE } from '../../config/env';
 import LogoMark from '../common/Logo';
 
-const NAV_ITEMS: { key: ViewKey; labelKey: string; icon: typeof Inbox }[] = [
+// `perms` lists the permissions (any-of) that unlock a nav item; the check
+// runs against the server-computed effective permissions on `currentUser`
+// (PR #38), so per-user grants are honoured and the mapping never drifts
+// from the server's role baselines. Keys mirror
+// backend/src/permissions/permission-keys.ts; the server stays the source
+// of truth for enforcement — this only decides what the UI offers.
+// A missing `perms` means "no permission required". A session without a
+// permission list at all (the offline seed user) sees everything: there is
+// no server truth to gate on in demo mode.
+const NAV_ITEMS: {
+  key: ViewKey;
+  labelKey: string;
+  icon: typeof Inbox;
+  perms?: string[];
+}[] = [
   // i18n keys into `shell.*` (TODO_V3 #V3-1); `labelKey` resolves per language.
-  { key: 'all', labelKey: 'shell.allTickets', icon: LayoutDashboard },
-  { key: 'my_queue', labelKey: 'shell.myQueue', icon: UserCheck },
-  { key: 'sla_risk', labelKey: 'shell.slaRisk', icon: AlertTriangle },
-  { key: 'kanban', labelKey: 'shell.kanban', icon: Columns3 },
-  { key: 'analytics', labelKey: 'shell.analytics', icon: BarChart3 },
-  { key: 'users', labelKey: 'shell.users', icon: Users },
+  { key: 'all', labelKey: 'shell.allTickets', icon: LayoutDashboard, perms: ['ticket.read'] },
+  { key: 'my_queue', labelKey: 'shell.myQueue', icon: UserCheck, perms: ['ticket.read'] },
+  { key: 'sla_risk', labelKey: 'shell.slaRisk', icon: AlertTriangle, perms: ['ticket.read'] },
+  { key: 'kanban', labelKey: 'shell.kanban', icon: Columns3, perms: ['ticket.read'] },
+  { key: 'analytics', labelKey: 'shell.analytics', icon: BarChart3, perms: ['analytics.read'] },
+  { key: 'users', labelKey: 'shell.users', icon: Users, perms: ['user.manage'] },
   { key: 'profile', labelKey: 'shell.profile', icon: UserRound },
-  { key: 'admin', labelKey: 'shell.admin', icon: Settings2 },
-  { key: 'email', labelKey: 'shell.email', icon: Mail },
-  { key: 'settings', labelKey: 'shell.settings', icon: Settings2 },
+  { key: 'admin', labelKey: 'shell.admin', icon: Settings2, perms: ['macro.manage', 'routing.manage'] },
+  { key: 'email', labelKey: 'shell.email', icon: Mail, perms: ['email.settingsManage', 'email.outboxRead'] },
+  {
+    key: 'settings',
+    labelKey: 'shell.settings',
+    icon: Settings2,
+    perms: [
+      'user.manage',
+      'permission.manage',
+      'reference.manage',
+      'macro.manage',
+      'routing.manage',
+      'email.settingsManage',
+    ],
+  },
   { key: 'changelog', labelKey: 'shell.changelog', icon: History },
 ];
 
@@ -79,9 +105,15 @@ export default function Sidebar() {
     changelog: 0,
   };
 
-  const visibleNav = NAV_ITEMS.filter((item) =>
-    t(item.labelKey).toLowerCase().includes(navFilter.toLowerCase()),
-  );
+  // `granted` is undefined for the offline seed user (no server truth),
+  // which means "gate nothing" — see the NAV_ITEMS comment above.
+  const granted = currentUser.permissions;
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (granted && item.perms && !item.perms.some((p) => granted.includes(p))) {
+      return false;
+    }
+    return t(item.labelKey).toLowerCase().includes(navFilter.toLowerCase());
+  });
 
   return (
     <>

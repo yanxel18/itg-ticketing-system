@@ -23,6 +23,13 @@ export interface UserProfile {
   username?: string | null;
   /** Business unit base (JTY/CGTY/KKTY/MSTY/CCTY); API-backed sessions only. */
   base?: string | null;
+  /**
+   * Server-computed effective permissions (role baseline + explicit grants).
+   * Present for API-backed sessions; the offline seed user has none, and
+   * consumers treat a missing list as "no server truth" (demo mode), never
+   * as "no permissions".
+   */
+  permissions?: string[];
 }
 
 /** Business unit bases (v2 #10 user management). */

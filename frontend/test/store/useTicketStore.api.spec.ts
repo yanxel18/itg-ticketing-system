@@ -63,6 +63,7 @@ describe('store API actions', () => {
       department: 'IT',
       avatarInitials: 'ME',
       onlineStatus: 'online',
+      permissions: ['ticket.read', 'macro.read', 'routing.read', 'user.manage'],
     });
     vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
     vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
@@ -71,7 +72,37 @@ describe('store API actions', () => {
     await useTicketStore.getState().bootstrap();
     expect(api.apiMe).toHaveBeenCalledOnce();
     expect(api.apiFetchTickets).toHaveBeenCalledOnce();
+    // Permission-scoped fetches run when the session is granted them.
+    expect(api.apiFetchRoutingRules).toHaveBeenCalledOnce();
     expect(useTicketStore.getState().currentUser.name).toBe('Me');
+    setToken(null);
+  });
+
+  it('bootstrap skips permission-scoped fetches the session is not granted', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok');
+    // REQUESTER baseline: no routing.read, no user.manage.
+    vi.mocked(api.apiMe).mockResolvedValue({
+      id: 'me2',
+      name: 'Req',
+      email: 'req@x.com',
+      role: 'requester',
+      department: 'Ops',
+      avatarInitials: 'RQ',
+      onlineStatus: 'online',
+      permissions: ['ticket.read', 'macro.read', 'reference.read'],
+    });
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([]);
+    vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
+    vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
+    await useTicketStore.getState().bootstrap();
+    expect(api.apiFetchTickets).toHaveBeenCalledOnce();
+    expect(api.apiFetchRoutingRules).not.toHaveBeenCalled();
+    expect(api.apiFetchUsers).not.toHaveBeenCalled();
+    // No permission denial may surface as a bootstrap error toast.
+    expect(
+      useTicketStore.getState().toasts.some((t) => t.tone === 'error'),
+    ).toBe(false);
     setToken(null);
   });
 

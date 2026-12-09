@@ -221,10 +221,94 @@ device on the tailnet. The API binds `0.0.0.0:4000`.
 For HTTPS, place `tailscale cert` output in `certs/`. Certificates are
 gitignored — never commit them.
 
+## Production server (Ubuntu + Traefik)
+
+The pilot deployment runs behind Traefik on an Ubuntu server: TLS terminates
+at Traefik, the app is served at `https://<domain>/ticket/` and the API at
+`https://<domain>/ticket-api/`. A compose overlay —
+`docker-compose.traefik.yml` — layers on top of the base stack and is never
+used alone:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+```
+
+What the overlay changes (every item verified end-to-end in a local Traefik
+simulation on 2026-12-09):
+
+- **Publishes no ports.** Traefik is the only entrypoint and Postgres stays
+  on the internal network. The overlay uses the `!reset` YAML tag to drop the
+  base file's port mappings instead of appending to them — that needs
+  **Docker Compose v2.24+**.
+- **Traefik-direct routing.** `api` and `web` join Traefik's external network
+  (`TRAEFIK_NETWORK`) and carry router labels: `PathPrefix(<API_PREFIX>)` →
+  api, `PathPrefix(<TRAEFIK_WEB_PATH>)` → web. The web container's nginx
+  API-proxy locations go unused — the browser talks to Traefik on both
+  subpaths and nothing double-proxies.
+- **`TRUST_PROXY=1` is hard-pinned for the api.** Traefik reaches the api
+  over the docker network, not loopback, so the default `loopback` value
+  would not trust its `X-Forwarded-For` and every client would share one
+  rate-limit bucket. Verified: with the sign-in limit at 2/min, one client
+  was throttled on its third attempt while a second client signed in
+  successfully in the same window. **Do not set `TRUST_PROXY` in the server
+  `.env`** — the pin overrides it by design.
+- **Bare `/ticket` → 301 `/ticket/`** via a redirectregex middleware, so both
+  spellings land on the app.
+
+### Server `.env`
+
+Everything comes from the root `.env` — see the "Production server" section
+of `.env.example`: the subpath layout (`API_PREFIX=/ticket-api`,
+`VITE_BASE_PATH=/ticket/`, `VITE_API_URL=/ticket-api/graphql`,
+`CORS_ORIGINS=https://<domain>`, `CORS_ALLOW_LOCALHOST=false`) plus
+`TRAEFIK_NETWORK`, `TRAEFIK_ENTRYPOINT`, `TRAEFIK_TLS`,
+`TRAEFIK_CERT_RESOLVER`, `TRAEFIK_SCHEME` and `TRAEFIK_WEB_PATH`. The overlay
+fails fast (`${VAR:?…}`) when `API_PREFIX`, `TRAEFIK_NETWORK` or
+`TRAEFIK_WEB_PATH` is missing, so a half-filled `.env` cannot half-deploy.
+
+### Deploy order
+
+Migrations are an explicit one-shot step (V5-2), and `ReferenceService` seeds
+reference values on boot — which fails against an unmigrated database:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d postgres
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml \
+  run --rm api npm run prisma:migrate
+# create the pilot accounts here (the demo seed is for demos only)
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+```
+
+### Traefik version matters on Docker Engine 29
+
+Docker Engine 29 dropped old API versions: on Engine 29.1.3 a `v1.41` API
+request is rejected with `400` while `v1.51`+ succeeds. The Traefik **v3.5**
+docker client pins API `v1.24`, so its provider dies at boot with
+`API returned a 400 (Bad Request)` and registers zero routers. **Traefik
+3.8.1 works** on the same engine. If the Traefik log shows that 400 and no
+routers appear, upgrade the Traefik image — `DOCKER_API_VERSION` does not
+help, the client ignores it.
+
+### Verifying on the server
+
+```bash
+curl -I https://<domain>/ticket/          # 200
+curl -I https://<domain>/ticket           # 301 -> /ticket/
+curl https://<domain>/ticket-api/health   # {"status":"ok",...}
+```
+
+Then sign in at `https://<domain>/ticket/`.
+
+Two acceptance items are **server-dependent and cannot be verified locally**:
+TLS certificate issuance (needs the public domain and the ACME resolver) and
+survival of a server reboot. Check both after the first deploy.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Traefik log: `API returned a 400`, zero routers | Traefik image older than the Docker Engine 29 API floor | Upgrade the Traefik image (3.8.1 verified working) |
+| `/ticket` or its assets 404 behind Traefik | `TRAEFIK_WEB_PATH` not paired with `VITE_BASE_PATH` | The two must match (the former without the trailing slash); rebuild the web image after changing it |
 | API will not start | Missing or weak `JWT_SECRET` | Generate a strong secret |
 | `Can't reach database` | PostgreSQL not running | `docker compose up -d postgres` |
 | `/graphql` returns 404 | A prefix is configured | Use `<prefix>/graphql` |

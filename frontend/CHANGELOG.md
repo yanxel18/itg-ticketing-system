@@ -5,6 +5,24 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.32] - 2026-12-09
+
+### Changed
+- **Hashed assets are cached immutably under any base path** (TODO_V5 #V5-1):
+  the nginx template's `/assets/` prefix location became a regex location, so
+  a subpath deployment (`/ticket/assets/...`) gets the same
+  `Cache-Control: public, max-age=31536000, immutable` treatment the root
+  layout always had. Verified through the Traefik overlay simulation.
+
+### Added
+- **web container healthcheck**: the image smoke-checks its own base path at
+  start (`wget http://127.0.0.1$APP_BASE_PATH`), so `docker compose` now
+  reports the web container unhealthy if the app stops being served —
+  previously only the api and postgres had healthchecks.
+
+No user-facing UI change, so the in-app changelog is untouched (deployment
+infrastructure — same reasoning as dev.31).
+
 ## [2.0.0-dev.31] - 2026-12-09
 
 ### Changed

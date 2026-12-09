@@ -6,6 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.24] - 2026-12-09
+
+### Added
+- **Traefik deployment overlay** (`docker-compose.traefik.yml`, TODO_V5 #V5-1):
+  the production compose profile for the Ubuntu server. The api joins
+  Traefik's external network with router/service labels and publishes no
+  ports; `TRUST_PROXY` is hard-pinned to `1` so sign-in rate limiting buckets
+  per real client behind Traefik instead of per Traefik container. Verified
+  end-to-end in a local Traefik simulation: subpath routing to the api, the
+  bare-path 301, immutable asset caching, and per-client rate-limit buckets
+  (one client throttled at attempt 3 with the auth limit at 2/min while a
+  second client succeeded in the same window). Also documented: Docker
+  Engine 29 rejects API `v1.24` requests, which kills the Traefik v3.5 docker
+  provider at boot — Traefik 3.8.1 works on the same engine.
+
 ## [2.0.0-dev.23] - 2026-12-09
 
 ### Added

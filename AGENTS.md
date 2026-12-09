@@ -121,7 +121,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (2/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (3/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
@@ -132,7 +132,13 @@ See Task Log. **V5-2 migration baseline DONE (2026-12-09):** `prisma/migrations/
 — `migrate deploy` on an empty DB produces the full schema (verified through the seed),
 the dev DB is baselined via `migrate resolve` with a clean drift check, and the api
 container no longer mutates the schema on start (one-shot runbook step instead; the
-`prisma` CLI moved to runtime dependencies). See Task Log. 18 tasks: deployment half
+`prisma` CLI moved to runtime dependencies). See Task Log. **V5-1 Traefik deploy
+overlay DONE (2026-12-09):** `docker-compose.traefik.yml` — Traefik-direct subpath
+routing, no published ports, `TRUST_PROXY=1` pin, bare-path 301, fail-fast env guards
+— plus a web healthcheck and immutable asset caching under any base path; verified
+end-to-end in a local Traefik simulation (incl. per-client rate-limit buckets); the
+server deploy itself (TLS + reboot on a clean Ubuntu VM) is a user action. See Task
+Log. 18 tasks: deployment half
 (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
@@ -299,6 +305,52 @@ tracked as follow-up work, not a V3-7 regression.
   invalidates the Dockerfile `npm ci` layer cache — the next build re-downloads all
   ~350 packages; the first attempt on this desktop died with a transient corporate-proxy
   `ETIMEDOUT` (retry succeeded in 68.7s).
+
+### 2026-12-09 — TODO_V5 #V5-1: Ubuntu/Traefik deployment overlay ✅
+- **What:** new `docker-compose.traefik.yml` — the production overlay on the base
+  stack (never used alone). api + web join Traefik's external network with
+  router/service labels and routing is **Traefik-direct** (`PathPrefix(API_PREFIX)`
+  → api, `PathPrefix(TRAEFIK_WEB_PATH)` → web; the web container's nginx API-proxy
+  locations go unused — no double-proxy). `ports: !reset []` on postgres + web
+  (Compose v2.24+) publishes nothing; `TRUST_PROXY: "1"` is hard-pinned on the api
+  (Traefik arrives over the docker network, not loopback — the `loopback` default
+  would make every client share one rate-limit bucket); bare `/ticket` → 301
+  `/ticket/` via a redirectregex middleware; fail-fast `${VAR:?…}` on `API_PREFIX`,
+  `TRAEFIK_NETWORK`, `TRAEFIK_WEB_PATH`. Base stack: **web healthcheck** added
+  (smoke-probes its own base path — the container was the only one without one).
+  nginx template: the `/assets/` prefix location became a regex location so
+  subpath assets get the same immutable cache headers the root layout had.
+  `.env.example`, installation.md and configuration.md document the overlay, the
+  deploy order (postgres → one-shot migrate → accounts → `up -d --build`) and the
+  server `.env` values.
+- **Verified in a local Traefik simulation** (subpath layout `/ticket` +
+  `/ticket-api`, Docker Desktop / Engine 29.1.3): `/ticket/` 200 · bare `/ticket`
+  301 → `/ticket/` · `/ticket-api/health` 200 with the DB up · login mutation →
+  accessToken · hashed asset 200 + `Cache-Control: …immutable` · **per-client
+  rate-limit buckets** with the auth limit at 2/min (client A throttled on its 3rd
+  attempt while client B signed in successfully in the same window — proves the
+  `TRUST_PROXY` pin through Traefik) · router + middleware labels render correctly
+  at runtime (Traefik API dump) · the fail-fast guard aborts compose on a missing
+  `API_PREFIX` · the overlay publishes no ports. Dev stack restored afterwards
+  (root layout, all containers healthy).
+- **Traps:** (1) **Docker Engine 29 rejects API ≤ v1.41** while the Traefik v3.5
+  docker client pins v1.24 → the provider dies at boot with "API returned a 400"
+  and zero routers; **Traefik 3.8.1 works** and `DOCKER_API_VERSION` is ignored by
+  the client — documented in installation.md's troubleshooting table. (2) The
+  redirectregex replacement referenced `$2` against a one-group regex: `$2` expands
+  to the empty string, so `/ticket` went to the site **root** — fixed with two
+  capture groups, plus the missing `redirectregex.permanent: "true"` (302 → 301).
+  The simulation is what caught both. (3) The overlay's port hygiene drops the
+  Postgres host port — a CLI dev backend on the host loses `localhost:5432` while
+  an overlay stack runs (hit mid-task; re-added via a temporary compose override,
+  then removed). (4) Docker Desktop's socket proxy rejects label filters on
+  `/containers/json` — a simulation-only artifact while diagnosing trap 1; real
+  Ubuntu docker-ce is unaffected.
+- **Server-dependent acceptance (user action):** clean Ubuntu VM → sign in at
+  `https://<local-domain>/ticket/` over TLS; survives `reboot`. TLS/ACME issuance
+  and reboot survival cannot be verified locally.
+- Changelogs: BE 2.0.0-dev.24, FE 2.0.0-dev.32 (no in-app entry — deployment
+  infrastructure, same reasoning as dev.31).
 
 ### 2026-12-09 — TODO_V5 #V5-13: Environment-completeness audit (FE + BE) ✅
 - **User rule:** *"if there are variables that should be in env like using localhost,

@@ -32,7 +32,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 
 | # | Todo | Scope | Status |
 |---|------|-------|--------|
-| V5-1 | Production deployment on Ubuntu server | Make `docker compose up -d` on a fresh Ubuntu server produce a working, secure, restart-safe pilot deployment. | ⬜ Open |
+| V5-1 | Production deployment on Ubuntu server | Make `docker compose up -d` on a fresh Ubuntu server produce a working, secure, restart-safe pilot deployment. | ✅ Done (2026-12-09) — server deploy is a user action |
 | V5-2 | Prisma migration baseline | Replace `db push`-only schema management with a real `prisma/migrations` baseline + `migrate deploy`. | ✅ Done (2026-12-09) |
 | V5-3 | Pilot data strategy & working seed | Decide what a fresh pilot DB contains; make seeding work from the production image path. | ⬜ Open |
 | V5-4 | Backups & restore runbook | Scheduled `pg_dump` backups with retention, plus a verified restore procedure. | ⬜ Open |
@@ -53,7 +53,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 
 ## Task details
 
-### V5-1 — Production deployment on Ubuntu server ⬜
+### V5-1 — Production deployment on Ubuntu server ✅
 
 **Why:** today the app runs as a Vite dev server + ts-node backend on a desktop. A pilot
 needs an unattended, restart-safe service on the Ubuntu server.
@@ -94,6 +94,53 @@ needs an unattended, restart-safe service on the Ubuntu server.
 **Acceptance:** on a clean Ubuntu VM: clone → `cp .env.example .env` + fill → `docker compose
 up -d --build` → join Traefik network → sign in as admin at `https://<local-domain>/ticket/`
 over TLS; survives `reboot`.
+
+**Done (2026-12-09) — overlay built and verified in a local Traefik simulation; the
+server deploy itself is a user action.** Delivered `docker-compose.traefik.yml`
+(an overlay on the base stack, never used alone): api + web join `TRAEFIK_NETWORK`
+with router/service labels and routing is **Traefik-direct** (`PathPrefix(API_PREFIX)`
+→ api, `PathPrefix(TRAEFIK_WEB_PATH)` → web; the web container's nginx API-proxy
+locations go unused); `ports: !reset []` on postgres + web (Compose v2.24+) so
+nothing is published; `TRUST_PROXY: "1"` hard-pinned on the api; bare `/ticket` →
+301 `/ticket/` via a redirectregex middleware; fail-fast `${VAR:?…}` on `API_PREFIX`,
+`TRAEFIK_NETWORK` and `TRAEFIK_WEB_PATH`. Base stack gained a **web healthcheck**
+(smoke-probes its own base path); the nginx template's `/assets/` prefix location
+became a regex location so subpath assets get immutable cache headers.
+
+**Verified in the simulation** (subpath layout, Docker Desktop / Engine 29.1.3):
+`/ticket/` 200 · bare `/ticket` 301 → `/ticket/` · `/ticket-api/health` 200 with the
+DB up · login mutation → accessToken · hashed asset 200 +
+`Cache-Control: public, max-age=31536000, immutable` · **per-client rate-limit
+buckets** with the auth limit at 2/min (client A throttled on its 3rd attempt while
+client B signed in successfully in the same window — proves the `TRUST_PROXY` pin
+works through Traefik) · router + middleware labels render correctly at runtime
+(Traefik API dump) · the fail-fast guard aborts compose on a missing `API_PREFIX` ·
+the overlay publishes no ports. The dev stack was restored afterwards (root layout,
+all containers healthy).
+
+**Traps recorded:**
+1. **Docker Engine 29 vs old Traefik images:** Engine 29.1.3 rejects API `v1.41`
+   requests with `400` and accepts `v1.51`+; the Traefik **v3.5** docker client pins
+   API `v1.24`, so its provider dies at boot (`API returned a 400 (Bad Request)`,
+   zero routers). **Traefik 3.8.1 works** on the same engine, and `DOCKER_API_VERSION`
+   does not help (the client ignores it). Documented in installation.md's
+   troubleshooting table.
+2. **redirectregex capture groups:** the replacement referenced `$2` against a
+   one-group regex — `$2` then expands to the empty string and `/ticket` redirected
+   to the site **root** instead of `/ticket/`. Fixed with two capture groups
+   (`$1` = host:port, `$2` = path), and the missing `redirectregex.permanent: "true"`
+   label was added (302 → the intended 301).
+3. **The overlay's port hygiene drops the Postgres host port** — a CLI dev backend on
+   the host loses `localhost:5432` while an overlay stack is running (hit mid-task;
+   re-added with a temporary compose override, then removed).
+4. Docker Desktop's socket proxy rejects label filters on `/containers/json` (400) —
+   a simulation-only artifact of diagnosing trap 1; host `docker ps --filter` works
+   and real Ubuntu docker-ce is unaffected.
+
+**Server-dependent acceptance (user action):** clean Ubuntu VM → clone → `.env` →
+`docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build` →
+sign in at `https://<local-domain>/ticket/` over TLS; survives `reboot`. TLS/ACME
+certificate issuance and reboot survival cannot be verified locally.
 
 ### V5-2 — Prisma migration baseline ✅
 

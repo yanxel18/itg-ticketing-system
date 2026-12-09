@@ -13,8 +13,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required — copy .env.example to .env and set it}
       POSTGRES_DB: ${POSTGRES_DB:-ticketing}
     ports:
-      # Publishing Postgres is a development convenience. On a pilot server,
-      # set POSTGRES_PORT to a free port or drop this mapping (TODO_V5 V5-1).
+      # Publishing Postgres is a development convenience. On the pilot server
+      # the Traefik overlay (docker-compose.traefik.yml) drops this mapping
+      # entirely — Postgres is never published there (TODO_V5 V5-1).
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -80,6 +81,17 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    healthcheck:
+      # Smoke check (TODO_V5 V5-1): the container serves the app under its
+      # base path — "/" in the root layout, "/ticket/" in the Traefik one.
+      # $$ keeps the expansion inside the container, where APP_BASE_PATH is
+      # set (image ENV default "/"). 127.0.0.1, not localhost — same trap as
+      # the api healthcheck above.
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1$${APP_BASE_PATH:-/} || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
 
 volumes:

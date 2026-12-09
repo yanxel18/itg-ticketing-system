@@ -125,6 +125,19 @@ prefix too.
 Empty variables keep the root layout, so `docker compose` is unaffected by the
 subpath settings.
 
+### The Traefik overlay
+
+On the pilot server the base stack is layered with `docker-compose.traefik.yml`
+(see [Installation → Production server](./installation#production-server-ubuntu--traefik)).
+It adds six variables to the root `.env` — `TRAEFIK_NETWORK`,
+`TRAEFIK_ENTRYPOINT`, `TRAEFIK_TLS`, `TRAEFIK_CERT_RESOLVER`, `TRAEFIK_SCHEME`,
+`TRAEFIK_WEB_PATH` — all documented in `.env.example`, and it **pins
+`TRUST_PROXY=1`** for the api so sign-in rate limiting buckets per real client
+behind Traefik instead of per Traefik. Do not set `TRUST_PROXY` in the server
+`.env`; the pin overrides it by design. `TRAEFIK_WEB_PATH` must pair with
+`VITE_BASE_PATH` (the former without the trailing slash) or the bundle's asset
+URLs 404 behind the router.
+
 ## Secrets
 
 | Secret | Handling |

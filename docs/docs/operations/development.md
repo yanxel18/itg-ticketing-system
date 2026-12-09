@@ -148,3 +148,29 @@ Documentation lives in `docs/docs/`, ordered by `docs/sidebars.js`. Site-wide
 configuration is in `docs/docusaurus.config.js`, where `DOCS_URL` and
 `DOCS_BASE_URL` environment variables allow a subpath deployment without editing
 the file.
+
+### Admonition titles need square brackets
+
+Give an admonition a title with `:::type[Title]`, **not** `:::type Title`:
+
+```md
+:::warning[Do not do this]
+Body text.
+:::
+```
+
+The space-separated form that Docusaurus's own docs use is **not** parsed by the
+`micromark-extension-directive` version installed here. It does not fail and it
+does not warn — the opener and closer each become an ordinary paragraph and the
+body renders as normal markdown, so `:::warning Do not do this` ships as visible
+literal text on the page. A build that reports SUCCESS tells you nothing about
+it.
+
+Check the built HTML rather than the build's exit code when a page looks wrong:
+
+```bash
+node -e "const s=require('fs').readFileSync('build/PATH.html','utf8');console.log((s.match(/:::/g)||[]).length)"
+```
+
+Zero is the only acceptable answer. This was found after seven admonitions had
+already shipped as literal text, because every build was green.

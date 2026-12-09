@@ -8,6 +8,32 @@ _Relative links to those files are deliberately avoided: this page is served fro
 the site root (`routeBasePath: '/'`), where the repository's folder layout does
 not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
+## 1.0.1 — Admonition titles and the V5-5 pages (2026-12-10)
+
+### Fixed
+
+- **Admonition titles rendered as literal text.** Seven `:::info Title` /
+  `:::warning Title` blocks across `getting-started/first-steps`,
+  `operations/pilot-onboarding` and `ui/user-management` published as visible
+  `:::info …` paragraphs instead of styled callouts. The installed
+  `micromark-extension-directive` does not parse the space-separated title form;
+  all seven now use `:::info[Title]`. Every build had reported SUCCESS throughout,
+  so the defect was invisible to the build — see
+  [Development workflow](/operations/development) for the check that catches it.
+- **Repaired a mojibake comment** in `docusaurus.config.js` (a corrupted em dash
+  from an earlier PowerShell write).
+
+### Added
+
+- **`operations/pilot-onboarding`** and **`getting-started/first-steps`** — the
+  V5-5 provisioning runbook and end-user guide, plus their `sidebars.js` entries.
+  These shipped in the V5-5 commit without a changelog entry; recorded here
+  retrospectively.
+- **`operations/backups`** added to the sidebar. It had been URL-only since V5-4,
+  because the sidebar is an explicit `items` array and frontmatter
+  `sidebar_position` does not order it.
+- A documented rule for admonition titles in the development-workflow page.
+
 ## 1.0.0 — Docusaurus site (TODO_V2 #17)
 
 ### Added

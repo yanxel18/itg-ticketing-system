@@ -10,17 +10,14 @@ How to provision the accounts a pilot group needs. Written for the person doing
 the provisioning, not for the people being provisioned — end users get
 [Your first steps](../getting-started/first-steps) instead.
 
-:::warning Two decisions are still open
-This page documents the flow and the mechanics. Two things need a decision from
-whoever owns the pilot before accounts go live:
+:::info[Both open decisions were settled on 2026-12-10]
+1. **Who gets which role** — the project owner decides and creates every account
+   by hand. The role table below is reference material for choosing, not a batch
+   plan.
+2. **First-login password change** — **not required.** Nothing enforces it and
+   nothing will; see [Initial passwords](#initial-passwords).
 
-1. **Who gets which role.** A recommended split is below, but the names are not
-   decided.
-2. **Whether a first-login password change is required.** The current
-   recommendation is **no** — see
-   [Initial passwords](#initial-passwords) for why.
-
-Everything else here is ready to use.
+What remains is the provisioning itself, done on the server.
 :::
 
 ## What exists today
@@ -38,6 +35,12 @@ credentials and roles, and a screen that shows you what you are about to create
 is harder to get wrong than a script.
 
 ## Recommended role split
+
+:::info[Decision (2026-12-10): the owner provisions every account]
+The project owner decides who gets which role and creates each account by hand.
+The table below is therefore reference material for choosing a role, not a plan
+to execute — there is no batch list to work through.
+:::
 
 Three roles exist. They are baselines; individual permissions can be granted on
 top later (Settings → Permissions), so a role is a starting point, not a
@@ -86,7 +89,7 @@ layer, on both create and edit. If you are reading this in an older deployment,
 check the create-user form: if the username field has no red asterisk, you have
 a build from before this was fixed.
 
-:::warning Do not provision with the `register` mutation
+:::warning[Do not provision with the `register` mutation]
 The GraphQL `register` mutation still creates an account **without a username**,
 so such an account cannot sign in. It is not reachable from the interface and
 requires an already-authenticated session, so it is not a pilot risk — but it is
@@ -116,17 +119,22 @@ There is **no forced password change on first login** today. The flow is:
 2. The person signs in with it.
 3. The person changes it themselves under **Profile → Change password**.
 
-:::info Recommendation: do not require it
-For a small, trusted, internal group, a forced change adds friction without much
-security benefit: the admin already chose the password, the account is only
-usable on the internal network, and sign-in is rate-limited to 10 attempts per
-minute per client. The stronger controls — unique usernames, per-account
-passwords, an audit trail — are already in place.
+:::info[Decision (2026-12-10): a first-login change is **not** required]
+Confirmed by the project owner. Nothing is enforced and nothing will be — there
+is no first-login detection in the codebase, no `mustChangePassword` flag, and no
+prompt on a user's first sign-in. Changing the password is entirely voluntary and
+happens only when someone visits **Profile** and fills in the form.
 
-**This is a recommendation, not a decision.** If the pilot handles sensitive
-data or the group is large enough that credentials could be shared casually, say
-so and the first-login change can be built. It is not speculative work that has
-been done silently.
+The reasoning that supports it: for a small, trusted, internal group a forced
+change adds friction without much security benefit, since the admin already chose
+the password, the account is only usable on the internal network, and sign-in is
+rate-limited to 10 attempts per minute per client. The stronger controls — unique
+usernames, per-account passwords, an audit trail — are already in place.
+
+If that changes — the pilot starts handling sensitive data, or the group grows
+enough that credentials could be shared casually — a first-login change is a
+contained piece of work: a flag on the user record, a gate in the app, and a
+self-service screen.
 :::
 
 What to do instead, at no cost:
@@ -182,8 +190,8 @@ keeps the record intact.
 
 ## Still to do before the pilot
 
-- [ ] Decide the role split and the names behind it
-- [ ] Confirm or reject the initial-password recommendation above
-- [ ] Create the accounts, verifying each one as described
+- [x] Decide the role split policy — the owner provisions each account by hand
+- [x] Decide initial-password handling — no forced first-login change
+- [ ] Create the accounts on the server, verifying each one as described
 - [ ] Send each person the sign-in address, their username, and
       [Your first steps](../getting-started/first-steps)

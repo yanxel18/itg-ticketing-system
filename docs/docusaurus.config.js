@@ -1,6 +1,6 @@
 ﻿// @ts-check
 // Docusaurus configuration for the Enterprise ITSM Ticketing System docs
-// (TODO_V2 #17). Runs in Node.js 窶・no browser APIs here.
+// (TODO_V2 #17). Runs in Node.js — no browser APIs here.
 
 import {themes as prismThemes} from 'prism-react-renderer';
 

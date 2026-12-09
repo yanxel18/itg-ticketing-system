@@ -1,0 +1,482 @@
+# 📋 TODO Version 5 — In-House Pilot: Ubuntu Deployment, Data Safety & Onboarding
+
+_Created: 2026-12-09. This file is the authoritative v5 backlog. Track status here and in the session todo board._
+
+## Context & user decisions (2026-12-09)
+
+- The system graduates from **3-day demo** to an **in-house pilot** for the user's group.
+- **Deployment target: an Ubuntu server** (Docker Compose stack) **behind Traefik**.
+  The desktop dev setup (Vite dev server + ts-node) stays for development only.
+- **Traefik routing (user decision, 2026-12-09):** frontend under the subpath **`/ticket`**,
+  backend under **`/ticket-api`**. Traefik serves the local domain and **terminates TLS** —
+  so the app itself never handles certificates, and the plaintext-HTTP accommodations
+  (HSTS/`upgrade-insecure-requests` production gating) can be revisited once the Traefik
+  route is proven.
+- **Everything deployment-specific lives in env vars (user decision, 2026-12-09):** hosts
+  (`localhost` / `127.0.0.1` / server domain), ports, keys/secrets, base paths — frontend
+  and backend alike must read them from environment, never from hardcoded values in code or
+  committed config. See V5-13.
+- **Tailscale is put to sleep, not removed.** It was used only to check on agent work from
+  home. Keep the capability dormant (no code removal) so it can be re-enabled at home later.
+  Documentation should mark it optional/dev-oriented.
+- Seed data and offline demo mode are **intentional demo features** — but the pilot needs a
+  decision on what data a fresh server starts with (see V5-3).
+
+## Mandatory workflow for EVERY v5 item (no exceptions)
+
+> Same protocol as TODO_V2–V4 / `AGENTS.md`: branch `v5/<slug>` off `main` → develop →
+> test → document → changelog → commit → push → PR → self-review → squash merge →
+> delete branch → sync main → update this file.
+
+## v5 Backlog
+
+| # | Todo | Scope | Status |
+|---|------|-------|--------|
+| V5-1 | Production deployment on Ubuntu server | Make `docker compose up -d` on a fresh Ubuntu server produce a working, secure, restart-safe pilot deployment. | ⬜ Open |
+| V5-2 | Prisma migration baseline | Replace `db push`-only schema management with a real `prisma/migrations` baseline + `migrate deploy`. | ⬜ Open |
+| V5-3 | Pilot data strategy & working seed | Decide what a fresh pilot DB contains; make seeding work from the production image path. | ⬜ Open |
+| V5-4 | Backups & restore runbook | Scheduled `pg_dump` backups with retention, plus a verified restore procedure. | ⬜ Open |
+| V5-5 | Pilot onboarding & accounts | Real accounts for the group: provisioning flow, role assignment, initial-password handling. | ⬜ Open |
+| V5-6 | SMTP configuration & email verification | Configure a real SMTP server, send-verify all three notification triggers, check the outbox. | ⬜ Open |
+| V5-7 | Localized DTO validation errors | `exceptionFactory` on the global `ValidationPipe` so DTO violations return localized messages (carried over from V4-5). | ⬜ Open |
+| V5-8 | Search strategy for the pilot | Decide: run Elasticsearch in compose, or operate on the client-side fallback. Configure accordingly. | ⬜ Open |
+| V5-9 | Tailscale dormancy & docs restructure | Mark Tailscale instructions optional; make the Ubuntu server the documented production path; keep re-enable notes for home use. | ⬜ Open |
+| V5-10 | Frontend bundle splitting | Split the >500 kB chunk (lazy-load recharts/analytics and other heavy views). | ⬜ Open |
+| V5-11 | Backend coverage gate to 90% | Close the pre-existing gap (~87% statements): `search.service.ts` + untested resolvers. | ⬜ Open |
+| V5-12 | Pilot operations runbook | Start/stop/upgrade/rollback, logs, health monitoring, and a feedback channel for the pilot group. | ⬜ Open |
+| V5-13 | Environment-completeness audit (FE + BE) | Every deployment-specific value (hosts, ports, keys, base paths) must come from env — no hardcoded `localhost`/`127.0.0.1`/ports/secrets in code or committed config. | ⬜ Open |
+| V5-14 | Header & account-menu overhaul | Avatar becomes the account menu (Profile / Sign out); remove the top sign-out control, the "acting as" agent selector, and the Jump-to box. | ⬜ Open |
+| V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ⬜ Open |
+| V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ⬜ Open |
+| V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | ⬜ Open |
+| V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ⬜ Open |
+
+## Task details
+
+### V5-1 — Production deployment on Ubuntu server ⬜
+
+**Why:** today the app runs as a Vite dev server + ts-node backend on a desktop. A pilot
+needs an unattended, restart-safe service on the Ubuntu server.
+
+**Scope:**
+- Production compose profile: frontend **built** (`npm run build` with `VITE_BASE_PATH`) and
+  served by nginx; backend built image; `restart: unless-stopped` (already set) verified
+  across server reboot (`docker compose up -d` on boot via systemd unit or compose
+  `restart` policy alone).
+- **Traefik subpaths (user decision, 2026-12-09):** the app is served under **`/ticket`**
+  (frontend) and **`/ticket-api`** (backend) on a local domain, with **TLS terminated by
+  Traefik**. Concretely:
+  - Frontend build arg/env moves from `/ticketing/` to `/ticket` (`VITE_BASE_PATH` — already
+    env-driven, values change).
+  - Backend `API_PREFIX` moves from `/ticketing-api/v1` to `/ticket-api` (already env-driven).
+  - The web container's nginx must proxy the backend subpath to the api container at the new
+    path (or Traefik routes `/ticket-api` straight to the api container — **decide during
+    implementation**; Traefik-direct is cleaner since it avoids a second proxy hop, but the
+    nginx path must then not double-proxy).
+  - Add/adjust Traefik router+service labels (or entrypoint config) for both subpaths on the
+    local domain; TLS handled by Traefik's cert resolver.
+  - Backend `trust proxy` (V4-3) already handles X-Forwarded-* from Traefik — verify rate
+    limiting still buckets per real client behind Traefik.
+- **Secrets out of the compose file:** the current `docker-compose.yml` hardcodes
+  `JWT_SECRET: "change-me-in-production"` and `ticketing/ticketing` DB credentials. Move to
+  a server-side `.env` (gitignored) with: strong random `JWT_SECRET` (the backend already
+  fails fast on weak secrets — good), real `POSTGRES_PASSWORD`, `CORS_ORIGINS` for the
+  Traefik domain, `API_PREFIX`, `SMTP_ENC_KEY`. Full env sweep is V5-13.
+- **Port hygiene:** do not publish `5432` (Postgres) on the server; the only published port
+  should be whatever Traefik needs (typically the compose stack joins Traefik's network and
+  publishes nothing, or publishes only the web port if Traefik runs elsewhere).
+- **TLS: resolved by Traefik** (user decision) — no in-app certificates. Revisit the
+  production-only HSTS/`upgrade-insecure-requests` gating once the Traefik route is proven,
+  since the app will finally be behind real TLS.
+- Health checks already exist for api/postgres; add a smoke check that the web container
+  serves `/ticket/`.
+
+**Acceptance:** on a clean Ubuntu VM: clone → `cp .env.example .env` + fill → `docker compose
+up -d --build` → join Traefik network → sign in as admin at `https://<local-domain>/ticket/`
+over TLS; survives `reboot`.
+
+### V5-2 — Prisma migration baseline ⬜
+
+**Why:** there is no `prisma/migrations/` directory; the schema exists only via `db push`,
+so `migrate deploy` fails with `P3005` and schema changes on the server are unauditable.
+This must land **before** real pilot data exists, and before V5-1's server deploy is final.
+
+**Scope:**
+- Generate a baseline migration from the current `schema.prisma` (`prisma migrate diff` →
+  initial migration), apply to an empty database, and mark the existing dev DB as baselined
+  (`migrate resolve --applied`).
+- Switch documented workflow from `db push` to `migrate dev` (local) / `migrate deploy`
+  (server). Update `AGENTS.md` command table, `docs/` installation page, and the Docker
+  entrypoint question: should the api container run `migrate deploy` on start, or should it
+  stay manual? **Recommendation:** an explicit one-shot `migrate` step in the deploy
+  runbook, not automatic on container start (an automatic migration on every reboot is a
+  self-inflicted outage when a bad migration lands).
+- Update `.github`/docs references to "no migrations dir" facts.
+
+**Acceptance:** empty DB → `migrate deploy` → full schema + seed works; `db push` no longer
+needed; docs corrected.
+
+### V5-3 — Pilot data strategy & working seed ⬜
+
+**Why:** two known problems: (1) the production API image cannot seed at all —
+`npm prune --omit=dev` removes `ts-node`, so the documented `docker compose exec` seed
+command cannot run; (2) the pilot must decide what a fresh server contains.
+
+**Scope:**
+- **Decision (open — user):** clean start (admin account + reference data only) vs keeping
+  demo tickets. **Recommendation:** clean start with an env-gated demo option
+  (`SEED_DEMO_DATA=true|false`) so the demo capability survives for presentations while the
+  pilot runs on real data.
+- Fix the seeding path for production: either ship the compiled seed in the runtime image
+  (build `prisma/seed.ts` with tsc, keep `ts-node` out) or document a host-side seed step
+  that provably works. Idempotency already exists — keep it.
+- Reference-data defaults re-seed on boot (`ReferenceService.onModuleInit`) — verify this
+  still covers a clean pilot DB.
+
+**Acceptance:** fresh compose stack → documented single command → sign-in-capable DB with
+the chosen data profile; re-running the seed is a no-op.
+
+### V5-4 — Backups & restore runbook ⬜
+
+**Why:** real tickets = data someone will care about. This is the cheapest pilot-killer
+preventer that exists.
+
+**Scope:**
+- Scheduled `pg_dump` (cron or systemd timer on the host, or a small backup sidecar
+  container): daily full dump, retention (e.g. 14 daily + 8 weekly — confirm), stored
+  outside the pgdata volume.
+- Back up the server `.env` (secrets) separately — a DB restore without the JWT secret and
+  `SMTP_ENC_KEY` logs everyone out and decrypts nothing.
+- **Restore runbook** in `docs/`: stop api → restore dump → start api → verify. And actually
+  **perform one restore test** into a scratch container before the pilot starts; an
+  untested backup is a hope, not a plan.
+
+**Acceptance:** a dump exists automatically; a documented restore was performed and verified
+end-to-end at least once.
+
+### V5-5 — Pilot onboarding & accounts ⬜
+
+**Why:** the pilot group needs real accounts; today only the admin and the user's own account
+exist (the DB was data-wiped).
+
+**Scope:**
+- Documented provisioning flow: admin creates accounts in Settings → User Management with
+  correct username (GID format), base, role. Decide who gets ADMIN / AGENT / REQUESTER for
+  the pilot group (open — user).
+- Initial-password handling: current flow is admin-set password + user changes it via My
+  Profile. Decide whether "must change on first login" is needed (probably not for a small
+  trusted group — **confirm**, do not build speculatively).
+- A one-page "getting started for users" note (sign-in URL, username format, where to file
+  tickets) — the group is non-technical for this tool.
+
+**Acceptance:** ≥1 admin, ≥1 agent, ≥N requesters provisioned and signed in successfully on
+the server; users page documents the flow.
+
+### V5-6 — SMTP configuration & email verification ⬜
+
+**Why:** email notifications are fully built (templates, triggers, encrypted credentials,
+outbox audit) but never configured against a real server. A pilot is when people expect
+"your ticket was updated" mail.
+
+**Scope:**
+- Obtain real SMTP settings from the user/company (open — user provides host/port/user/password;
+  note corporate relay restrictions may apply).
+- Configure via Settings → Email; verify all three triggers (created → requester,
+  assigned → assignee, status change → requester) produce SENT rows in the outbox; check
+  FAILED rows for relay/auth errors.
+- Decide reply-to / from address policy (open — user).
+
+**Acceptance:** a real ticket lifecycle produces delivered emails to real inboxes, with
+outbox audit rows matching.
+
+### V5-7 — Localized DTO validation errors ⬜
+
+**Why:** carried over from V4-5. The global `ValidationPipe` has no `exceptionFactory`, so
+DTO violations return the untranslated string `Bad Request Exception` even under
+`accept-language: ja`. The pilot group will hit this on form errors.
+
+**Scope:** add an `exceptionFactory` that maps `ValidationError` → the existing
+`ApiErrorCode` catalog / localized `{ code, message }` shape (or a new DTO-specific code
+list); EN + JA; tests for both languages.
+
+**Acceptance:** a DTO violation (e.g. oversized ticket subject) returns a Japanese message
+under `ja` and English under `en`.
+
+### V5-8 — Search strategy for the pilot ⬜
+
+**Why:** V3-5 built Elasticsearch search, but the compose stack has no ES service; search
+silently falls back to client-side filtering when ES is down. The pilot must know which mode
+it runs in.
+
+**Scope:**
+- **Decision (open — user, recommendation: fallback mode for ≤20 users).** Client-side
+  filtering over the loaded queue is fine at pilot scale and removes an 8.x container (~1–2 GB
+  RAM) from the server. If ES is wanted: add an optional compose profile
+  (`--profile search`), document memory cost, and verify the indexer backfill on the server DB.
+- Document the chosen mode in the ops runbook and the docs site.
+
+**Acceptance:** search behavior on the server matches the documented mode; no confusing
+"search does nothing" moments during the pilot.
+
+### V5-9 — Tailscale dormancy & docs restructure ⬜
+
+**Why:** user decision (2026-12-09): Tailscale was for checking on agent work from home;
+the pilot deploys on the Ubuntu server. Keep the capability dormant, not deleted.
+
+**Scope:**
+- `README.md` + `docs/`: make the **Ubuntu server / Docker Compose** path the primary
+  deployment story; move Tailscale + CLI dev-server instructions into a clearly-marked
+  "development & remote access (optional)" section, including how to re-enable Tailscale at
+  home later (the dev servers already bind all interfaces — `server.host: true`,
+  `listen(port, '0.0.0.0')` — so dormancy needs **no code change**).
+- Remove/replace Tailscale-specific URLs in docs that would mislead a pilot user.
+- No behavioral change; documentation-only.
+
+**Acceptance:** a new reader follows the docs and deploys to the server without encountering
+Tailscale as a requirement; the re-enable path is documented.
+
+### V5-10 — Frontend bundle splitting ⬜
+
+**Why:** the production build warns about a >500 kB chunk (recharts/analytics + app code).
+Not a pilot blocker, but it slows every page load for the whole group.
+
+**Scope:** route/view-level `React.lazy` + `Suspense` for the heavy views (Analytics,
+User Management, Email Notifications), vendor chunk splitting; keep the loading skeletons
+(V2 #13) covering the lazy boundaries. Verify no flash-of-empty on first navigation.
+
+**Acceptance:** build warning resolved or chunks <500 kB; existing 200+ tests green; e2e
+smoke passes.
+
+### V5-11 — Backend coverage gate to 90% ⬜
+
+**Why:** pre-existing since V3: ~87% statements vs the 90% gate; uncovered code is mostly
+`search.service.ts` and several resolvers. The gate being red on `main` erodes trust in it.
+
+**Scope:** focused tests for the search module (mocked ES client patterns already exist from
+V3-5 specs) and the uncovered resolvers. No coverage-threshold edits — raise real coverage.
+
+**Acceptance:** `npm run test:cov` passes the 90% gate on `main`.
+
+### V5-12 — Pilot operations runbook ⬜
+
+**Why:** the pilot will generate "it's down", "how do I…", and "can you add…" moments; the
+answers should exist before they happen.
+
+**Scope:**
+- `docs/` ops page: start/stop/restart, upgrade procedure (`git pull` → `docker compose
+  build` → migrate step from V5-2 → up), rollback (previous image tag / git revert), log
+  locations (`docker compose logs -f api web`), health endpoints, backup/restore pointer
+  (V5-4).
+- Monitoring: at minimum a way to tell "api unhealthy" fast (compose health + the existing
+  `/health` endpoint; optionally a cron curl alert — keep it simple).
+- Pilot feedback channel: agree with the user how the group reports issues (shared chat, or
+  a dedicated ticket category) — decide, don't build tooling speculatively.
+
+**Acceptance:** a colleague could run the server unattended using only the runbook.
+
+### V5-13 — Environment-completeness audit (FE + BE) ⬜
+
+**Why:** user decision (2026-12-09): *"if there are variables that should be in env like
+using localhost, 127.0.0.1 or ports, keys etc, should be on env — front end and backend
+should have that."* Deployment moves to an Ubuntu server behind Traefik on a local domain,
+so any value baked into code or committed config as a localhost/dev default becomes a
+production bug or a leaked secret.
+
+**Scope:**
+- **Sweep both codebases** for deployment-specific literals that are not yet env-driven:
+  hosts (`localhost`, `127.0.0.1`, `0.0.0.0`), ports (`4000`, `5173`, `5432`, `9200`, `8080`),
+  URLs, API/GraphQL paths, keys/secrets, Elasticsearch node, SMTP defaults.
+  Known starting points to verify (not exhaustive): `frontend/src/config/env.ts` +
+  `.env.example`, `frontend/vite.config.ts` (dev proxy), `frontend/nginx.conf` (proxy path),
+  `backend/.env.example`, `backend/src/main.ts`, `docker-compose.yml` (already flagged in
+  V5-1), Playwright/e2e configs (dev-only, fine to keep localhost defaults there).
+- For each finding: move to env with a sane **dev** default in code and a documented
+  **production** value in `.env.example` — the rule is "no committed file may contain a
+  production secret or a server-specific address", not "no defaults anywhere".
+- Frontend specifics: confirm every `VITE_*` the running app reads is declared in
+  `.env.example` and `vite-env.d.ts`; nothing reads `import.meta.env` ad-hoc elsewhere.
+- Backend specifics: confirm `ConfigService` is the only source for DATABASE_URL, JWT secret,
+  prefixes, CORS, SMTP encryption key, rate limits, ES node; `.env.example` matches reality
+  (it has drifted before — re-verify each entry against the code).
+- Add a guard test where practical: e.g. a spec asserting no hardcoded production URL/secret
+  pattern exists in `src/` (cheap regex gate, same spirit as the V4-1 SQL guard).
+
+**Acceptance:** a reviewer can deploy to any host/domain by editing only `.env` files —
+zero code edits for addresses, ports, or keys; `.env.example` documents every variable with
+dev default + production note; guard test (if added) passes.
+
+### V5-14 — Header & account-menu overhaul ⬜
+
+**Why (user request, 2026-12-09):** the top bar carries demo-era controls that make no
+sense once real users sign in, and account actions live in the wrong place.
+
+**What's there today (verified in `TopHeader.tsx`):**
+1. Global search box (ES-backed) — **keep**, it's the search bar V5-17 builds on.
+2. **"Jump to" box** — type digits, it opens `INC-<digits>` from the loaded queue. It's a
+   demo convenience; ticket-number lookup is already covered by global search (ES indexes
+   `ticketNumber`, and the client-side fallback matches IDs too). **Decision (user,
+   2026-12-09): remove it.**
+3. **Agent selector ("acting as")** — `setCurrentUser` swaps the demo identity to any seeded
+   agent. Pure demo impersonation; with real sign-in it's a confusion (and trust) hazard —
+   "why can I be someone else?" → **remove**, along with the now-dead `setCurrentUser`
+   usage if nothing else needs it (check the store first; keep the action only if demo
+   mode still uses it).
+4. **Sign In/Sign Out control** (`SignInControl` in the header) — the signed-out state is
+   already the full-screen `LoginScreen`, so this control is redundant once signed in, and
+   "Sign Out" belongs with the account, not floating in the toolbar.
+5. **New Ticket** — keep (single entry point since PR #40; requesters need it).
+
+**Scope:**
+- Sidebar avatar/user card (bottom-left) becomes a **clickable account menu**: shows name +
+  role, with **My Profile** and **Sign out** items (keyboard accessible, closes on outside
+  click/Escape, mobile drawer included).
+- Remove `SignInControl` from `TopHeader` (delete the component if nothing else imports it).
+- Remove the agent selector and the Jump-to box; clean up their i18n keys
+  (`header.jumpTo`, `header.actingAs`, `shell.activeRole`, …) in both locale bundles — the
+  parity test guards both sides.
+- Apply the `ui-ux-pro-max` skill review before implementing (standing user rule for UI work).
+
+**Acceptance:** signed-in header shows only: menu (mobile), search, New Ticket. Avatar menu
+opens Profile/Sign out; sign out returns to the login screen and wipes state (existing
+behaviour); no dead controls remain; tests + `tsc -b` green; JA/EN parity holds.
+
+### V5-15 — Role-aware workspace controls ⬜
+
+**Why (user request):** "kanban view i think only read only for requesters" — and the same
+principle applies everywhere: the UI should offer only what the backend will accept.
+
+**Scope:**
+- **Kanban board scoped for REQUESTER (user decision, 2026-12-09):** a requester sees
+  **only the tickets related to their account** — filed by them or assigned to them — not
+  the whole queue. (Decide during implementation whether the rule is "filed OR assigned"
+  or reuse the existing My Assigned Queue semantics; document the choice.)
+- **Kanban board read-only for REQUESTER**: no drag-and-drop status changes, no inline
+  status edits; cards still open the detail drawer. (Backend already rejects unpermitted
+  status changes — this stops the UI from offering an action that 403s.)
+- Audit the other write surfaces for the same mismatch and align them: bulk tag/note
+  actions, quick-create fields, macro application, ticket field edits in the drawer.
+  **Keep** New Ticket for requesters — filing tickets is their primary function.
+- Gate on the session's effective permissions (`currentUser.permissions`, PR #38/#39
+  pattern), not on a hardcoded role list, so per-user grants behave correctly.
+
+**Acceptance:** a requester session can view the kanban but not move cards; no offered
+action produces a permission toast; agent/admin behaviour unchanged; tests green.
+
+### V5-16 — Queue filter overhaul (dropdowns) ⬜
+
+**Why (user request):** "the filters should be recheck like Filter ID, Subject, filter
+department,… since its elastic search, filtering important info should be a dropdown."
+
+**Scope:**
+- Classify every queue filter input: **enumerated** fields become dropdowns/multi-selects
+  fed from reference data + live server values (status — pills already exist; priority;
+  category; environment; department; assignee; team; base), **free text** stays only for
+  ID / subject / description / tags.
+- Dropdown option lists come from the same sources the rest of the app uses
+  (`referenceValues`, agents, teams) so they can't drift; unknown legacy values still
+  render (append to the list rather than hide data).
+- Keep filters working in **both** search modes (ES hits and client-side fallback — V5-8
+  decision determines which is primary on the server).
+- Mobile card-list filter bar gets the same treatment (it has its own inputs).
+
+**Acceptance:** no free-text box remains for an enumerated field on desktop or mobile;
+selecting a dropdown filters correctly in the deployed search mode; parity + tests green.
+
+### V5-17 — Universal access-scoped search ⚠️ (partly security) ⬜
+
+**Why (user request):** "make a search engine to search all info using elastic… on one
+search bar, while limits info search based on user access… only admin can use all search
+even on tickets, permission, groups, users etc."
+
+**⚠️ Security note found while scoping:** the V3-5 index already contains **users, macros
+and audit docs**, and the `search` query is guarded only by `ticket.read` — so today a
+**requester's search returns user records and audit entries**. That is an information leak
+in the current code, independent of the new features below. Two-part fix:
+
+**Backend:**
+- Filter search hits **server-side by the caller's effective permissions**: e.g. user docs
+  require `user.manage`, audit docs require the audit-view permission, macros/routing rules
+  require their read permissions; a requester's query returns only ticket (and other
+  permitted) hits. Permission keys are the canonical ones from `permission-keys.ts`.
+- Extend indexed doc types toward "all info": teams/groups, routing rules, reference values
+  (decide per type whether it's searchable and by whom — document the matrix).
+- Keep the `reindexSearch` admin mutation; add the new doc loaders.
+
+**Frontend:**
+- The existing top search bar becomes the single entry point: results grouped by type
+  (Tickets / Users / Teams / …), each group only present if the caller may see it; clicking
+  a result opens the corresponding view (ticket drawer, user row, etc.).
+- Empty/permission-filtered groups show nothing rather than "no results" noise.
+- EN + JA strings; `ui-ux-pro-max` review before implementing.
+
+**Acceptance:** as requester, search for a known user's name returns **no** user results
+(verified at the API level, not just UI); as admin, one query surfaces tickets + users +
+teams; group-by-type UI works in both locales; indexer covers the new doc types.
+
+**Scheduling note:** the backend permission-filter half should land **before the pilot group
+gets accounts** (V5-5), even if the grouped-results UI follows later.
+
+### V5-18 — SLA at-risk horizon → Settings ⬜
+
+**What it is (answering the user's question):** `slaAtRiskThresholdMinutes` (default **30**)
+is the window in which an unresolved ticket is considered "at risk" of breaching its SLA.
+It drives: the amber row highlight in the queue and kanban, the **Critical & SLA Breach
+Risk** sidebar view, and the KPI card count. Today it is edited by **any user, inline on
+the KPI bar**, and lives only in that browser's store — so different users see different
+"at risk" sets, and the value is lost on logout.
+
+**Best place (recommendation, per user's instinct "should it be set on the settings?"):**
+**Settings → General, admin-only, persisted server-side.** Rationale: it's a policy number
+("how close to breach counts as at-risk"), not a personal preference — one org-wide value
+beats per-browser values, and Settings is where the app already keeps policy-adjacent
+config. Keep a read-only display of the current value on the KPI card (with a link to
+Settings); remove the inline editor.
+
+**Scope:**
+- Backend: persist the threshold (system-settings storage or a reference-value kind — decide
+  during implementation; it must survive restarts and be shared by all sessions). Fetch it
+  in bootstrap like other settings.
+- Frontend: Settings → General admin card to edit it; KPI bar shows it read-only; store
+  action replaces `setSlaThreshold`'s free-edit path.
+- EN + JA strings.
+
+**Acceptance:** admin changes the horizon in Settings → all users' at-risk highlighting and
+counts update after refresh; the value survives server restart; non-admins cannot edit it.
+
+## Open decisions to settle with the user (before/while executing)
+
+1. ~~TLS~~ **Resolved (2026-12-09): Traefik terminates TLS on a local domain.** Remaining
+   Traefik specifics to confirm during V5-1: the exact local domain name, whether the compose
+   stack joins Traefik's existing network (and its network name), and whether `/ticket-api`
+   is routed by Traefik directly to the api container or proxied through the web container's
+   nginx (recommendation: Traefik-direct).
+2. **V5-3:** clean pilot data vs demo data retained (recommendation: clean, env-gated demo).
+3. **V5-5:** who is admin / agent / requester in the pilot group; user count.
+4. **V5-6:** real SMTP host/credentials and from-address policy.
+5. **V5-8:** Elasticsearch on the server or fallback mode (recommendation: fallback at ≤20 users).
+
+## Suggested execution order
+
+1. **V5-13** environment-completeness audit — do this **first**: V5-1's `.env` layout and
+   Traefik paths are only as good as the env surface underneath them.
+2. **V5-2** migration baseline — must precede real data and the final server deploy.
+3. **V5-1** Ubuntu deployment behind Traefik (`/ticket` + `/ticket-api`, secrets + port
+   hygiene from day one).
+4. **V5-3** data strategy + working seed (needs V5-2's migrate path).
+5. **V5-4** backups (do this before the group touches real data — hard gate).
+6. **V5-17 (backend half)** permission-scoped search — **hard gate before V5-5**: today a
+   requester's search returns user/audit docs; the pilot must not open with that leak.
+7. **V5-5** accounts + **V5-6** SMTP (the "make it real" pair).
+8. **V5-14** header/account menu + **V5-15** role-aware controls (the "first login looks
+   right" pair — do these before the group sees the app).
+9. **V5-16** filter dropdowns + **V5-18** SLA horizon → Settings + **V5-17 (frontend half)**
+   grouped results (pilot UX batch).
+10. **V5-7** localized validation errors + **V5-8** search-mode decision.
+11. **V5-9** docs/Tailscale dormancy + **V5-12** runbook.
+12. **V5-10** bundle splitting + **V5-11** coverage gate (debt; anytime after the pilot is up).
+
+## Changelog locations
+
+- Frontend: `frontend/CHANGELOG.md` + in-app page (Sidebar → "Changelog", data in `frontend/src/data/changelog.ts`)
+- Backend: `backend/CHANGELOG.md`
+- Ops/docs-only items (V5-9, V5-12): `docs/` site + `README.md`; no app changelog entry needed.

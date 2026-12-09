@@ -6,6 +6,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.22] - 2026-12-09
+
+### Added
+- **`CORS_ALLOW_LOCALHOST`** — the localhost/127.0.0.1 browser-origin exception
+  is now a switch (default `true`, the previous behaviour). Set it to `false`
+  on a real deployment so a malicious page on a staff member's own machine
+  cannot make cross-origin calls to the API.
+- **Environment-completeness guard** (`test/config/env-example.spec.ts`,
+  TODO_V5 #V5-13): parses every `process.env.*` / `config.get` call site in
+  `src/` and fails the suite on any key that `.env.example` does not declare
+  — the example file is the deployer's only map of the configuration surface,
+  and it has drifted before. The spec asserts its own scan finds a
+  non-trivial key set, so a regex that silently stops matching cannot pass
+  green while checking nothing.
+
+### Changed
+- **`.env.example` documents `SMTP_ENC_KEY`** — the notifications service has
+  read it since the email system landed, but the example file never listed it
+  (the exact drift the new guard now prevents).
+
 ## [2.0.0-dev.21] - 2026-12-09
 
 ### Changed

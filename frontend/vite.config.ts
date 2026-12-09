@@ -16,14 +16,18 @@ export default defineConfig(({ mode }) => {
   //               -> /ticketing-api/v1 (the backend serves it under the
   //                  same prefix via its API_PREFIX env var)
   const apiUrl = (env.VITE_API_URL || '/graphql').trim() || '/graphql'
+  // Dev-only: where the proxy forwards API requests. Overridable so a
+  // backend running on another host/port (or inside a container network)
+  // needs no code edit (TODO_V5 #V5-13). Never read by the app bundle.
+  const proxyTarget = (env.VITE_DEV_PROXY_TARGET || 'http://localhost:4000').trim() || 'http://localhost:4000'
   const proxyKey = apiUrl.endsWith('/graphql')
     ? apiUrl.slice(0, -'/graphql'.length)
     : apiUrl
   const proxy: Record<string, { target: string; changeOrigin: boolean }> = {}
   if (proxyKey && proxyKey !== '') {
-    proxy[proxyKey] = { target: 'http://localhost:4000', changeOrigin: true }
+    proxy[proxyKey] = { target: proxyTarget, changeOrigin: true }
   } else {
-    proxy['/graphql'] = { target: 'http://localhost:4000', changeOrigin: true }
+    proxy['/graphql'] = { target: proxyTarget, changeOrigin: true }
   }
 
   return {

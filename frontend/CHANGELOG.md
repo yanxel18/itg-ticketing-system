@@ -5,6 +5,29 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.31] - 2026-12-09
+
+### Changed
+- **The Docker image carries no deployment-specific values** (TODO_V5 #V5-13).
+  Every `VITE_*` is now a build arg supplied by `docker-compose.yml` from the
+  root `.env`, and the nginx configuration moved from a committed
+  `nginx.conf` to an **envsubst template** (`nginx/default.conf.template`)
+  rendered at container start from `APP_BASE_PATH`, `API_GRAPHQL_PATH`,
+  `API_HEALTH_PATH` and `API_PROXY_TARGET`. Serving the app under a subpath
+  (`/ticket/`), rebranding the title, or pointing the browser at a different
+  API path is now an `.env` change — never a code edit.
+- **The Vite dev-server proxy target is configurable** via
+  `VITE_DEV_PROXY_TARGET` (dev-only; never read by the bundle), so a backend
+  on another host or port needs no config edit.
+
+### Added
+- **Environment-completeness guard** (`test/config/env-example.spec.ts`):
+  every `VITE_*` read from `src/`, `vite.config.ts` or typed in
+  `vite-env.d.ts` must be declared in `.env.example`, or the suite fails.
+
+No user-facing UI change, so the in-app changelog is untouched (an entry for
+build packaging would be noise — same reasoning as the docs site in v2 #17).
+
 ## [2.0.0-dev.30] - 2026-12-09
 
 ### Fixed

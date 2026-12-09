@@ -1,0 +1,54 @@
+# Rendered by the official nginx image's envsubst step at container start
+# (see Dockerfile). Placeholders:
+#   APP_BASE_PATH     — path the app is served under, e.g. "/" or "/ticket/"
+#   API_GRAPHQL_PATH  — request path the browser calls for GraphQL
+#   API_HEALTH_PATH   — request path for the API health endpoint
+#   API_PROXY_TARGET  — upstream of the api container, e.g. http://api:4000
+#
+# nginx runtime variables ($host, $uri, $remote_addr, $proxy_add_x_forwarded_for)
+# are left for nginx itself: the image's entrypoint runs envsubst restricted to
+# the environment variables that are actually defined, and none is named host /
+# uri / remote_addr / proxy_add_x_forwarded_for — only the four ${PLACEHOLDERS}
+# above are substituted.
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # GraphQL API (proxied to the api service in docker-compose). In a
+    # gateway deployment the router usually forwards the API subpath
+    # straight to the api container, and this location goes unused.
+    location ${API_GRAPHQL_PATH} {
+        proxy_pass ${API_PROXY_TARGET}${API_GRAPHQL_PATH};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+
+    # API health endpoint
+    location ${API_HEALTH_PATH} {
+        proxy_pass ${API_PROXY_TARGET}${API_HEALTH_PATH};
+        proxy_set_header Host $host;
+    }
+
+    # The app under its base path. With APP_BASE_PATH="/" this is the
+    # historical root layout; with "/ticket/" the alias maps the subpath
+    # onto the same dist root, and the SPA fallback re-enters this location.
+    location ${APP_BASE_PATH} {
+        alias /usr/share/nginx/html/;
+        try_files $uri $uri/ ${APP_BASE_PATH}index.html;
+    }
+
+    # Cache hashed assets aggressively. Prefix match on the root layout;
+    # under a subpath the assets live under ${APP_BASE_PATH}assets/ and are
+    # served (uncached-extra) by the location above — the immutable cache
+    # header for subpath deploys is settled with the gateway work in
+    # TODO_V5 #V5-1.
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+}

@@ -476,7 +476,10 @@ function ReferenceDataSubPage() {
                           {t('settings.refArchivedBadge')}
                         </span>
                       )}
-                      {isAdmin && (
+                      {/* Fallback rows are synthetic (no database id) — an update
+                          against them fails with REF_VALUE_NOT_FOUND, so keep them
+                          read-only. Real rows always use UUID ids. */}
+                      {isAdmin && !v.id.startsWith('fallback-') && (
                         <span className="flex items-center gap-1.5">
                           <button type="button" className="text-[11px] text-indigo-600 hover:underline" onClick={() => startEdit(v)}>
                             {t('common.edit')}

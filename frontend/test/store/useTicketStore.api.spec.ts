@@ -132,7 +132,7 @@ describe('store API actions', () => {
     vi.mocked(api.apiFetchMacros).mockResolvedValue([]);
     vi.mocked(api.apiFetchRoutingRules).mockResolvedValue([]);
     vi.mocked(api.apiFetchAgents).mockResolvedValue([]);
-    await useTicketStore.getState().login('l@x.com', 'pw');
+    await useTicketStore.getState().login('au0000001', 'pw');
     expect(useTicketStore.getState().currentUser.name).toBe('Logged In');
     expect(useTicketStore.getState().currentUser.id).toBe('u1');
   });
@@ -140,7 +140,7 @@ describe('store API actions', () => {
   it('login failure pushes an error toast and rethrows', async () => {
     vi.mocked(api.apiLogin).mockRejectedValue(new Error('bad creds'));
     await expect(
-      useTicketStore.getState().login('l@x.com', 'pw'),
+      useTicketStore.getState().login('au0000001', 'pw'),
     ).rejects.toThrow('bad creds');
     expect(
       useTicketStore.getState().toasts.some((t) => t.message.includes('bad creds')),

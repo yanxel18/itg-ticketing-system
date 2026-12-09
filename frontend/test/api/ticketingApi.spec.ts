@@ -32,7 +32,7 @@ describe('ticketingApi', () => {
       mutateMock.mockResolvedValue({
         data: { login: { accessToken: 'tok', user: gqlUser } },
       });
-      const user = await api.apiLogin('u@x.com', 'pw');
+      const user = await api.apiLogin('au0000001', 'pw');
       expect(user.id).toBe('u1');
       expect(mutateMock).toHaveBeenCalledOnce();
       const { setToken } = await import('../../src/api/client');

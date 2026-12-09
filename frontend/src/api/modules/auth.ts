@@ -16,17 +16,17 @@ export interface LoginResponse {
   user: GqlUser;
 }
 
-export async function apiLogin(email: string, password: string): Promise<UserProfile> {
+export async function apiLogin(username: string, password: string): Promise<UserProfile> {
   const result = await apolloClient.mutate<{ login: LoginResponse }>({
     mutation: gql`
-      mutation Login($email: String!, $password: String!) {
-        login(email: $email, password: $password) {
+      mutation Login($username: String!, $password: String!) {
+        login(username: $username, password: $password) {
           accessToken
           user { id name email role title username base permissions }
         }
       }
     `,
-    variables: { email, password },
+    variables: { username, password },
   });
   const data = result.data!;
   setToken(data.login.accessToken);

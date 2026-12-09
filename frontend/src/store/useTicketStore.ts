@@ -197,7 +197,7 @@ interface TicketState {
   // ---- API-backed actions (no-op locally when no API token is present) ----
   apiConnected: () => boolean;
   bootstrap: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<void>;
   logout: () => void;
   refreshTickets: () => Promise<void>;
   refreshMacros: () => Promise<void>;
@@ -1114,9 +1114,9 @@ export const useTicketStore = create<TicketState>()(
       }
     },
 
-    login: async (email, password) => {
+    login: async (username, password) => {
       try {
-        const user = await api.apiLogin(email, password);
+        const user = await api.apiLogin(username, password);
         set((s) => { s.currentUser = user; });
         get().pushToast(i18n.t('store.signedInAs', { name: user.name }), 'success');
         await get().bootstrap();

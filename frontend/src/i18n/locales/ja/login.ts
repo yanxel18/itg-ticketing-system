@@ -1,9 +1,10 @@
 const bundle = {
   signIn: 'サインイン',
   signingIn: 'サインイン中…',
-  emailPlaceholder: 'you@acmecorp.com',
+  usernameLabel: 'ユーザー名',
+  usernamePlaceholder: '例：ad0000001',
   passwordPlaceholder: '••••••••',
-  invalidCredentials: 'メールアドレスまたはパスワードが正しくありません。',
+  invalidCredentials: 'ユーザー名またはパスワードが正しくありません。',
   dialogTitle: 'APIにサインイン',
   dialogAria: 'チケット管理APIにサインイン',
   dialogHint: 'ワークスペースをGraphQL APIに接続し、サーバーからデータを再読み込みします。',

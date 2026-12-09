@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
  * what the screenshots are for.
  */
 
-const ADMIN = { email: 'admin@acmecorp.com', password: 'Passw0rd!' };
+const ADMIN = { username: 'ad0000001', password: 'Passw0rd!' };
 
 /** Sidebar entries, matched on the Japanese label the UI actually renders. */
 const SCREENS: { file: string; label: string }[] = [
@@ -109,9 +109,9 @@ async function signInInJapanese(page: Page) {
   });
   await page.reload();
 
-  const email = page.locator('input[type="email"]');
-  if (await email.count()) {
-    await email.fill(ADMIN.email);
+  const username = page.locator('#login-username');
+  if (await username.count()) {
+    await username.fill(ADMIN.username);
     await page.locator('input[type="password"]').fill(ADMIN.password);
     await page.locator('button[type="submit"]').first().click();
     await page.waitForTimeout(2500);
@@ -157,7 +157,7 @@ test.describe('Japanese layout audit', () => {
     });
     await page.reload();
 
-    await expect(page.locator('input[type="email"]').first()).toBeVisible();
+    await expect(page.locator('#login-username').first()).toBeVisible();
     expect(await findOverflow(page, 'button, label, h1, h2, p, span')).toEqual([]);
     await page.screenshot({ path: 'test-results/ja-login.png', fullPage: true });
   });

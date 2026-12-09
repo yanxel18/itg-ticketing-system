@@ -6,6 +6,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.21] - 2026-12-09
+
+### Changed
+- **Login is by username, not email.** The `login` mutation now takes
+  `username: String!` (GID format, e.g. `ad0000001`) and looks the user up by
+  their unique `username` column instead of `email`. The input is trimmed, a
+  blank username is rejected without a lookup, and the failure message is
+  unchanged (no account enumeration). This is a **breaking GraphQL schema
+  change** — clients sending `email` get `GRAPHQL_VALIDATION_FAILED`. Email
+  remains the account's contact address and is untouched everywhere else
+  (registration, user management, notifications).
+
 ## [2.0.0-dev.20] - 2026-12-09
 
 ### Added

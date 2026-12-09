@@ -108,6 +108,12 @@ the ticket views + profile + changelog and signs in without an error toast);
 (3) PR #40 — the duplicate in-page create-ticket button is gone; the header's
 "New Ticket" is the single entry point. See Task Log.
 
+**Ad-hoc (2026-12-09): username sign-in — DONE.** Login takes the account's
+GID-format username (admin: `ad0000001`) instead of email, on both sign-in
+surfaces and the GraphQL `login` mutation (breaking schema change; email stays
+the contact field everywhere else). Changelogs FE 2.0.0-dev.29 / BE
+2.0.0-dev.21. See Task Log.
+
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
 ⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⭐ **#V4-2 Japanese UI layout audit: DONE** ·
@@ -198,7 +204,7 @@ tracked as follow-up work, not a V3-7 regression.
 - ✅ **Full docker-compose verified: postgres + api + nginx web on :8080, all healthy**
 - ✅ **E2E verified: login, queries, mutations, RBAC denial, browser sign-in flow**
 - ✅ **Responsive UI: mobile drawer, stacked layouts, scrollable queue — verified at 375px and 1280px**
-- Stack runs with `docker compose up --build -d`; seed via `docker exec ticketing-api node dist/prisma/seed.js`; credentials `admin@acmecorp.com` / `Passw0rd!`
+- Stack runs with `docker compose up --build -d`; seed via `docker exec ticketing-api node dist/prisma/seed.js`; sign-in credentials: username `ad0000001` / `Passw0rd!` (login is by **username**, not email, since 2026-12-09)
 
 ## Conventions
 
@@ -228,6 +234,38 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — Username sign-in (replaces email) ✅
+- **User request:** "change the login to username instead of email." Every
+  seeded account already carries a GID-format `username` (admin =
+  `ad0000001`), so no data migration was needed. Scope kept exact: email
+  remains the account's contact field everywhere else (register, user
+  management, notifications) — only the login path changed.
+- **Backend:** `login` mutation arg `email` → `username`; `AuthService.login`
+  looks up `findUnique({ where: { username } })` with trim-only normalization
+  (matching `createUser`'s `normalizeUsername`), blank username rejected
+  without a lookup. Failure behaviour unchanged (one message, no account
+  enumeration; brute-force throttle untouched). **Breaking GraphQL schema
+  change** — `login(email: …)` now fails `GRAPHQL_VALIDATION_FAILED`.
+- **Frontend:** `apiLogin(username, …)`; LoginScreen and the SignInControl
+  dialog now have username fields (`#login-username`, type text, `UserRound`
+  icon); locales gained `login.usernameLabel`/`usernamePlaceholder` and the
+  invalid-credentials copy says "username" (EN + JA); `DEFAULT_LOGIN_EMAIL`
+  → `DEFAULT_LOGIN_USERNAME` (default `ad0000001`) across `env.ts`,
+  `vite-env.d.ts`, `.env.example` and the docs configuration table.
+- **Tests/e2e updated:** backend auth + resolver specs now log in as
+  `au0000001`; frontend env/api/store specs; Playwright specs
+  (`loading-states`, `japanese-layout`, `docs/screenshots.spec.ts`) sign in
+  with the admin username via `#login-username`.
+- **Verified:** backend `tsc --noEmit` clean + 68/68 targeted; frontend
+  `tsc -b` clean + **199/199**; backend restarted on the new schema; API probe
+  ALL PASS (username login ok, trim ok, old email arg rejected by the schema,
+  unknown/blank usernames rejected); headless-Edge browser check ALL PASS
+  (no email field, Username label + placeholder, full sign-in as `ad0000001`,
+  workspace loads, no error toast). One initial "failure" was the check's own
+  bug (placeholder text is not in `innerText`), fixed in the throwaway script.
+- Docs: sign-in.md, authentication.md, configuration.md, installation.md;
+  changelogs FE `2.0.0-dev.29` + in-app, BE `2.0.0-dev.21`.
 
 ### 2026-12-09 — RBAC gating (3/3) + duplicate create-button removal ✅
 - **Reported:** "New Ticket" and "+ Log Incident" looked like the same

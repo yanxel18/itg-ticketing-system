@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock, Mail } from 'lucide-react';
+import { Lock, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
 import LogoMark from './Logo';
@@ -12,7 +12,7 @@ import { APP_TITLE } from '../../config/env';
 export default function LoginScreen() {
   const { t } = useTranslation();
   const login = useTicketStore((s) => s.login);
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -20,7 +20,7 @@ export default function LoginScreen() {
     e.preventDefault();
     setBusy(true);
     try {
-      await login(email.trim(), password);
+      await login(username.trim(), password);
     } catch {
       // store already pushed an error toast
     } finally {
@@ -41,19 +41,19 @@ export default function LoginScreen() {
 
         <form onSubmit={(e) => void submit(e)} className="space-y-3 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="login-email">
-              {t('common.email')}
+            <label className="mb-1 block text-xs font-medium text-slate-600" htmlFor="login-username">
+              {t('login.usernameLabel')}
             </label>
             <div className="relative">
-              <Mail size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <UserRound size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
-                id="login-email"
-                type="email"
+                id="login-username"
+                type="text"
                 autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 className="input-base w-full !pl-8 text-xs"
-                placeholder={t('login.emailPlaceholder')}
+                placeholder={t('login.usernamePlaceholder')}
                 required
               />
             </div>

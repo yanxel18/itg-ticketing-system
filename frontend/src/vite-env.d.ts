@@ -7,8 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_APP_SUBTITLE?: string;
   /** GraphQL endpoint (default: /graphql, proxied in dev and by nginx). */
   readonly VITE_API_URL?: string;
-  /** Email pre-filled in the sign-in modal placeholder. */
-  readonly VITE_DEFAULT_LOGIN_EMAIL?: string;
+  /** Username pre-filled in the sign-in modal placeholder. */
+  readonly VITE_DEFAULT_LOGIN_USERNAME?: string;
   /** Base path the app is served under (default '/', e.g. '/ticketing/'). */
   readonly VITE_BASE_PATH?: string;
 }

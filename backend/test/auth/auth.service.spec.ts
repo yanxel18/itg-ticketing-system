@@ -43,7 +43,7 @@ describe('AuthService', () => {
 
     it('returns a token and user on valid credentials', async () => {
       prisma.user.findUnique.mockResolvedValue(user);
-      const result = await service.login('a@b.com', 'secret');
+      const result = await service.login('au0000001', 'secret');
       expect(result.accessToken).toBe('token-123');
       expect(result.user.email).toBe('a@b.com');
       expect(result.user.username).toBe('au0000001');
@@ -63,21 +63,21 @@ describe('AuthService', () => {
 
     it('throws when user does not exist', async () => {
       prisma.user.findUnique.mockResolvedValue(null);
-      await expect(service.login('x@y.com', 'p')).rejects.toThrow(
+      await expect(service.login('nosuchuser', 'p')).rejects.toThrow(
         UnauthorizedException,
       );
     });
 
     it('throws when user is inactive', async () => {
       prisma.user.findUnique.mockResolvedValue({ ...user, active: false });
-      await expect(service.login('a@b.com', 'secret')).rejects.toThrow(
+      await expect(service.login('au0000001', 'secret')).rejects.toThrow(
         UnauthorizedException,
       );
     });
 
     it('throws when password is wrong', async () => {
       prisma.user.findUnique.mockResolvedValue(user);
-      await expect(service.login('a@b.com', 'wrong')).rejects.toThrow(
+      await expect(service.login('au0000001', 'wrong')).rejects.toThrow(
         UnauthorizedException,
       );
     });
@@ -86,12 +86,12 @@ describe('AuthService', () => {
       prisma.user.findUnique.mockResolvedValue(user);
       for (let i = 0; i < MAX_LOGIN_FAILURES; i++) {
         await expect(
-          service.login('a@b.com', 'wrong', '10.0.0.1'),
+          service.login('au0000001', 'wrong', '10.0.0.1'),
         ).rejects.toThrow(UnauthorizedException);
       }
       // Even correct credentials are rejected while blocked (HTTP 429).
       const err = await service
-        .login('a@b.com', 'secret', '10.0.0.1')
+        .login('au0000001', 'secret', '10.0.0.1')
         .catch((e) => e);
       expect(err).toBeInstanceOf(HttpException);
       expect((err as HttpException).getStatus()).toBe(429);
@@ -100,20 +100,20 @@ describe('AuthService', () => {
     it('does not block other IPs when one IP is throttled', async () => {
       prisma.user.findUnique.mockResolvedValue(user);
       for (let i = 0; i < MAX_LOGIN_FAILURES; i++) {
-        await service.login('a@b.com', 'wrong', '10.0.0.2').catch(() => {});
+        await service.login('au0000001', 'wrong', '10.0.0.2').catch(() => {});
       }
       await expect(
-        service.login('a@b.com', 'secret', '10.0.0.3'),
+        service.login('au0000001', 'secret', '10.0.0.3'),
       ).resolves.toBeDefined();
     });
 
     it('resets the failure counter after a successful login', async () => {
       prisma.user.findUnique.mockResolvedValue(user);
-      await service.login('a@b.com', 'wrong', '10.0.0.4').catch(() => {});
-      await service.login('a@b.com', 'secret', '10.0.0.4');
+      await service.login('au0000001', 'wrong', '10.0.0.4').catch(() => {});
+      await service.login('au0000001', 'secret', '10.0.0.4');
       // One more failure must not immediately trigger a block.
       await expect(
-        service.login('a@b.com', 'wrong', '10.0.0.4'),
+        service.login('au0000001', 'wrong', '10.0.0.4'),
       ).rejects.toThrow(UnauthorizedException);
     });
   });

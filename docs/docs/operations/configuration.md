@@ -59,7 +59,7 @@ deliberately.
 | `VITE_APP_SUBTITLE` | `Enterprise Workspace` | Subtitle under the title |
 | `VITE_API_URL` | `/graphql` | GraphQL endpoint |
 | `VITE_BASE_PATH` | `/` | Path the app is served under |
-| `VITE_DEFAULT_LOGIN_EMAIL` | `admin@acmecorp.com` | Sign-in placeholder |
+| `VITE_DEFAULT_LOGIN_USERNAME` | `ad0000001` | Sign-in placeholder |
 
 Frontend variables are **baked in at build time** by Vite and must be prefixed
 `VITE_`. Changing one requires a rebuild, not a restart.

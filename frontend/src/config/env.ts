@@ -14,4 +14,4 @@ function env(key: string, fallback: string): string {
 export const APP_TITLE = env('VITE_APP_TITLE', 'AcmeCorp ITSM');
 export const APP_SUBTITLE = env('VITE_APP_SUBTITLE', 'Enterprise Workspace');
 export const API_URL = env('VITE_API_URL', '/graphql');
-export const DEFAULT_LOGIN_EMAIL = env('VITE_DEFAULT_LOGIN_EMAIL', 'admin@acmecorp.com');
+export const DEFAULT_LOGIN_USERNAME = env('VITE_DEFAULT_LOGIN_USERNAME', 'ad0000001');

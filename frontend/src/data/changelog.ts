@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.26',
+    date: '2026-12-09',
+    title: 'Reference data fix',
+    items: [
+      { type: 'fixed', text: 'Settings → Reference Data no longer offers Edit or Archive on the built-in placeholder rows shown when the server returns no values for a list — saving one of those used to fail with "not found".' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.25',
     date: '2026-12-09',
     title: 'Poppins UI font',

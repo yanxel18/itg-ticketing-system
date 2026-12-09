@@ -94,6 +94,10 @@ Enterprise ITSM Ticketing System — a full-stack helpdesk/ticketing app.
 
 **Progress: 22 / 22 v2 tasks done = 100%** (see `PROJECT_STATUS.md` for the full table)
 
+**Ad-hoc (2026-12-09):** Poppins UI font (branch `feat/poppins-font`) and the
+Reference Data placeholder read-only fix (branch `fix/reference-fallback-readonly`,
+stacked on the font branch) — committed locally; opening PRs needs `gh auth login`.
+
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
 ⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⭐ **#V4-2 Japanese UI layout audit: DONE** ·
@@ -214,6 +218,27 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — Reference Data: placeholder rows read-only + post-wipe re-seed ✅
+- **Reported:** "Update reference value failed: Reference value
+  fallback-TICKET_STATUS-OPEN not found" from Settings → Reference Data.
+- **Root cause, two layers.** (1) The 2026-12-09 demo-data wipe deleted the
+  `reference_values` rows *after* the backend had already booted; the built-in
+  defaults are seeded in `ReferenceService.onModuleInit`, so the running process
+  never re-seeded and the API returned `[]`. (2) On an empty kind the page shows
+  synthetic `fallback-*` placeholder rows, but their Edit/Archive controls were
+  gated only on `isAdmin` — so an admin could "edit" a row that has no database
+  id, and the update failed with `REF_VALUE_NOT_FOUND`.
+- **Fix:** restarted the backend (the seeder restored the 20 defaults — they are
+  configuration data, not demo data), and gated the row controls on
+  `!v.id.startsWith('fallback-')` so placeholder rows stay read-only.
+- **Verified** with headless Edge, both arms: real rows render with 20 Edit
+  controls and an edit+save round-trip succeeds with the success toast and no
+  error toast; with the `ReferenceValues` GraphQL response intercepted to `[]`
+  (and `isAdmin` proven true via the admin-only add-card), the placeholder rows
+  render with **zero** Edit/Archive controls. Build clean; 198/198 effectively
+  (4 full-run failures are the pre-existing environmental ones documented in the
+  Poppins entry).
 
 ### 2026-12-09 — Poppins UI font (user request) ✅
 - **What:** the interface typeface changed from Inter to Poppins, loaded from

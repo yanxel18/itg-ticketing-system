@@ -15,6 +15,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
   per domain instead of a single 730-line file). The largest resulting file is
   117 lines. Nothing observable changed: same strings, same queries, same data.
 
+## [2.0.0-dev.26] - 2026-12-09
+
+### Fixed
+- **Reference Data placeholder rows are read-only.** When the API returns no
+  values for a kind (offline session, missing `reference.read`, or an empty
+  table), the page shows built-in placeholder rows so it is never empty. Those
+  rows are synthetic — their id is `fallback-…`, not a database id — yet the
+  Edit/Archive controls were offered to admins, and saving one failed with
+  "Update reference value failed: … not found". The controls are now hidden
+  for placeholder rows; real rows are unaffected.
+
 ## [2.0.0-dev.25] - 2026-12-09
 
 ### Changed

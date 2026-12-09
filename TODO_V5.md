@@ -48,7 +48,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-14 | Header & account-menu overhaul | Avatar becomes the account menu (Profile / Sign out); remove the top sign-out control, the "acting as" agent selector, and the Jump-to box. | ⬜ Open |
 | V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ⬜ Open |
 | V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ⬜ Open |
-| V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | ⬜ Open |
+| V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | 🟡 Backend ✅ (2026-12-09) / frontend ⬜ |
 | V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ⬜ Open |
 
 ## Task details
@@ -598,7 +598,7 @@ department,… since its elastic search, filtering important info should be a dr
 **Acceptance:** no free-text box remains for an enumerated field on desktop or mobile;
 selecting a dropdown filters correctly in the deployed search mode; parity + tests green.
 
-### V5-17 — Universal access-scoped search ⚠️ (partly security) ⬜
+### V5-17 — Universal access-scoped search ⚠️ (partly security) 🟡 backend ✅ / frontend ⬜
 
 **Why (user request):** "make a search engine to search all info using elastic… on one
 search bar, while limits info search based on user access… only admin can use all search
@@ -631,6 +631,27 @@ teams; group-by-type UI works in both locales; indexer covers the new doc types.
 
 **Scheduling note:** the backend permission-filter half should land **before the pilot group
 gets accounts** (V5-5), even if the grouped-results UI follows later.
+
+**Backend half — DONE (2026-12-09).** Server-side allow-list
+(`backend/src/search/search-permissions.ts`; matrix documented in
+`docs/data/search-index.md`; pinned against `permission-keys.ts` baselines by
+`test/search/search-permissions.spec.ts`): `search` now filters hits **inside
+Elasticsearch** (terms filter on the `type` keyword, so `size` keeps its
+"top N permitted hits" meaning) by the caller's effective permissions —
+`user`→`user.manage`, `audit`→`audit.read`, `routing`→`routing.read`,
+`macro`→`macro.read`, `reference`→`reference.read`, ticket+team→`ticket.read`.
+Fail-closed: unresolvable caller or zero unlocked types → `[]` without querying
+ES. New loaders: **teams** (synthetic — one doc per distinct team name from
+ticket assignments + routing rules; there is no Team model), **routing rules**
+(category/team/assignee/SLA) and **active reference values**; the vestigial
+`comment` type is removed from the contract (stale docs in old indexes become
+invisible). `SearchService.search` takes the allow-list as a required argument
+so no caller can omit it.
+*Runtime proof (host backend + Elasticsearch 9.2.3, 2026-12-09):* admin's single
+query `"Ops"` returned ticket + team + user + routing + audit hits; the same
+query as a requester returned **only ticket + team — no user hits** (10/10
+probe checks). Backend `2.0.0-dev.27`, FE `2.0.0-dev.34`.
+**Frontend half still open:** grouped-results UI, EN + JA, per the spec above.
 
 ### V5-18 — SLA at-risk horizon → Settings ⬜
 
@@ -682,6 +703,7 @@ counts update after refresh; the value survives server restart; non-admins canno
 5. **V5-4** backups (do this before the group touches real data — hard gate).
 6. **V5-17 (backend half)** permission-scoped search — **hard gate before V5-5**: today a
    requester's search returns user/audit docs; the pilot must not open with that leak.
+   ✅ Done (2026-12-09) — gate cleared; the frontend half stays in step 9.
 7. **V5-5** accounts + **V5-6** SMTP (the "make it real" pair).
 8. **V5-14** header/account menu + **V5-15** role-aware controls (the "first login looks
    right" pair — do these before the group sees the app).

@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.34',
+    date: '2026-12-09',
+    title: 'Search respects your access',
+    items: [
+      { type: 'security', text: 'Global search results are now filtered on the server by what your account is allowed to see. Requester accounts no longer receive user or audit records in search results — only the tickets, teams, macros and reference labels they are entitled to view.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.30',
     date: '2026-12-09',
     title: 'Refresh flash fixed',

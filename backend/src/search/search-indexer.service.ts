@@ -83,6 +83,73 @@ export class SearchIndexerService {
     }));
   }
 
+  /**
+   * Synthetic "team" documents (V5-17): one per distinct team name drawn from
+   * ticket assignments and routing rules. There is no Team model — teams are
+   * string fields — so the doc aggregates both sources; the gate is
+   * `ticket.read` because team names are already visible to every ticket
+   * reader in the queue (see search-permissions.ts).
+   */
+  async loadTeams(): Promise<SearchDoc[]> {
+    const [tickets, rules] = await Promise.all([
+      this.prisma.ticket.findMany({ select: { assignedTeam: true } }),
+      this.prisma.routingRule.findMany({ select: { team: true, category: true } }),
+    ]);
+    const byTeam = new Map<string, string[]>();
+    for (const t of tickets) {
+      if (t.assignedTeam && !byTeam.has(t.assignedTeam)) byTeam.set(t.assignedTeam, []);
+    }
+    for (const r of rules) {
+      if (!r.team) continue;
+      const categories = byTeam.get(r.team) ?? [];
+      categories.push(r.category);
+      byTeam.set(r.team, categories);
+    }
+    return [...byTeam.entries()].map(([team, categories]) => ({
+      id: team,
+      type: 'team' as const,
+      title: team,
+      body:
+        categories.length > 0
+          ? `Service team — handles ${categories.join(', ')}`
+          : 'Service team',
+      tags: ['team'],
+      ref: team,
+    }));
+  }
+
+  async loadRoutingRules(): Promise<SearchDoc[]> {
+    const rules = await this.prisma.routingRule.findMany({
+      include: { assignee: true },
+      orderBy: { category: 'asc' },
+    });
+    return rules.map((r) => ({
+      id: r.id,
+      type: 'routing' as const,
+      title: `Routing — ${r.category}`,
+      body: `Team ${r.team}${r.assignee ? ` · assignee ${r.assignee.name}` : ''} · SLA ${r.slaMinutes} min`,
+      tags: [r.category],
+      ref: r.category,
+    }));
+  }
+
+  /** Archived reference values are excluded — they no longer apply to tickets. */
+  async loadReferenceValues(): Promise<SearchDoc[]> {
+    const values = await this.prisma.referenceValue.findMany({
+      where: { active: true },
+      orderBy: [{ kind: 'asc' }, { sortOrder: 'asc' }],
+    });
+    return values.map((v) => ({
+      id: v.id,
+      type: 'reference' as const,
+      title: `${v.kind} — ${v.label || v.key}`,
+      body: `Reference value · kind ${v.kind} · key ${v.key}`,
+      tags: [v.kind],
+      ref: `${v.kind}:${v.key}`,
+      createdAt: v.createdAt.toISOString(),
+    }));
+  }
+
   /** Index (or re-index) a single ticket document from its current row. */
   async indexTicket(ticketId: string): Promise<void> {
     const t = await this.prisma.ticket.findUnique({
@@ -110,12 +177,19 @@ export class SearchIndexerService {
     });
   }
 
-  /** Full rebuild of the search index. Returns the document count. */
+  /**
+   * Full rebuild of the search index. Returns the document count.
+   * Loader order is irrelevant (docs carry their own type:id), but keeping
+   * it grouped by source table makes the reindexSearch count easy to audit.
+   */
   async reindexAll(): Promise<number> {
     return this.search.reindexAll([
       () => this.loadTickets(),
+      () => this.loadTeams(),
       () => this.loadUsers(),
+      () => this.loadRoutingRules(),
       () => this.loadMacros(),
+      () => this.loadReferenceValues(),
       () => this.loadAudit(),
     ]);
   }

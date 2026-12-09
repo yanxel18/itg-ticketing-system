@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client } from '@elastic/elasticsearch';
+import { SearchDocType } from './search-permissions';
 
 /**
  * Elasticsearch integration (TODO_V3 #V3-5).
@@ -17,7 +18,13 @@ export const SEARCH_INDEX = 'ticketing_search_v1';
 
 export interface SearchDoc {
   id: string;
-  type: 'ticket' | 'user' | 'macro' | 'comment' | 'audit';
+  /**
+   * Gated per type by `SEARCH_TYPE_PERMISSIONS` (V5-17). The union used to
+   * include a vestigial 'comment' type that no loader ever emitted; stale
+   * comment docs in old indexes are filtered out because the gate is an
+   * allow-list.
+   */
+  type: SearchDocType;
   ticketId?: string;
   title: string;
   body: string;
@@ -30,7 +37,8 @@ export interface SearchDoc {
   requesterName?: string;
   assigneeName?: string;
   team?: string;
-  createdAt: string;
+  /** Absent for doc types whose table has no createdAt (routing rules). */
+  createdAt?: string;
 }
 
 export interface SearchHit {
@@ -153,18 +161,33 @@ export class SearchService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Full-text search across all indexed types. Returns [] when unavailable. */
-  async search(query: string, size = 20): Promise<SearchHit[]> {
+  /**
+   * Full-text search restricted to `allowedTypes` (V5-17). The allow-list is
+   * a required parameter so no caller can accidentally query unscoped: the
+   * resolver derives it from the caller's effective permissions. Filtering
+   * happens inside Elasticsearch (a `terms` filter on the `type` keyword) so
+   * `size` still means "top N hits the caller may see", not "top N then drop".
+   * Returns [] when ES is unavailable or the caller may see no types at all.
+   */
+  async search(query: string, size: number, allowedTypes: readonly SearchDocType[]): Promise<SearchHit[]> {
+    if (allowedTypes.length === 0) return [];
     if (!(await this.ping()) || !this.client) return [];
     try {
       const res = await this.client.search({
         index: SEARCH_INDEX,
         size,
         query: {
-          multi_match: {
-            query,
-            fields: ['title^3', 'body', 'tags^2', 'ref^2', 'requesterName', 'assigneeName', 'team'],
-            fuzziness: 'AUTO',
+          bool: {
+            must: [
+              {
+                multi_match: {
+                  query,
+                  fields: ['title^3', 'body', 'tags^2', 'ref^2', 'requesterName', 'assigneeName', 'team'],
+                  fuzziness: 'AUTO',
+                },
+              },
+            ],
+            filter: [{ terms: { type: [...allowedTypes] } }],
           },
         },
         highlight: {

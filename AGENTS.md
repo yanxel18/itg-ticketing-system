@@ -147,16 +147,25 @@ verified on scratch databases (clean/demo/no-op/fail-fast/in-image/compose form)
 See Task Log. **V5-4 backups DONE (2026-12-09):** `scripts/backup-db.sh` —
 in-container `pg_dump | gzip` with integrity check, timestamped `.env` copy, 14-daily +
 8-weekly retention; restore runbook in `docs/operations/backups.md` and one real restore
-performed into a scratch postgres (counts identical). See Task Log. 18 tasks: deployment half
+performed into a scratch postgres (counts identical). See Task Log.
+**V5-17 search permission-scoping (backend) DONE (2026-12-09):** the security gate
+below is cleared — search hits are now filtered **inside the Elasticsearch query** by
+the caller's effective permissions via the `SEARCH_TYPE_PERMISSIONS` allow-list, so a
+requester can no longer surface user or audit records; three new doc loaders
+(teams / routing rules / reference values) joined the index and the vestigial
+`comment` type was removed. Proven live: one query returned `audit,routing,team,ticket,
+user` as admin vs `team,ticket` as a temporary requester. The frontend half (grouped
+results) stays open. See Task Log. 18 tasks: deployment half
 (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
 overhaul, role-aware workspace incl. requester-scoped read-only kanban, filter dropdowns,
 universal access-scoped search, SLA at-risk horizon → Settings). **Security finding
-scoped into V5-17:** the ES search index holds users/macros/audit docs but `search` needs
-only `ticket.read`, so a requester's search returns user records today — the backend
-permission-filter must land before pilot accounts exist. User reviews the backlog before
-execution starts.
+scoped into V5-17 — backend fixed 2026-12-09:** the ES search index holds
+users/macros/audit docs but `search` needs only `ticket.read`, so a requester's search
+returned user records. The backend permission-filter has landed (allow-list + ES
+`terms` filter, fail-closed); pilot accounts may now be created. The grouped-results UI
+(frontend half of V5-17) remains. User reviews the backlog before execution starts.
 
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
@@ -278,6 +287,77 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — TODO_V5 #V5-17 (backend half): permission-scoped search ✅
+- **Why it was a hard gate:** the `search` query carried only
+  `@RequirePermissions(TICKET_READ)` and its resolver did `void req` — yet the
+  Elasticsearch index has held `user`, `macro` and `audit` documents since V3-5. Every
+  `ticket.read` holder, REQUESTER included, could therefore surface user records through
+  the global search bar. TODO_V5 flagged this as a blocker before pilot accounts exist;
+  it is now cleared.
+- **Design — one allow-list, not a deny-list.** New
+  `backend/src/search/search-permissions.ts` maps each doc type to the permission that
+  authorises it (`ticket`/`team` → `ticket.read`, `macro` → `macro.read`,
+  `reference` → `reference.read`, `routing` → `routing.read`, `audit` → `audit.read`,
+  `user` → `user.manage`) and exposes `allowedSearchTypes(granted)`. Baseline outcome:
+  **REQUESTER** → ticket + team + macro + reference; **AGENT** adds routing + audit;
+  **ADMIN** gets all seven. An allow-list means a *stale* doc type is invisible to
+  everyone rather than visible to everyone who happens not to be named — which is what
+  let the vestigial `comment` type (present in the old `SearchDoc` union, emitted by no
+  loader since V3-5) simply disappear without a data migration.
+- **Filtering happens in the query, not afterwards.** `SearchService.search` takes the
+  allow-list as a required third argument and adds a `terms` filter alongside the
+  `multi_match`. Post-filtering results would have made `size` mean "top N, then drop
+  whatever the caller may not see" and returned short pages; this way `size` means "top
+  N hits you are allowed to see". Two tests pin that choice so it cannot silently
+  regress into the weaker version.
+- **Fail closed.** The resolver resolves the caller's effective permissions the same way
+  `PermissionsGuard` does (`user.sub ?? user.id` — JWT payloads use `sub`) and passes the
+  allow-list down. An unresolvable caller yields an empty allow-list, and an empty
+  allow-list returns `[]` **without calling Elasticsearch at all**. `PermissionsModule`
+  is not global, so `SearchModule` had to import it.
+- **The index grew.** Three loaders join `reindexAll` (4 → 7): `loadTeams` (synthetic —
+  there is no `Team` model, teams are string fields on tickets and routing rules, so the
+  loader dedupes them and records which service categories each one handles),
+  `loadRoutingRules`, `loadReferenceValues` (active values only). `SearchDoc.type` is now
+  the shared union and `createdAt` is optional, because routing rules have none.
+- **Teams are gated on `ticket.read`, deliberately.** Team names are already visible to
+  every ticket reader in the queue, so the synthetic doc exposes nothing new; requiring
+  a permission nobody holds would have hidden data the caller can already see. This
+  reasoning is written into both the module header and the docs, because "why is this
+  one not behind `user.manage`?" is the question a reviewer will ask.
+- **Frontend needed no change for the fix.** `selectFilteredTickets` already keeps only
+  `hits.filter((h) => h.type === 'ticket')`, so the new doc types cause no UI regression
+  and the security fix needed no UI work. The grouped-results UI stays open as the
+  frontend half of V5-17.
+- **Verification.** 18 new/updated tests → backend **308/308**, `tsc --noEmit` clean,
+  24/24 files. `search-permissions.ts` is at **100% on all four metrics**; the search
+  module moved 88.75% → **91.25%** statements (the global gate still fails at 89.12% —
+  pre-existing on `main` at 87.3%, and that gap is V5-11's job, not this change's).
+  Coverage was read **per file**, not accepted in aggregate.
+- **Proven at runtime, not just in unit tests.** Spun up a throwaway
+  `elasticsearch:9.2.3`, ran a host backend against it with `ELASTICSEARCH_ENABLED=true`,
+  seeded probe data (2 routing rules, ticket INC-4109, a temporary REQUESTER
+  `no9999999`), and ran a 10-check probe: **one query, `"Ops"`, returned doc types
+  `audit,routing,team,ticket,user` as admin and `team,ticket` as the requester — zero
+  user hits**; `reindexAll` reported 29 docs, proving all three new loaders fire. That
+  also confirmed the bundled **8.15.x client works against a 9.2.x server**. Everything
+  was then removed: probe rows SQL-deleted (counts back to baseline), index `DELETE`d,
+  container removed, probe script deleted, backend stopped.
+- **Two traps worth keeping.**
+  1. **A heavy container booting next to a bcrypt-heavy suite starves it.** Four tests in
+     files this task never touched failed on the first `test:cov` run — two with
+     `Test timed out in 5000ms` (both bcrypt-bound) and two assertion failures that were
+     cascade contamination from the aborted ones. Re-ran those specs alone (44/44) and
+     then the full suite with Elasticsearch settled (**308/308**). Diagnosis: environmental,
+     and it would have looked exactly like a real regression.
+  2. **A system-reminder that re-embeds a file does not satisfy read state.** Three edits
+     this session were rejected with "has not been read in this session" because the file
+     had only appeared in a context reminder. `read_file` — even a partial window — is
+     required before `edit`.
+- Changelogs: BE `2.0.0-dev.27`, FE `2.0.0-dev.34` + in-app `changelog.ts`
+  ("Search respects your access"); docs `data/search-index.md` gained the 7-type index
+  table and a new **Access scoping** section with the role × type matrix.
 
 ### 2026-12-09 — TODO_V5 #V5-4: Backups & restore runbook ✅
 - **What:** `scripts/backup-db.sh` (new, root `scripts/`): `pg_dump` runs **inside the

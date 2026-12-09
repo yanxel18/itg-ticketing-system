@@ -6,6 +6,36 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.27] - 2026-12-09
+
+### Added
+- **Server-side permission scoping of search hits (TODO_V5 #V5-17, backend
+  half — security).** The `search` query only requires `ticket.read`, but the
+  Elasticsearch index also holds user, audit and macro documents, so every
+  `ticket.read` holder — including REQUESTERs — could surface user records
+  through search. Hits are now filtered against the caller's effective
+  permissions through an allow-list (`src/search/search-permissions.ts`):
+  `user` requires `user.manage`, `audit` requires `audit.read`, `routing`
+  requires `routing.read`, etc. The filter runs **inside Elasticsearch** (a
+  `terms` filter on the `type` keyword field), so `size` still means "top N
+  hits the caller may see". An unresolvable caller, or one whose permissions
+  unlock no type, fails closed with `[]`.
+- **New searchable document types (TODO_V5 #V5-17, backend half).** The
+  indexer now also builds docs for **teams** (synthetic — one per distinct
+  team name from ticket assignments and routing rules; there is no Team
+  model), **routing rules** (category, team, assignee, SLA target) and
+  **active reference values**. The doc-type × permission matrix is documented
+  in `docs/data/search-index.md` and pinned by
+  `test/search/search-permissions.spec.ts` against the canonical
+  `permission-keys.ts` baselines.
+
+### Changed
+- `SearchService.search` takes the allowed-type list as a **required**
+  argument, so no caller can issue an unscoped query by omission.
+- The vestigial `comment` doc type is removed from the index contract; stale
+  comment documents left in older indexes are now invisible to everyone
+  (the gate is an allow-list).
+
 ## [2.0.0-dev.26] - 2026-12-09
 
 ### Added

@@ -1,16 +1,25 @@
 import { Args, Context, Int, Query, Resolver } from '@nestjs/graphql';
 import { GqlSearchHit } from './search.types';
 import { SearchService } from './search.service';
+import { allowedSearchTypes } from './search-permissions';
 import { RequirePermissions } from '../permissions/decorators/require-permissions.decorator';
 import { PERMISSIONS } from '../permissions/permission-keys';
+import { PermissionsService } from '../permissions/permissions.service';
 
 @Resolver()
 export class SearchResolver {
-  constructor(private readonly search: SearchService) {}
+  constructor(
+    private readonly search: SearchService,
+    private readonly permissions: PermissionsService,
+  ) {}
 
   /**
-   * Full-text search across tickets/users/macros/audit logs via Elasticsearch.
-   * Returns [] when ES is unavailable (callers fall back to DB search).
+   * Full-text search across indexed doc types via Elasticsearch, **scoped to
+   * the caller's effective permissions** (V5-17): the query itself only
+   * requires `ticket.read`, but each returned document type is gated by its
+   * own permission (see search-permissions.ts), so a requester's search
+   * cannot surface user or audit records. Returns [] when ES is unavailable
+   * (callers fall back to DB search) or when the caller may see no types.
    */
   @Query(() => [GqlSearchHit], { name: 'search' })
   @RequirePermissions(PERMISSIONS.TICKET_READ)
@@ -21,7 +30,12 @@ export class SearchResolver {
   ): Promise<GqlSearchHit[]> {
     const trimmed = (query ?? '').trim();
     if (!trimmed) return [];
-    void req; // auth handled by the global guard + permission decorator
-    return this.search.search(trimmed, size ?? 20);
+    // Same identity extraction as PermissionsGuard: JWT payloads use `sub`.
+    // Fail closed — no resolvable user means no document types at all.
+    const userId: string | undefined = req?.user?.sub ?? req?.user?.id;
+    const granted = userId
+      ? await this.permissions.getEffectivePermissions(userId)
+      : [];
+    return this.search.search(trimmed, size ?? 20, allowedSearchTypes(granted));
   }
 }

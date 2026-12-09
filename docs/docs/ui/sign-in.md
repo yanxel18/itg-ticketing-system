@@ -16,7 +16,7 @@ tickets, no user names, no demo data.
 
 | Field | Notes |
 |---|---|
-| Email | Your work email. Pre-filled with a default placeholder for convenience |
+| Username | Your account username (GID format, e.g. `ad0000001`). Shown as a placeholder for convenience |
 | Password | Your account password |
 
 Press **Sign in**, or Enter from either field.
@@ -29,7 +29,7 @@ sequenceDiagram
     participant F as Frontend
     participant A as API
 
-    U->>F: Email + password
+    U->>F: Username + password
     F->>A: login mutation
     A->>A: Verify bcrypt hash
     A->>A: Issue JWT
@@ -46,7 +46,7 @@ The token is kept in `localStorage`, so a page refresh keeps you signed in.
 
 | What you see | Cause | What to do |
 |---|---|---|
-| An error toast naming the problem | Wrong email or password | Re-check, or reset via an administrator |
+| An error toast naming the problem | Wrong username or password | Re-check, or reset via an administrator |
 | The sign-in form returns immediately | Same as above | The form is never left in a broken state |
 | Rate-limit message | Too many sign-in attempts | Wait — see below |
 

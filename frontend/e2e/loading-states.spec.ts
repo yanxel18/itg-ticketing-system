@@ -12,7 +12,7 @@ import { test, expect } from '@playwright/test';
  * transition from loading to loaded.
  */
 
-const ADMIN = { email: 'admin@acmecorp.com', password: 'Passw0rd!' };
+const ADMIN = { username: 'ad0000001', password: 'Passw0rd!' };
 
 /** Delays every GraphQL response by `ms`, so loading states are observable. */
 async function throttleApi(page: import('@playwright/test').Page, ms: number) {
@@ -55,7 +55,7 @@ async function startSignedOutLoad(
   );
   await page.reload();
 
-  await page.locator('input[type="email"]').fill(ADMIN.email);
+  await page.locator('#login-username').fill(ADMIN.username);
   await page.locator('input[type="password"]').fill(ADMIN.password);
 
   await throttleApi(page, delayMs);
@@ -64,7 +64,7 @@ async function startSignedOutLoad(
 
 /** Signs in with the seeded admin account and waits for the queue to render. */
 async function signInAndWait(page: import('@playwright/test').Page) {
-  await page.locator('input[type="email"]').fill(ADMIN.email);
+  await page.locator('#login-username').fill(ADMIN.username);
   await page.locator('input[type="password"]').fill(ADMIN.password);
   await page.locator('button[type="submit"]').first().click();
   await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 30_000 });

@@ -52,12 +52,12 @@ export class AuthResolver {
   // recovers with the window, so sustained guessing is cut off much earlier.
   @Throttle({ default: { limit: AUTH_LIMIT } })
   async login(
-    @Args('email', { type: () => String }) email: string,
+    @Args('username', { type: () => String }) username: string,
     @Args('password', { type: () => String }) password: string,
     @Context('req') req?: any,
   ): Promise<LoginResult> {
     // Per-IP brute-force throttling (security audit v2 #5).
-    return this.authService.login(email, password, req?.ip ?? 'unknown');
+    return this.authService.login(username, password, req?.ip ?? 'unknown');
   }
 
   // Security audit v2 #5: registration is no longer public — an authenticated

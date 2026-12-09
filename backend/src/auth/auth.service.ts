@@ -39,7 +39,7 @@ export class AuthService {
   ) {}
 
   async login(
-    email: string,
+    username: string,
     password: string,
     ip: string = 'unknown',
   ): Promise<LoginResult> {
@@ -62,7 +62,12 @@ export class AuthService {
       localizedUnauthorized('INVALID_CREDENTIALS');
     };
 
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    // Users sign in with their GID-format username (same trim-only
+    // normalization `createUser` applies via normalizeUsername).
+    const clean = (username ?? '').trim();
+    const user = clean
+      ? await this.prisma.user.findUnique({ where: { username: clean } })
+      : null;
     if (!user || !user.active) fail();
     const ok = await bcrypt.compare(password, user!.passwordHash);
     if (!ok) fail();

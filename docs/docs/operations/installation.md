@@ -159,8 +159,8 @@ Then open **http://localhost:5173**.
 
 ## 7. Sign in
 
-Use a seeded account, for example `admin@acmecorp.com`. Change the password
-immediately on any environment that is reachable by others.
+Use a seeded account, for example the admin username `ad0000001`. Change the
+password immediately on any environment that is reachable by others.
 
 ## Verifying the installation
 

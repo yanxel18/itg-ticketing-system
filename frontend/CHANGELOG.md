@@ -5,6 +5,16 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.29] - 2026-12-09
+
+### Changed
+- **You now sign in with your username instead of your email.** The login
+  screen and the sign-in dialog ask for your username (GID format, e.g.
+  `ad0000001` — visible in Settings → User Management). The seeded admin
+  account signs in with `ad0000001` / `Passw0rd!`. The sign-in placeholder is
+  configurable via `VITE_DEFAULT_LOGIN_USERNAME` (replaces
+  `VITE_DEFAULT_LOGIN_EMAIL`).
+
 ## [2.0.0-dev.28] - 2026-12-09
 
 ### Changed

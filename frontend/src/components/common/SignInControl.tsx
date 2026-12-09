@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { LogIn, LogOut, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
-import { DEFAULT_LOGIN_EMAIL } from '../../config/env';
+import { DEFAULT_LOGIN_USERNAME } from '../../config/env';
 
 export default function SignInControl() {
   const { t } = useTranslation();
@@ -12,17 +12,17 @@ export default function SignInControl() {
   const logout = useTicketStore((s) => s.logout);
 
   const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
-    if (!email.trim() || !password) return;
+    if (!username.trim() || !password) return;
     setBusy(true);
     try {
-      await login(email.trim(), password);
+      await login(username.trim(), password);
       setOpen(false);
-      setEmail('');
+      setUsername('');
       setPassword('');
     } catch {
       // store already pushed an error toast
@@ -59,16 +59,16 @@ export default function SignInControl() {
                 className="space-y-3"
               >
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor="signin-email">
-                    {t('common.email')}
+                  <label className="mb-1 block text-xs font-medium text-slate-500" htmlFor="signin-username">
+                    {t('login.usernameLabel')}
                   </label>
                   <input
-                    id="signin-email"
-                    type="email"
+                    id="signin-username"
+                    type="text"
                     autoComplete="username"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder={DEFAULT_LOGIN_EMAIL}
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder={DEFAULT_LOGIN_USERNAME}
                     className="input-base"
                   />
                 </div>

@@ -30,8 +30,8 @@ sequenceDiagram
 `login` is a mutation returning a `LoginResult`:
 
 ```graphql
-mutation SignIn($email: String!, $password: String!) {
-  login(email: $email, password: $password) {
+mutation SignIn($username: String!, $password: String!) {
+  login(username: $username, password: $password) {
     accessToken
     user { id email fullname role }
   }

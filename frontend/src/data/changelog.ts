@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.29',
+    date: '2026-12-09',
+    title: 'Username sign-in',
+    items: [
+      { type: 'changed', text: 'You now sign in with your username (e.g. ad0000001) instead of your email. Usernames are shown in Settings → User Management.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.28',
     date: '2026-12-09',
     title: 'Single create-ticket button',

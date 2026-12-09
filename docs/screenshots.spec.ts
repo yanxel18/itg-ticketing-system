@@ -28,14 +28,14 @@ const BASE = process.env.DOCS_SHOT_BASE ?? 'http://localhost:5173';
 // relative path silently writes a second copy of the screenshots under the
 // caller's directory when run from elsewhere.
 const OUT = resolve(__dirname, 'static/img/screenshots');
-const ADMIN = { email: 'admin@acmecorp.com', password: 'Passw0rd!' };
+const ADMIN = { username: 'ad0000001', password: 'Passw0rd!' };
 
 async function signIn(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(BASE);
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
-  await page.locator('input[type="email"]').fill(ADMIN.email);
+  await page.locator('#login-username').fill(ADMIN.username);
   await page.locator('input[type="password"]').fill(ADMIN.password);
   await page.locator('button[type="submit"]').first().click();
   await expect(page.locator('table tbody tr').first()).toBeVisible({ timeout: 60_000 });

@@ -24,6 +24,26 @@ rebuilt, the one-shot step re-run inside the image against a fresh scratch DB (m
 schema engine) → full schema; recreated api healthy; login through nginx green; backend
 `tsc --noEmit` clean + 282/282. Backend changelog 2.0.0-dev.23; no frontend change.
 
+**🚀 v5 #V5-1 — Traefik deployment overlay: DONE (2026-12-09).** New
+`docker-compose.traefik.yml` layers the production profile on the base stack: api +
+web join Traefik's external network with router/service labels (**Traefik-direct**
+routing — `/ticket-api` → api, `/ticket` → web, no double-proxy), publish **no ports**
+(`!reset`, Compose v2.24+), pin `TRUST_PROXY=1` on the api so sign-in rate limiting
+buckets per real client behind Traefik, and 301 the bare `/ticket` path to `/ticket/`.
+Base stack gained a web healthcheck; the nginx template's asset location now serves
+immutable cache headers under any base path. **Verified end-to-end in a local Traefik
+simulation** (subpath layout on Engine 29.1.3): app + health + login + hashed-asset
+probes green, per-client rate-limit buckets proven (one client throttled at attempt 3
+with the auth limit at 2/min while a second succeeded in the same window), fail-fast
+env guards and port hygiene confirmed; dev stack restored healthy afterwards.
+**Traps:** Docker Engine 29 rejects API ≤ v1.41, which kills the Traefik v3.5 docker
+provider at boot (3.8.1 works — documented in installation.md); a one-group
+redirectregex made `$2` expand to empty and sent `/ticket` to the site root (fixed,
+plus the missing `permanent` flag); the overlay's port hygiene drops the Postgres host
+port, breaking a host-side CLI backend while it runs. **Server-dependent acceptance
+(TLS + reboot on a clean Ubuntu VM) is a user action.** Changelogs BE 2.0.0-dev.24 /
+FE 2.0.0-dev.32.
+
 **🩹 Refresh flash: FIXED (2026-12-09).** A page refresh briefly rendered the seed demo state (full sidebar + seed tickets) before the session's real permissions arrived — the store is recreated with demo data on every reload, and the sidebar gate treats a missing permissions list as "demo mode, gate nothing". The workspace now stays behind a "Restoring your session…" screen until `login`/`me` confirms the session (`sessionReady`), and an unverifiable session (expired token, API down) returns to the login screen instead of falling through to demo data. Verified live with a 3s API delay: mid-refresh shows zero menu items and zero ticket rows; FE 202/202. Frontend 2.0.0-dev.30.
 
 **🔑 Username sign-in: DONE (2026-12-09).** Login now takes the account's GID-format **username** (admin: `ad0000001`) instead of email — backend `login` mutation arg, lookup, both sign-in surfaces, locales (EN/JA), `VITE_DEFAULT_LOGIN_USERNAME`, and all specs/e2e/docs updated. Breaking GraphQL change: `login(email: …)` is now rejected. Email remains the contact field everywhere else. Verified at API level (6 probes incl. trim + rejection arms) and in a real browser; FE 199/199, BE targeted 68/68. Changelogs FE 2.0.0-dev.29 / BE 2.0.0-dev.21.

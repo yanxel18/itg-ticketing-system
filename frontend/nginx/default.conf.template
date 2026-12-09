@@ -43,12 +43,14 @@ server {
         try_files $uri $uri/ ${APP_BASE_PATH}index.html;
     }
 
-    # Cache hashed assets aggressively. Prefix match on the root layout;
-    # under a subpath the assets live under ${APP_BASE_PATH}assets/ and are
-    # served (uncached-extra) by the location above — the immutable cache
-    # header for subpath deploys is settled with the gateway work in
-    # TODO_V5 #V5-1.
-    location /assets/ {
+    # Cache hashed assets aggressively. A regex location so it covers BOTH
+    # layouts — root (/assets/...) and subpath (/ticket/assets/...): settled
+    # with the gateway work in TODO_V5 #V5-1. The capture maps the request
+    # onto the same dist root the app location aliases; regex locations beat
+    # plain prefix locations, so this takes precedence over the SPA fallback
+    # for asset URIs in both layouts.
+    location ~ ^${APP_BASE_PATH}assets/(.+)$ {
+        alias /usr/share/nginx/html/assets/$1;
         add_header Cache-Control "public, max-age=31536000, immutable";
     }
 }

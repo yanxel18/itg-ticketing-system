@@ -1,0 +1,99 @@
+# Traefik overlay for the pilot server (TODO_V5 #V5-1).
+#
+# Layered ON TOP of the base stack — never used alone:
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+#
+# What changes vs the base stack:
+#   - api + web join Traefik's external docker network (TRAEFIK_NETWORK) and
+#     carry router/service labels. Routing is Traefik-DIRECT: the /ticket-api
+#     subpath goes straight to the api container (the web container's nginx
+#     API-proxy locations go unused — the browser talks to Traefik, and the
+#     two subpaths never overlap, so nothing double-proxies).
+#   - Publishes NO ports: Traefik is the only entrypoint and Postgres stays
+#     unreachable from outside the stack (port hygiene, V5-1).
+#   - Pins TRUST_PROXY=1 for the api: Traefik reaches it over the docker
+#     network, not loopback, so the default 'loopback' would not trust
+#     Traefik's X-Forwarded-For and every client would share one rate-limit
+#     bucket. One hop = the Traefik container (backend/src/trust-proxy.ts).
+#   - The bare /ticket request (no trailing slash) is 301'd to /ticket/ by a
+#     redirectregex middleware, so both spellings land on the app.
+#
+# Server .env additions (see the "Production server" section of .env.example):
+#   TRAEFIK_NETWORK, TRAEFIK_ENTRYPOINT, TRAEFIK_TLS, TRAEFIK_CERT_RESOLVER,
+#   TRAEFIK_SCHEME, TRAEFIK_WEB_PATH — plus the subpath values
+#   API_PREFIX=/ticket-api, VITE_BASE_PATH=/ticket/,
+#   VITE_API_URL=/ticket-api/graphql, CORS_ORIGINS=https://<domain>,
+#   CORS_ALLOW_LOCALHOST=false. Do NOT set TRUST_PROXY (the overlay pins it).
+#
+# Deploy order — migrations are an explicit one-shot step (V5-2), and
+# ReferenceService seeds reference values on boot, which fails against an
+# unmigrated database:
+#   docker compose -f ... up -d postgres
+#   docker compose -f ... run --rm api npm run prisma:migrate
+#   (seed if needed — host-side, see docs/docs/operations/installation.md)
+#   docker compose -f ... up -d --build
+#
+# Requires Docker Compose v2.24+ (the !reset tag that drops the base file's
+# port mappings). The external network must already exist — Traefik's own
+# installation usually creates it; otherwise `docker network create <name>`.
+
+services:
+  postgres:
+    # Port hygiene: the overlay publishes nothing. Only the api container
+    # talks to Postgres, over the default network. !reset drops the base
+    # file's "${POSTGRES_PORT}:5432" mapping instead of appending to it.
+    ports: !reset []
+
+  api:
+    networks:
+      - default
+      - traefik
+    environment:
+      # Traefik connects from the docker network, not loopback. Trust exactly
+      # one hop so req.ip resolves to the real client from the
+      # X-Forwarded-For Traefik appends; rate limiting then buckets per
+      # client instead of per Traefik. Hard-pinned (not ${TRUST_PROXY:-1}):
+      # a `loopback` value from the base .env would silently break this.
+      TRUST_PROXY: "1"
+    labels:
+      traefik.enable: "true"
+      # The container sits on two networks; tell Traefik which one to use.
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      # No strip: the api expects the full prefix (Nest global prefix).
+      traefik.http.routers.itg-ticket-api.rule: "PathPrefix(`${API_PREFIX:?API_PREFIX is required for the Traefik overlay (e.g. /ticket-api)}`)"
+      traefik.http.routers.itg-ticket-api.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.itg-ticket-api.tls: "${TRAEFIK_TLS:-true}"
+      traefik.http.routers.itg-ticket-api.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:-}
+      traefik.http.services.itg-ticket-api.loadbalancer.server.port: "4000"
+
+  web:
+    networks:
+      - default
+      - traefik
+    ports: !reset []
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      # TRAEFIK_WEB_PATH is VITE_BASE_PATH WITHOUT the trailing slash, so the
+      # prefix also matches the bare /ticket request (redirected below).
+      # It must pair with VITE_BASE_PATH or the bundle's asset URLs 404.
+      traefik.http.routers.itg-ticket.rule: "PathPrefix(`${TRAEFIK_WEB_PATH:?TRAEFIK_WEB_PATH is required for the Traefik overlay (e.g. /ticket — VITE_BASE_PATH without the trailing slash)}`)"
+      traefik.http.routers.itg-ticket.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.itg-ticket.tls: "${TRAEFIK_TLS:-true}"
+      traefik.http.routers.itg-ticket.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:-}
+      # 301 the bare path to the trailing-slash spelling; only the exact
+      # bare match rewrites, every other request passes through untouched.
+      # TWO capture groups: $1 = host:port, $2 = the bare path. The
+      # replacement needs both — with a single-group regex, $2 expands to
+      # the empty string and /ticket is sent to the site root instead of
+      # /ticket/ (caught by the local Traefik simulation, TODO_V5 V5-1).
+      traefik.http.middlewares.itg-ticket-slash.redirectregex.regex: "^https?://([^/]+)(${TRAEFIK_WEB_PATH:?TRAEFIK_WEB_PATH is required for the Traefik overlay (e.g. /ticket — VITE_BASE_PATH without the trailing slash)})$"
+      traefik.http.middlewares.itg-ticket-slash.redirectregex.replacement: "${TRAEFIK_SCHEME:-https}://$1$2/"
+      traefik.http.middlewares.itg-ticket-slash.redirectregex.permanent: "true"
+      traefik.http.routers.itg-ticket.middlewares: itg-ticket-slash
+      traefik.http.services.itg-ticket.loadbalancer.server.port: "80"
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:?TRAEFIK_NETWORK is required for the Traefik overlay — the external network name Traefik listens on (docker network ls; create it with docker network create if Traefik did not)}

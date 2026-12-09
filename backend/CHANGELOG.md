@@ -6,6 +6,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.20] - 2026-12-09
+
+### Added
+- **The auth payload now carries the server-computed effective permissions.**
+  `login`, `register` and `me` return `permissions: [String!]!` — the role
+  baseline plus explicit per-user grants, from
+  `PermissionsService.getEffectivePermissions`. Purpose: the frontend gates
+  navigation and bootstrap fetches on the server's own answer instead of
+  mirroring the role matrix client-side (where per-user grants would be
+  invisible and the copy could drift). Enforcement is unchanged — the
+  guards still check permissions on every operation server-side.
+
 ## [2.0.0-dev.19] - 2026-12-09
 
 ### Documentation

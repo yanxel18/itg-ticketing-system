@@ -2,6 +2,7 @@
 const bundle = {
   signIn: 'Sign In',
   signingIn: 'Signing in…',
+  restoring: 'Restoring your session…',
   usernameLabel: 'Username',
   usernamePlaceholder: 'e.g. ad0000001',
   passwordPlaceholder: '••••••••',

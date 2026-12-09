@@ -17,6 +17,7 @@ import AnalyticsView from './components/analytics/AnalyticsView';
 import ChangelogView from './components/changelog/ChangelogView';
 import ToastContainer from './components/common/ToastContainer';
 import LoginScreen from './components/common/LoginScreen';
+import LogoMark from './components/common/Logo';
 import TopProgress from './components/common/TopProgress';
 import { SkeletonKpiRow } from './components/common/Skeleton';
 
@@ -42,6 +43,10 @@ export default function App() {
   const ticketsLoading = useTicketStore((s) => s.ticketsLoading);
   // Auth wall (v2 #12): the workspace only renders for authenticated sessions.
   const connected = useTicketStore((s) => s.apiConnected());
+  // Refresh-flash fix: at startup the store holds the seed demo user, whose
+  // missing permissions list would gate nothing — so the workspace stays
+  // hidden until `login`/`me` establishes who this session actually is.
+  const sessionReady = useTicketStore((s) => s.sessionReady);
 
   // Live SLA countdown: tick every 60s
   useEffect(() => {
@@ -73,6 +78,20 @@ export default function App() {
         <LoginScreen />
         <ToastContainer />
       </>
+    );
+  }
+
+  // Connected but identity not yet confirmed (page refresh, `me` in flight):
+  // render nothing but a neutral restoring screen. Showing the workspace
+  // now would flash the demo user's full menu and seed tickets before the
+  // real permissions arrive.
+  if (!sessionReady) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-100">
+        <LogoMark size={40} />
+        <p className="text-xs text-slate-500">{t('login.restoring')}</p>
+        <TopProgress />
+      </div>
     );
   }
 

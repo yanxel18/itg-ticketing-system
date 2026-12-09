@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.30',
+    date: '2026-12-09',
+    title: 'Refresh flash fixed',
+    items: [
+      { type: 'fixed', text: 'Refreshing the page no longer flashes the full menu and ticket list before hiding what your account cannot access — a short "Restoring your session" screen now covers the moment before your permissions are confirmed, so you only ever see what you are entitled to.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.29',
     date: '2026-12-09',
     title: 'Username sign-in',

@@ -114,6 +114,13 @@ surfaces and the GraphQL `login` mutation (breaking schema change; email stays
 the contact field everywhere else). Changelogs FE 2.0.0-dev.29 / BE
 2.0.0-dev.21. See Task Log.
 
+**Ad-hoc (2026-12-09): refresh flash — FIXED.** A refresh briefly showed the
+demo state (full menu + seed tickets) before the real permissions arrived;
+the workspace now stays behind a "Restoring your session…" screen until
+`login`/`me` confirms the session, and an unverifiable session returns to the
+login screen instead of falling through to demo data. FE 2.0.0-dev.30.
+See Task Log.
+
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
 ⭐ **#V4-1 No raw SQL in Prisma: DONE** · ⭐ **#V4-2 Japanese UI layout audit: DONE** ·
@@ -234,6 +241,42 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-09 — Refresh flash: workspace hidden until the session is verified ✅
+- **Reported:** on page refresh, all menus + ticket info appeared for a
+  millisecond, then the unpermitted parts were hidden. The user's framing
+  ("getting it then hiding on the front end?") was right to challenge — the
+  real mechanism was simpler: **the store is recreated with the seed demo
+  state on every reload** (`currentUser = CURRENT_USER`, no `permissions`
+  list; `tickets = SEED_TICKETS`), and the persisted token made
+  `apiConnected()` true, so the workspace rendered immediately. The sidebar
+  gate saw `permissions === undefined` → demo mode → gated nothing; ~300ms
+  later `bootstrap`'s `me` landed and the admin items vanished.
+- **Fix:** new store flag `sessionReady` (false at init, false after logout).
+  `login` sets it with the login payload (which already carries the profile +
+  permissions); `bootstrap` sets it only after `me` resolves. `App.tsx`
+  renders a neutral "Restoring your session…" screen (LogoMark + `TopProgress`
+  + `login.restoring`, EN/JA) while connected but not ready — no menu, no
+  data, nothing to un-see.
+- **Hardened the failure path while there:** `bootstrap` now separates
+  identity from data. If `apiMe` throws (expired token, API down) the token
+  is cleared and the user lands on the login screen with a
+  "Session could not be restored" toast — previously the catch wrapped the
+  whole `Promise.all`, so an unverifiable session fell through to the demo
+  state with a generic toast (the flash, but permanent). Data-fetch failures
+  still toast without signing anyone out.
+- **Tests:** 3 new specs (unready while `me` in flight; sign-out on
+  unverifiable session; login marks ready immediately) + a `beforeEach`
+  singleton reset — the first run of the new specs failed on leaked
+  `sessionReady: true` from a previous test, which is exactly what the reset
+  is for. Frontend **202/202**, `tsc -b` + `vite build` clean.
+- **Verified live:** with every GraphQL response delayed 3s, a requester
+  refresh shows ONLY the restoring screen mid-flight (0 nav buttons, 0 ticket
+  rows, no admin-module text) and settles on exactly the 6 permitted modules
+  with no error toasts — ALL PASS (temporary requester account deleted
+  after; the seeded requester roster no longer exists post data-wipe, and
+  the user's own `jt123456` account was deliberately not touched).
+- Changelog: frontend `2.0.0-dev.30` + in-app `changelog.ts`.
 
 ### 2026-12-09 — Username sign-in (replaces email) ✅
 - **User request:** "change the login to username instead of email." Every

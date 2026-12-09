@@ -48,6 +48,14 @@ interface TicketState {
   agents: UserProfile[];
   users: ManagedUser[];
   currentUser: UserProfile;
+  /**
+   * True once the session identity is known — either `login` returned the
+   * profile or `bootstrap`'s `me` resolved. Until then the workspace must
+   * not render: `currentUser` is the seed demo user at startup, whose
+   * missing `permissions` list means "gate nothing", which used to flash
+   * every menu and the seed tickets on page refresh before `me` landed.
+   */
+  sessionReady: boolean;
   macros: ResponseMacro[];
   routingRules: RoutingRule[];
   toasts: Toast[];
@@ -286,6 +294,7 @@ export const useTicketStore = create<TicketState>()(
     agents: AGENTS,
     users: [],
     currentUser: CURRENT_USER,
+    sessionReady: false,
     macros: SEED_MACROS,
     routingRules: SEED_ROUTING_RULES,
     smtpSettings: null,
@@ -1085,14 +1094,32 @@ export const useTicketStore = create<TicketState>()(
 
     bootstrap: async () => {
       if (!get().apiConnected()) return;
+      // Phase 1 — identity. Until `me` resolves the store still holds the
+      // seed demo user, so the workspace must not render (App gates on
+      // `sessionReady`). If the session cannot be verified at all (expired
+      // token, API unreachable), fall back to the login screen instead of
+      // rendering an unverified workspace.
+      let me;
       try {
-        const me = await api.apiMe();
-        if (me && get().apiConnected()) get().setCurrentUser(me); // guard mid-flight logout
-        // Permission-scoped fetches: skip the ones this session's
-        // server-computed effective permissions (PR #38) do not allow, so a
-        // requester's bootstrap cannot hard-fail on a 403 (routing.read is
-        // not in the REQUESTER baseline). Real transport errors still reject
-        // through the uncaught core fetches below and surface as a toast.
+        me = await api.apiMe();
+      } catch (err) {
+        api.apiLogout();
+        get().pushToast(
+          `Session could not be restored: ${err instanceof Error ? err.message : 'unknown error'}`,
+          'error',
+        );
+        return;
+      }
+      if (me && get().apiConnected()) get().setCurrentUser(me); // guard mid-flight logout
+      set((s) => { s.sessionReady = true; });
+      // Phase 2 — data. Permission-scoped fetches: skip the ones this
+      // session's server-computed effective permissions (PR #38) do not
+      // allow, so a requester's bootstrap cannot hard-fail on a 403
+      // (routing.read is not in the REQUESTER baseline). Real transport
+      // errors still reject through the uncaught core fetches and toast —
+      // but the session is already established, so this no longer signs
+      // anyone out.
+      try {
         const granted = get().currentUser.permissions ?? [];
         await Promise.all([
           get().refreshTickets(),
@@ -1100,10 +1127,10 @@ export const useTicketStore = create<TicketState>()(
           granted.includes('routing.read')
             ? get().refreshRoutingRules()
             : Promise.resolve(),
-          get().refreshAgents(),
           granted.includes('user.manage')
             ? get().refreshUsers().catch(() => undefined)
             : Promise.resolve(),
+          get().refreshAgents(),
           get().refreshReferenceValues().catch(() => undefined),
         ]);
       } catch (err) {
@@ -1117,7 +1144,10 @@ export const useTicketStore = create<TicketState>()(
     login: async (username, password) => {
       try {
         const user = await api.apiLogin(username, password);
-        set((s) => { s.currentUser = user; });
+        // The login payload already carries the profile and effective
+        // permissions, so the session is verified the moment it lands —
+        // no need to wait for bootstrap's `me` round-trip.
+        set((s) => { s.currentUser = user; s.sessionReady = true; });
         get().pushToast(i18n.t('store.signedInAs', { name: user.name }), 'success');
         await get().bootstrap();
       } catch (err) {
@@ -1134,6 +1164,7 @@ export const useTicketStore = create<TicketState>()(
       // Auth wall (v2 #12): wipe session data so nothing remains on screen
       // after signing out — the app returns to the login screen empty.
       set((s) => {
+        s.sessionReady = false;
         s.tickets = [];
         s.agents = [];
         s.users = [];

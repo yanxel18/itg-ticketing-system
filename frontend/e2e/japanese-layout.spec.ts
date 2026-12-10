@@ -212,10 +212,19 @@ test.describe('Japanese layout audit', () => {
 
         // Same guard as the chrome check: a screen that failed to render would
         // otherwise "pass" by offering nothing to overflow.
-        expect(
-          await page.locator('main *').count(),
-          `nothing rendered under main on ${screen.file}`,
-        ).toBeGreaterThan(10);
+        //
+        // Poll rather than read the count once. The analytics dashboard's data
+        // query can outlast the settle wait above on a cold cache, and a
+        // one-shot count then lands on the ~10-element loading placeholder
+        // (`RangeBar` + the loading/no-data box in `AnalyticsView`) and reports
+        // a false "nothing rendered". The poll still fails on a genuinely blank
+        // screen, so the guard's purpose is unchanged.
+        await expect
+          .poll(() => page.locator('main *').count(), {
+            timeout: 15_000,
+            message: `nothing rendered under main on ${screen.file}`,
+          })
+          .toBeGreaterThan(10);
 
         expect(
           await findOverflow(page, 'main *'),

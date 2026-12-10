@@ -6,6 +6,44 @@
 
 **➡️ Version 5 in progress — see [TODO_V5.md](./TODO_V5.md) for the v5 backlog (in-house pilot: Ubuntu deployment, data safety, onboarding) and the mandatory per-item workflow.**
 
+**🌙 v5 #V5-19 — Dark-mode hover states: DONE (2026-12-10).** The bug V5-14 filed against
+itself is fixed: in dark mode, hovering a sidebar item, a table row action or a secondary
+button painted a **near-white** surface under light text — on the account trigger the text
+was literally `rgb(241,245,249)` on `rgb(241,245,249)`. Root cause: the theme remap in
+`frontend/src/index.css` restates the neutral scale on CSS variables and wins for plain
+utilities by **source order**, but Tailwind emits its `:hover` utilities *after* the app's
+own rules and the built CSS carries **no `@layer` markers** (Tailwind 3 unwraps them), so
+every tie broke on order and Tailwind's light values won. **Fix:** the hover restatements
+move into their own block scoped to `.dark` — `.dark .hover\:bg-slate-100:hover` is
+specificity (0,3,0) against Tailwind's (0,2,0), so it wins **regardless of order**, with no
+`!important` and no dependence on Tailwind's emission sequence. The defect was worse than
+filed: the unscoped remap never worked in *either* theme (light hovers were Tailwind's raw
+values too — they only looked right because the two coincide in light), so **light mode is
+byte-identical after the fix**. Accent hovers are restated only where the *idle* state is
+remapped, so a hovered control cannot drop from a light idle colour to a dark accent.
+**Verified four ways:** the built CSS shows our rule emitted *first* (28 661) beating
+Tailwind's later one (31 690) on specificity — the decisive evidence, since order alone
+still favours Tailwind; a new **`e2e/dark-hover.spec.ts`** (20 tests = 10 utilities × 2
+themes, synthetic elements, no backend needed) all passing; a **teeth-check** that strips
+the `.dark ` prefix and reproduces the bug verbatim (`bg-slate-100` → `rgb(241,245,249)`,
+`text-indigo-600` → `rgb(79,70,229)`) while **both light assertions still pass**; and
+`tsc -b` + `vite build` clean with 204/205 unit tests (the one failure is the pre-existing
+environmental `schemaContract`). **Every `hover:` utility in `frontend/src` was swept** —
+36 usages across 15 files resolve to 13 distinct utilities, 11 remapped; the two left
+alone are `hover:bg-indigo-700` (its `bg-indigo-600` idle is not remapped either, and a
+primary button must not *lighten* on hover) and `hover:shadow-md` (not a colour).
+**Traps recorded in `TODO_V5.md`:** the Google Fonts `<link>` stalls the whole navigation on
+this desktop because the inline no-flash `<script>` sits *after* it and a classic script
+blocks the parser on preceding stylesheets — narrowing `waitUntil` to `domcontentloaded`
+changed nothing (~48 s *per test*); aborting the font hosts with `page.route` cut the suite
+to 2.8 min. Measuring the built CSS has three traps of its own: `indexOf` finds *our* rule
+(it is a substring), `\:` is an escaped colon **inside a class name** so counting `:` toward
+specificity makes the two look tied, and **the offsets are not stable** (they moved ~29
+bytes when changelog prose was reworded — Tailwind's content scanner reads every source
+file). And a build run *before* the last edit proves nothing: an unescaped apostrophe in the
+new changelog string broke the module graph and two unrelated-looking e2e failures were
+self-inflicted, not environmental. Frontend changelog 2.0.0-dev.37 + in-app entry.
+
 **👤 v5 #V5-14 — Header & account-menu overhaul: DONE (2026-12-10).** The pilot UI's
 demo-era chrome is gone. The sidebar avatar is now a real **account menu**
 (`components/layout/AccountMenu.tsx`): name + role on the trigger, **My Profile** and
@@ -31,7 +69,7 @@ backend, JA/EN parity green. **Found while building it, filed as V5-19:** every
 `index.css` wins by source order for plain utilities but **loses** to Tailwind's `:hover`
 utilities, which the build emits after it (measured: remap @28 151, Tailwind @31 343 in a
 35 041-byte CSS). Pre-existing and app-wide; the misleading comment that claimed the
-opposite is corrected. Frontend changelog 2.0.0-dev.36.
+opposite is corrected. **Fixed in V5-19 above.** Frontend changelog 2.0.0-dev.36.
 
 **🌍 v5 #V5-13 — Environment-completeness audit: DONE (2026-12-09).** Every deployment-specific value now comes from environment — the user's rule for the Ubuntu/Traefik pilot ("localhost, 127.0.0.1, ports, keys etc. should be on env — front end and backend"). A new **root `.env.example`** is the compose stack's interpolation source (Postgres credentials, `JWT_SECRET`, prefixes, CORS, `SMTP_ENC_KEY`, rate limits, ES node, `VITE_*` build args, nginx runtime vars, `WEB_PORT`), with `${VAR:?…}` **fail-fast** interpolation so `docker compose up` without a filled `.env` errors with instructions instead of booting on defaults. The **web image no longer bakes in paths**: `VITE_*` arrive as build args and runtime nginx vars render through an envsubst template (`frontend/nginx/default.conf.template`, replacing the static `frontend/nginx.conf`). Backend gained a **`CORS_ALLOW_LOCALHOST`** toggle (default `true`; `false` in production closes the localhost-origin exception) and `SMTP_ENC_KEY` documentation; the frontend dev proxy target moved to `VITE_DEV_PROXY_TARGET` (loadEnv-only, never bundled). New **guard specs on both sides** scan the sources for env reads and assert every key is declared in the matching `.env.example` — with teeth-checks so they cannot pass vacuously. Installation + configuration docs rewritten around the three-`.env`-files layout. **Verified:** backend `tsc --noEmit` clean + 282/282; frontend `tsc -b` clean + 205/205 + clean production build; both Docker images build; the compose stack comes up fully healthy; five runtime probes through nginx green (index 200, health reports DB up, login → token + 24 permissions, Bearer `me`, unauthenticated → 401). **Traps recorded in `TODO_V5.md`:** compose healthchecks must probe `127.0.0.1` not `localhost` (busybox wget resolves `::1` first; the API binds IPv4-only — the check failed 13× against a healthy app); a `${VAR:?message}` containing `: ` must be quoted in YAML; `POSTGRES_PASSWORD` applies only at first volume init; and the production image disables GraphQL introspection, so `schemaContract.spec.ts` must point at a dev backend. Changelogs FE 2.0.0-dev.31 / BE 2.0.0-dev.22.
 

@@ -5,6 +5,19 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.37] - 2026-12-10
+
+### Fixed
+- **Hover highlights in dark mode** (TODO_V5 #V5-19). Hovering a sidebar item, a
+  table row action or a secondary button painted a **near-white** background
+  while the text stayed light — on the account button the text was literally
+  invisible. The theme remap in `src/index.css` restates these hover colours
+  unscoped, but Tailwind emits its `:hover` utilities *after* the app's own
+  rules, so on an all-unlayered stylesheet Tailwind's light values won. The
+  restatements are now scoped to `.dark`, which wins on specificity instead of
+  source order. Light mode is unchanged — its hovers were already coming from
+  Tailwind and look the same.
+
 ## [2.0.0-dev.36] - 2026-12-10
 
 ### Changed

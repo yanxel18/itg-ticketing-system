@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.37',
+    date: '2026-12-10',
+    title: 'Dark mode hover highlights fixed',
+    items: [
+      { type: 'fixed', text: 'In dark mode, hovering a sidebar item, a table row action or a secondary button used to flash a near-white highlight that swallowed the light-coloured text — on the account button at the bottom of the sidebar it became invisible. Hover highlights now use the darker surface colour from the dark theme. Light mode is unchanged.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.36',
     date: '2026-12-10',
     title: 'Your avatar is now the account menu',

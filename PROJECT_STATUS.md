@@ -6,6 +6,26 @@
 
 **➡️ Version 5 in progress — see [TODO_V5.md](./TODO_V5.md) for the v5 backlog (in-house pilot: Ubuntu deployment, data safety, onboarding) and the mandatory per-item workflow.**
 
+**👤 v5 #V5-15 — Role-aware workspace controls: DONE (2026-12-10).** The UI now offers only
+what the backend will accept, gated on the session's server-computed effective permissions
+(the PR #38/#39 pattern, new `frontend/src/store/permissions.ts` helper — never a hardcoded
+role list). Requester kanban is read-only (move chevrons and quick-create rows hidden,
+cards still open the drawer); the drawer renders as a view (plain text + the queue's own
+status/priority badges instead of controls, tag/subtask/resolution editors hidden); the
+queue's bulk checkboxes and bulk tag/note inputs appear only when the session holds
+`ticket.update` / `comment.readInternal`; the internal-note tab and other agents' edit
+pencils are gone. **New Ticket stays for every role** — filing is `ticket.create`.
+Two things the ticket did not file, found while auditing and fixed: the backend read scope
+was filed-only (`requesterId = userId`), so tickets *assigned* to a requester were
+invisible to them — now filed **OR** assigned, AND-wrapped so it composes with the search
+filter — and `TICKET_INCLUDE` shipped every comment to every caller while the write path
+already blocked internal notes from non-`comment.readInternal` callers; ticket reads now
+filter comments by the caller's visibility. Verified: backend 315/315, frontend 209/209
+(schemaContract 5/5 against the live schema), new `e2e/role-aware-workspace.spec.ts` 5/5
+in a real browser (OR scope exercised live through the API with a temp ticket + temp
+requester, both cleaned up and the DB re-checked empty; read-only kanban/drawer; zero
+error toasts; admin controls unchanged). Changelogs BE 2.0.0-dev.29 / FE 2.0.0-dev.38.
+
 **🌙 v5 #V5-19 — Dark-mode hover states: DONE (2026-12-10).** The bug V5-14 filed against
 itself is fixed: in dark mode, hovering a sidebar item, a table row action or a secondary
 button painted a **near-white** surface under light text — on the account trigger the text

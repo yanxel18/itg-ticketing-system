@@ -48,6 +48,21 @@ export class TicketsService {
     private readonly analytics: AnalyticsService,
   ) {}
 
+  /**
+   * Ticket include with comments filtered by the *caller's* visibility.
+   * Internal notes are service-desk coordination material: the write path
+   * already rejects them from callers without `comment.readInternal`
+   * (`addComment`), but the read path used to ship every comment to everyone,
+   * leaking what the UI is told to withhold. TODO_V5 #V5-15.
+   */
+  private includeFor(canSeeInternal: boolean): Prisma.TicketInclude {
+    if (canSeeInternal) return TICKET_INCLUDE;
+    return {
+      ...TICKET_INCLUDE,
+      comments: { ...TICKET_INCLUDE.comments, where: { visibility: 'PUBLIC' } },
+    };
+  }
+
   private buildWhere(filters: TicketFilters): Prisma.TicketWhereInput {
     const where: Prisma.TicketWhereInput = {};
     if (filters.status) where.status = filters.status as any;
@@ -69,32 +84,36 @@ export class TicketsService {
 
   async findAll(filters: TicketFilters, userId: string) {
     const where = this.buildWhere(filters);
-    // Requesters only see their own tickets
-    const canSeeAll = await this.permissions.hasPermission(
-      userId,
-      PERMISSIONS.TICKET_ASSIGN,
-    );
+    const [canSeeAll, canSeeInternal] = await Promise.all([
+      this.permissions.hasPermission(userId, PERMISSIONS.TICKET_ASSIGN),
+      this.permissions.hasPermission(userId, PERMISSIONS.COMMENT_READ_INTERNAL),
+    ]);
     if (!canSeeAll) {
-      where.requesterId = userId;
+      // "Tickets related to my account" = filed by me OR assigned to me
+      // (TODO_V5 #V5-15). AND-wrapped so it composes with buildWhere's
+      // search OR instead of overwriting it.
+      const prior = Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : [];
+      where.AND = [...prior, { OR: [{ requesterId: userId }, { assigneeId: userId }] }];
     }
     return this.prisma.ticket.findMany({
       where,
-      include: TICKET_INCLUDE,
+      include: this.includeFor(canSeeInternal),
       orderBy: { createdAt: 'desc' },
     });
   }
 
   async findOne(id: string, userId: string) {
+    const [canSeeAll, canSeeInternal] = await Promise.all([
+      this.permissions.hasPermission(userId, PERMISSIONS.TICKET_ASSIGN),
+      this.permissions.hasPermission(userId, PERMISSIONS.COMMENT_READ_INTERNAL),
+    ]);
     const ticket = await this.prisma.ticket.findUnique({
       where: { id },
-      include: TICKET_INCLUDE,
+      include: this.includeFor(canSeeInternal),
     });
     if (!ticket) localizedNotFound('TICKET_NOT_FOUND', { id });
-    const canSeeAll = await this.permissions.hasPermission(
-      userId,
-      PERMISSIONS.TICKET_ASSIGN,
-    );
-    if (!canSeeAll && ticket.requesterId !== userId) {
+    // Same relation as findAll's scope: filed by me OR assigned to me.
+    if (!canSeeAll && ticket.requesterId !== userId && ticket.assigneeId !== userId) {
       localizedForbidden('OWN_TICKETS_ONLY');
     }
     return ticket;
@@ -175,10 +194,17 @@ export class TicketsService {
       }
     }
 
+    // The actor may hold ticket.update without comment.readInternal (a
+    // per-user grant), so the returned payload is filtered the same way the
+    // read paths are. TODO_V5 #V5-15.
+    const canSeeInternal = await this.permissions.hasPermission(
+      actorId,
+      PERMISSIONS.COMMENT_READ_INTERNAL,
+    );
     const ticket = await this.prisma.ticket.update({
       where: { id },
       data: patch,
-      include: TICKET_INCLUDE,
+      include: this.includeFor(canSeeInternal),
     });
     if (changes.length > 0) {
       await this.log(id, actorId, changes.join(', '));

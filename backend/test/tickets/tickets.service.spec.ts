@@ -4,6 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { TicketsService } from '../../src/tickets/tickets.service';
+import { PERMISSIONS } from '../../src/permissions/permission-keys';
 import { createPrismaMock } from '../helpers';
 
 describe('TicketsService', () => {
@@ -43,12 +44,46 @@ describe('TicketsService', () => {
       expect(where.requesterId).toBeUndefined();
     });
 
-    it('requesters are scoped to their own tickets', async () => {
+    it('requesters are scoped to tickets filed by or assigned to them', async () => {
       permissions.hasPermission.mockResolvedValue(false);
       prisma.ticket.findMany.mockResolvedValue([]);
       await service.findAll({}, 'req-1');
       const where = prisma.ticket.findMany.mock.calls[0][0].where;
-      expect(where.requesterId).toBe('req-1');
+      // V5-15: "related to my account" = filed OR assigned, AND-wrapped so a
+      // search OR (buildWhere) cannot collide with the scope.
+      expect(where.requesterId).toBeUndefined();
+      expect(where.AND).toEqual([{ OR: [{ requesterId: 'req-1' }, { assigneeId: 'req-1' }] }]);
+    });
+
+    it('requester scope composes with the search filter instead of replacing it', async () => {
+      permissions.hasPermission.mockResolvedValue(false);
+      prisma.ticket.findMany.mockResolvedValue([]);
+      await service.findAll({ search: 'printer' }, 'req-1');
+      const where = prisma.ticket.findMany.mock.calls[0][0].where;
+      expect(where.OR).toHaveLength(3); // buildWhere's search clauses
+      expect(where.AND).toHaveLength(1); // plus the access scope
+    });
+
+    it('hides internal comments from callers without comment.readInternal', async () => {
+      permissions.hasPermission.mockImplementation(
+        async (_userId: string, key: string) => key === PERMISSIONS.TICKET_ASSIGN,
+      );
+      prisma.ticket.findMany.mockResolvedValue([]);
+      await service.findAll({}, 'req-1');
+      const include = prisma.ticket.findMany.mock.calls[0][0].include;
+      expect(include.comments.where).toEqual({ visibility: 'PUBLIC' });
+    });
+
+    it('ships internal comments to callers with comment.readInternal', async () => {
+      permissions.hasPermission.mockImplementation(
+        async (_userId: string, key: string) =>
+          key === PERMISSIONS.TICKET_ASSIGN ||
+          key === PERMISSIONS.COMMENT_READ_INTERNAL,
+      );
+      prisma.ticket.findMany.mockResolvedValue([]);
+      await service.findAll({}, 'agent-1');
+      const include = prisma.ticket.findMany.mock.calls[0][0].include;
+      expect(include.comments.where).toBeUndefined();
     });
 
     it('builds filters for status, search and tag', async () => {
@@ -86,6 +121,16 @@ describe('TicketsService', () => {
 
     it('returns ticket for owner', async () => {
       const ticket = { id: 't1', requesterId: 'u1' };
+      prisma.ticket.findUnique.mockResolvedValue(ticket);
+      permissions.hasPermission.mockResolvedValue(false);
+      await expect(service.findOne('t1', 'u1')).resolves.toBe(ticket);
+    });
+
+    it('returns ticket when the requester is the assignee', async () => {
+      // V5-15: the read scope is filed OR assigned, so findOne must honour
+      // the assigned half too — otherwise a card in the requester's scoped
+      // kanban would 403 when opened.
+      const ticket = { id: 't1', requesterId: 'other', assigneeId: 'u1' };
       prisma.ticket.findUnique.mockResolvedValue(ticket);
       permissions.hasPermission.mockResolvedValue(false);
       await expect(service.findOne('t1', 'u1')).resolves.toBe(ticket);
@@ -179,6 +224,19 @@ describe('TicketsService', () => {
       prisma.ticket.update.mockResolvedValue({ id: 't1' });
       await service.update('t1', { status: 'OPEN' }, 'agent-1');
       expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('filters internal comments from the returned ticket when the actor lacks comment.readInternal', async () => {
+      // A per-user grant can give ticket.update without comment.readInternal;
+      // the mutation response must not leak the notes through the back door.
+      prisma.ticket.findUnique.mockResolvedValue({ id: 't1', status: 'OPEN' });
+      prisma.ticket.update.mockResolvedValue({ id: 't1' });
+      permissions.hasPermission.mockImplementation(
+        async (_userId: string, key: string) => key !== PERMISSIONS.COMMENT_READ_INTERNAL,
+      );
+      await service.update('t1', { status: 'IN_PROGRESS' }, 'agent-1');
+      const include = prisma.ticket.update.mock.calls[0][0].include;
+      expect(include.comments.where).toEqual({ visibility: 'PUBLIC' });
     });
   });
 

@@ -6,7 +6,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { JwtModule, JwtModuleOptions } from '@nestjs/jwt';
+import { JwtModule, JwtModuleOptions, JwtService } from '@nestjs/jwt';
 import { TerminusModule } from '@nestjs/terminus';
 
 import { HealthController } from './health.controller';
@@ -23,6 +23,8 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { ReferenceModule } from './reference/reference.module';
 import { SearchModule } from './search/search.module';
 import { SettingsModule } from './settings/settings.module';
+import { RealtimeModule } from './realtime/realtime.module';
+import { buildGraphqlContext, createWsOnConnect } from './realtime/ws-auth';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './permissions/guards/permissions.guard';
 import { LocaleMiddleware } from './common/locale.middleware';
@@ -43,13 +45,23 @@ import { LocaleMiddleware } from './common/locale.middleware';
     }),
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService): ApolloDriverConfig => ({
+      inject: [ConfigService, JwtService],
+      useFactory: (config: ConfigService, jwtService: JwtService): ApolloDriverConfig => ({
         autoSchemaFile: true,
         sortSchema: true,
         // Subpath deployment (v2 #6): GraphQL lives under API_PREFIX when set.
         path: graphQlPath(normalizeApiPrefix(config.get<string>('API_PREFIX'))),
-        context: ({ req }: { req: any }) => ({ req }),
+        // One context factory serves both transports; it branches on the
+        // first argument (see buildGraphqlContext). TODO_V6 #V6-1.
+        context: buildGraphqlContext,
+        // Setting `subscriptions` makes the Apollo driver start a graphql-ws
+        // server on the same path as the HTTP endpoint. `onConnect` rejects an
+        // unauthenticated socket before it is acknowledged (close 4403).
+        subscriptions: {
+          'graphql-ws': {
+            onConnect: createWsOnConnect(jwtService),
+          },
+        },
         buildSchemaOptions: { dateScalarMode: 'isoDate' },
       }),
     }),
@@ -67,6 +79,7 @@ import { LocaleMiddleware } from './common/locale.middleware';
     ReferenceModule,
     SearchModule,
     SettingsModule,
+    RealtimeModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

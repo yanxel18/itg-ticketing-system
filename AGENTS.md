@@ -122,6 +122,25 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
+**➡️ Phase: Version 6 — in progress (1/6).** Backlog and workflow: `TODO_V6.md`
+(2026-12-10). The system gains **real-time updates & dynamic sync** — the reported
+gap was that an agent's status change or reply never reached a requester's open
+window without a manual refresh. Owner-delegated architecture (constraint: "not
+heavy"): GraphQL subscriptions over WebSocket (`graphql-ws`) on the existing
+NestJS Apollo server, an in-process `EventBus` behind an interface (Redis swap
+seam for multi-instance, deferred V6-6), connection-registry presence later.
+**Kafka and Redis rejected** for the single-container pilot — rationale recorded
+in `TODO_V6.md`. **V6-1 real-time backbone DONE (2026-12-10):** `ticketEvents`
+subscription with three scoping gates (JWT-verified WS handshake → close 4403
+before ack; `ticket.read` via the existing guards; per-row visibility from
+effective permissions — filed-OR-assigned scope, internal comments withheld
+without `comment.readInternal`), a 10-event catalog emitted fire-and-forget
+from `TicketsService`, and one context factory serving both transports.
+Verified: backend 388/388, real-socket e2e 5/5, runtime probe against the
+live backend 12/12. **No frontend consumption yet** — V6-2 (live ticket sync,
+the reported gap), V6-3 (notifications), V6-4 (presence), V6-5 (reconnect).
+See Task Log.
+
 **➡️ Phase: Version 5 — in progress (12/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
@@ -346,6 +365,78 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V6 #V6-1: real-time backbone (GraphQL WS subscriptions) ✅
+- **What:** the system can push changes to signed-in clients. New
+  `backend/src/realtime/` module — `event-bus.ts` (abstract `EventBus`
+  contract used as the DI token + `InProcessEventBus`, the deliberate Redis
+  swap seam for V6-6), `ws-auth.ts` (handshake JWT gate + the shared
+  transport-aware context factory), `ticket-scope.ts` (the pure visibility
+  rule), `event-stream.ts` (bus → async-iterable adapter with teardown),
+  `ticket-events.resolver.ts` (`ticketEvents`), `realtime.module.ts`.
+  `TicketsService` emits all ten catalog events fire-and-forget after every
+  mutation; `app.module.ts` starts the `graphql-ws` server on the GraphQL
+  path and registers `RealtimeModule`.
+- **The three scoping gates (the acceptance invariant):** (1) `onConnect`
+  verifies the session JWT from `connectionParams.authorization` (bare token
+  or `Bearer ` prefix) — a missing/invalid token closes with **4403 before
+  the ack**, so an unauthenticated socket never reaches a resolver; (2)
+  `ticketEvents` requires `ticket.read` through the *existing* global guards —
+  `buildGraphqlContext` re-exposes the WS connection's token in the exact
+  `{ req: { headers: { authorization } } }` shape `JwtAuthGuard`/
+  `PermissionsGuard` already read, so subscriptions ride the normal auth
+  stack with no subscription-specific guard logic; (3) per-row visibility —
+  `ticket.assign` holders see all ticket events, everyone else only tickets
+  they **filed or are assigned to** (the V5-15 scope), and internal-comment
+  events are withheld without `comment.readInternal`. Permissions are resolved
+  from effective grants **at subscribe time**, so a grant/role change takes
+  effect on the next event exactly as it would on the next queue refresh.
+- **Design decisions worth keeping:** the event payload is minimal
+  (`type`/`ticketId`/`ticketNumber`) — clients refetch the ticket rather than
+  trust a delta, so an event can never go stale and the schema stays stable.
+  Emission never breaks the write (same rule as ES indexing); one broken
+  subscriber can't break the publish or the write. Catalog deviations from
+  the ticket: `macro.applied` **dropped** (macros are CRUD-only here — no
+  server-side apply mutation — so applying one flows through
+  `ticket.updated`/`comment.added`) and `ticket.deleted` **added** (a deleted
+  ticket must leave every viewer's queue; V6-2 needs it). No replay by
+  design — reconnect reconciliation is a refetch (V6-5).
+- **Verified four ways:** backend `tsc --noEmit` clean + **388/388** (32
+  files); `src/realtime` coverage **100% statements/functions/lines, 98%
+  branches** (read per file, not in aggregate); real-socket e2e **5/5**
+  (4403 unauth, 4403 bad token, ack, requester isolation incl. internal-note
+  withholding, agent sees all); **runtime probe 12/12** against the live dev
+  backend — admin files nothing for the temp requester, the temp requester
+  receives its own `ticket.created` + public comment, receives **nothing** for
+  an admin-filed ticket or its status change, never receives the internal
+  note, admin receives all of them; unauthenticated and invalid-token
+  handshakes both close 4403; probe data (2 tickets + temp user) deleted and
+  re-verified gone. The global functions-coverage gate still fails on
+  pre-existing untested resolvers (reference/settings/health — V5-11
+  territory); `src/realtime` is not part of that gap.
+- **Traps (all cost real time):** (1) the subprotocol is
+  **`graphql-transport-ws`** — not the package name `graphql-ws`; without it
+  the server closes 4406 *before* `onConnect` runs, which reads like an auth
+  failure. (2) The operation message type is **`subscribe`** — `start` is the
+  legacy `subscriptions-transport-ws` type and is silently ignored (no frames,
+  no error). (3) `@nestjs/apollo`'s subscription service binds
+  `httpServer.on('upgrade')` with an **exact path match** — the WS endpoint is
+  the configured GraphQL path, which is why the subpath/Traefik layout needs
+  no extra routing. (4) The runtime probe initially hit a **stale pre-V6-1
+  backend** still running on :4000 (introspection showed
+  `subscriptionType: null`); killed and restarted it — a runtime probe
+  against a server you did not restart tests the last build, not your change
+  (same lesson as V5-5). (5) `vi.clearAllMocks()` clears calls but **not
+  implementations** — a throwing `mockImplementation` leaked into later tests;
+  use `mockImplementationOnce`. (6) `graphql-ws`/`ws` were already resolvable
+  via `@nestjs/graphql`'s dependency tree — no new direct dependency was
+  needed (verified with `npm ls` before committing).
+- **Changelogs/docs:** BE **2.0.0-dev.33**; **no FE changelog entry** (zero
+  frontend change — consumption is V6-2); docs site **1.0.4** with the new
+  `api/realtime` page (sidebar-wired, position 5); `TODO_V6.md` V6-1 → ✅ +
+  Done block; `PROJECT_STATUS.md` V6 phase + V6-1 block.
+- **Next:** V6-2 live ticket sync — the frontend subscribes while signed in
+  and refreshes open surfaces per event (the owner's reported gap).
 
 ### 2026-12-10 — TODO_V5 #V5-17 (frontend half): grouped search-results UI ✅ (+ two backend fixes)
 - **What:** the header search box became the application's single search

@@ -38,7 +38,7 @@ const sidebars = {
       type: 'category',
       label: 'API',
       link: {type: 'doc', id: 'api/graphql'},
-      items: ['api/authentication', 'api/permissions', 'api/errors'],
+      items: ['api/authentication', 'api/permissions', 'api/errors', 'api/realtime'],
     },
     {
       type: 'category',

@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { TicketsService } from '../../src/tickets/tickets.service';
 import { PERMISSIONS } from '../../src/permissions/permission-keys';
+import { REALTIME_EVENTS } from '../../src/realtime/event-bus';
 import { createPrismaMock } from '../helpers';
 
 describe('TicketsService', () => {
@@ -22,6 +23,9 @@ describe('TicketsService', () => {
   const analytics = {
     invalidate: vi.fn(),
   };
+  const eventBus = {
+    publish: vi.fn(),
+  };
   let service: TicketsService;
 
   beforeEach(() => {
@@ -32,6 +36,7 @@ describe('TicketsService', () => {
       notifications as any,
       searchIndexer as any,
       analytics as any,
+      eventBus as any,
     );
   });
 
@@ -525,6 +530,48 @@ describe('TicketsService', () => {
         'agent-1',
       );
       expect(comment.visibility).toBe('INTERNAL');
+    });
+
+    it('a bus failure never fails the write that triggered the event', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({ id: 't1', ticketNumber: 'INC-1' });
+      prisma.comment.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'c1', ...data }),
+      );
+      prisma.auditLog.create.mockResolvedValue({});
+      // Once: the throwing implementation would otherwise leak into later
+      // tests (clearAllMocks clears calls, not implementations).
+      eventBus.publish.mockImplementationOnce(() => {
+        throw new Error('bus down');
+      });
+      await expect(
+        service.addComment('t1', 'body', 'PUBLIC', 'u1'),
+      ).resolves.toMatchObject({ id: 'c1' });
+    });
+
+    it('addComment emits a comment.added event carrying the row scope', async () => {
+      prisma.ticket.findUnique.mockResolvedValue({
+        id: 't1',
+        ticketNumber: 'INC-1',
+        requesterId: 'r1',
+        assigneeId: 'a1',
+      });
+      permissions.hasPermission.mockResolvedValue(true);
+      prisma.comment.create.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'c1', ...data }),
+      );
+      prisma.auditLog.create.mockResolvedValue({});
+      await service.addComment('t1', 'body', 'INTERNAL', 'agent-1');
+      expect(eventBus.publish).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: REALTIME_EVENTS.COMMENT_ADDED,
+          ticketId: 't1',
+          ticketNumber: 'INC-1',
+          requesterId: 'r1',
+          assigneeId: 'a1',
+          isInternal: true,
+        }),
+        'ticket',
+      );
     });
 
     it('editComment allows owner', async () => {

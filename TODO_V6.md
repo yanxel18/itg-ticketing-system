@@ -91,7 +91,7 @@ query. Pinned by tests (requester vs agent vs admin), not by review alone.
 
 | # | Todo | Scope | Status |
 |---|------|-------|--------|
-| V6-1 | Real-time backbone (subscriptions + event bus) | `graphql-ws` + `ws` on the NestJS GraphQL server; JWT-authenticated WS connections; `EventBus` interface (in-process implementation first); domain events emitted from services; subscription resolvers scoped by permission **and** row visibility. | ⬜ Open |
+| V6-1 | Real-time backbone (subscriptions + event bus) | `graphql-ws` + `ws` on the NestJS GraphQL server; JWT-authenticated WS connections; `EventBus` interface (in-process implementation first); domain events emitted from services; subscription resolvers scoped by permission **and** row visibility. | ✅ Done (2026-12-10) |
 | V6-2 | Live ticket sync (the reported gap) | Events targeting a ticket the user has open or is viewing auto-refresh the surface: drawer (comments/status/resolution), queue rows, kanban cards, KPI bar — targeted refetch, never a full reload. Two-browser e2e: agent replies / changes status → the requester sees it **without refreshing**. | ⬜ Open |
 | V6-3 | In-app notifications (toast + bell) | Events targeting an online user pop a toast immediately and accumulate in a notification bell (unread badge, panel, mark-as-read); notifications persist server-side (new table) so missed ones surface at next login. The email outbox stays as-is (email ≠ in-app). Browser-push outside the app is out of pilot scope. | ⬜ Open |
 | V6-4 | Presence (who is online) | In-process WS connection registry; online indicators in User Management and assignee pickers; heartbeat cleanup; admin-facing "N agents online" summary. Redis-backed registry deferred to V6-6. | ⬜ Open |
@@ -100,7 +100,7 @@ query. Pinned by tests (requester vs agent vs admin), not by review alone.
 
 ## Task details
 
-### V6-1 — Real-time backbone ⬜
+### V6-1 — Real-time backbone ✅ (done 2026-12-10)
 
 **Why:** nothing can be live until events exist and reach the right sockets.
 This is the seam everything else hangs on.
@@ -129,6 +129,32 @@ This is the seam everything else hangs on.
 events it is allowed to see — pinned by tests for requester vs agent vs admin
 (including the internal-comment rule and the filed-OR-assigned row scope); an
 unauthenticated handshake is rejected; unit + e2e green.
+
+**Done (2026-12-10).** New `backend/src/realtime/` module: `EventBus`
+abstract contract + in-process implementation (Redis swap seam for V6-6),
+the 10-event catalog (`macro.applied` dropped — macros are CRUD-only here;
+`ticket.deleted` added — deletion must leave every viewer's queue), the
+`ticketEvents` subscription, and `ws-auth.ts` (handshake JWT verification →
+close **4403** before ack, plus one context factory shared by the HTTP and WS
+transports that re-exposes the WS token in the shape the existing guards
+read). `TicketsService` emits fire-and-forget after every mutation; a bus
+failure never fails the write. The WS server rides the GraphQL path (exact-
+path upgrade match, Traefik-safe), so subpath routing needs no change.
+
+*Verified:* backend **388/388** (`tsc --noEmit` clean); `src/realtime` at
+100% statements/functions/lines (98% branches); real-socket e2e **5/5**
+(4403 unauth, 4403 bad token, ack, requester isolation incl. internal-note
+withholding, agent sees all); **runtime probe 12/12** against the live dev
+backend (scoped delivery per role, internal withheld, public delivered,
+cleanup verified). Docs: `api/realtime` page + docs changelog 1.0.4; BE
+changelog 2.0.0-dev.33. No frontend change — consumption is V6-2.
+
+*Traps recorded:* the subprotocol is `graphql-transport-ws` (not the package
+name) and the operation message type is `subscribe` (not `start`, the legacy
+transport's); `graphql-ws`/`ws` arrive via `@nestjs/graphql`'s dependency
+tree — no new direct dependency was needed. The global functions-coverage
+gate still fails on pre-existing untested resolvers (V5-11 territory), not
+on this change.
 
 ### V6-2 — Live ticket sync ⬜
 

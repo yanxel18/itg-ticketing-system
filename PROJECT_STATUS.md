@@ -6,6 +6,27 @@
 
 **➡️ Version 5 in progress — see [TODO_V5.md](./TODO_V5.md) for the v5 backlog (in-house pilot: Ubuntu deployment, data safety, onboarding) and the mandatory per-item workflow.**
 
+**➡️ Version 6 in progress — see [TODO_V6.md](./TODO_V6.md) for the v6 backlog (real-time updates & dynamic sync: subscriptions, live ticket sync, in-app notifications, presence, resilience) and the mandatory per-item workflow.**
+
+**📡 v6 #V6-1 — Real-time backbone: DONE (2026-12-10).** The system can now push changes to
+signed-in clients. The NestJS GraphQL server also serves a `graphql-ws` WebSocket server on
+the **same path** as the HTTP endpoint (subpath/Traefik routing needs no change); new
+`backend/src/realtime/` module with an `EventBus` abstract contract + in-process
+implementation (the Redis swap seam for V6-6), a 10-event catalog emitted fire-and-forget
+from `TicketsService` (a bus failure never fails the write), and the `ticketEvents`
+subscription. Three scoping gates: JWT verified at handshake (unauthenticated socket →
+close **4403** before ack), `ticket.read` enforced by the existing guards, and per-row
+visibility resolved from the caller's effective permissions at subscribe time — `ticket.assign`
+holders see all events, everyone else only tickets they filed **or** are assigned to, and
+internal-comment events are withheld without `comment.readInternal`. The payload is minimal
+(`type`/`ticketId`/`ticketNumber`) — clients refetch rather than trust deltas. One context
+factory now serves both transports. Verified: backend **388/388** (`tsc --noEmit` clean),
+`src/realtime` 100% statements/functions/lines (98% branches), real-socket e2e **5/5**,
+runtime probe against the live backend **12/12** (per-role scoped delivery, internal
+withheld, public delivered, probe data cleaned up). Docs: new `api/realtime` page (docs
+changelog 1.0.4); BE changelog 2.0.0-dev.33. **No frontend change yet** — live in-app
+refresh is V6-2, notifications V6-3.
+
 **📐 v5 #V5-18 — Org-wide SLA at-risk horizon: DONE (2026-12-10).** The horizon is no
 longer a per-browser number any user could edit inline on the KPI bar: it is now a
 server-persisted org-wide policy — a `SystemSettings` singleton (`system_settings`, fixed

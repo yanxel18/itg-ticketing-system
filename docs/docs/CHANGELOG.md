@@ -8,6 +8,19 @@ _Relative links to those files are deliberately avoided: this page is served fro
 the site root (`routeBasePath: '/'`), where the repository's folder layout does
 not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
+## 1.0.4 — Real-time subscriptions (2026-12-10)
+
+### Added
+
+- **`api/realtime`** — new page documenting the real-time backbone
+  (TODO_V6 #V6-1): the `graphql-ws` transport on the GraphQL path, JWT
+  handshake authentication (4403 on rejection), the `ticketEvents` stream and
+  its minimal payload, the ten-event catalog, and the three scoping gates
+  (handshake auth, `ticket.read` operation guard, per-row visibility with the
+  internal-comment rule). Also records what is *not* shipped yet (no frontend
+  consumption until #V6-2/#V6-3), the no-replay property, the single-instance
+  bus with its Redis swap seam, and Traefik verification steps.
+
 ## 1.0.3 — Grouped search results (2026-12-10)
 
 ### Changed

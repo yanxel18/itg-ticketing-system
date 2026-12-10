@@ -12,7 +12,20 @@ import { PERMISSIONS } from '../permissions/permission-keys';
 import { NotificationsService, NOTIFY_STATUSES } from '../notifications/notifications.service';
 import { SearchIndexerService } from '../search/search-indexer.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import {
+  EventBus,
+  REALTIME_EVENTS,
+  RealtimeEvent,
+  RealtimeEventType,
+} from '../realtime/event-bus';
 import { localizedForbidden, localizedNotFound } from '../common/localized-errors';
+
+/** Order-insensitive comparison of two tag lists (for change detection). */
+function sameStringSet(a?: string[] | null, b?: string[] | null): boolean {
+  const sa = [...(a ?? [])].sort();
+  const sb = [...(b ?? [])].sort();
+  return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
+}
 
 export const TICKET_INCLUDE = {
   requester: true,
@@ -46,6 +59,7 @@ export class TicketsService {
     private readonly notifications: NotificationsService,
     private readonly searchIndexer: SearchIndexerService,
     private readonly analytics: AnalyticsService,
+    private readonly eventBus: EventBus,
   ) {}
 
   /**
@@ -158,6 +172,13 @@ export class TicketsService {
     this.notifyTicketCreated(ticket);
     this.reindexTicket(ticket.id); // best-effort ES sync (V3-5)
     this.analytics.invalidate(); // V3-7
+    this.emitTicketEvent({
+      type: REALTIME_EVENTS.TICKET_CREATED,
+      ticketId: ticket.id,
+      ticketNumber: ticket.ticketNumber,
+      requesterId: ticket.requesterId,
+      assigneeId: ticket.assigneeId,
+    });
     return ticket;
   }
 
@@ -212,6 +233,24 @@ export class TicketsService {
     this.notifyTicketUpdated(existing, ticket);
     this.reindexTicket(id); // best-effort ES sync (V3-5)
     this.analytics.invalidate(); // V3-7: aggregates are cached per range
+    // The client refetches the whole ticket on any of these, so the type only
+    // tunes the toast it shows; status/assignment are the ones worth naming.
+    let eventType: RealtimeEventType = REALTIME_EVENTS.TICKET_UPDATED;
+    const statusChanged = !!data.status && data.status !== existing.status;
+    const assigneeChanged =
+      data.assigneeId !== undefined && data.assigneeId !== existing.assigneeId;
+    const tagsChanged =
+      data.tags !== undefined && !sameStringSet(data.tags, existing.tags);
+    if (statusChanged) eventType = REALTIME_EVENTS.TICKET_STATUS_CHANGED;
+    else if (assigneeChanged) eventType = REALTIME_EVENTS.TICKET_ASSIGNED;
+    else if (tagsChanged) eventType = REALTIME_EVENTS.TAGS_CHANGED;
+    this.emitTicketEvent({
+      type: eventType,
+      ticketId: ticket.id,
+      ticketNumber: ticket.ticketNumber,
+      requesterId: ticket.requesterId,
+      assigneeId: ticket.assigneeId,
+    });
     return ticket;
   }
 
@@ -221,6 +260,13 @@ export class TicketsService {
     await this.prisma.ticket.delete({ where: { id } });
     this.unindexTicket(id);
     this.analytics.invalidate();
+    this.emitTicketEvent({
+      type: REALTIME_EVENTS.TICKET_DELETED,
+      ticketId: existing.id,
+      ticketNumber: existing.ticketNumber,
+      requesterId: existing.requesterId,
+      assigneeId: existing.assigneeId,
+    });
     return true;
   }
 
@@ -232,6 +278,23 @@ export class TicketsService {
   /** Fire-and-forget ES reindex of one ticket; never breaks the write path. */
   private reindexTicket(ticketId: string): void {
     void this.searchIndexer.indexTicket(ticketId).catch(() => undefined);
+  }
+
+  // ---- Real-time events (TODO_V6 #V6-1) ----
+
+  /**
+   * Publish a ticket event fire-and-forget. Never throws: a broken subscriber
+   * or bus must not fail the write that triggered it — the same rule the
+   * best-effort ES sync and email notifications follow.
+   */
+  private emitTicketEvent(event: RealtimeEvent): void {
+    try {
+      this.eventBus.publish(event, 'ticket');
+    } catch (err) {
+      this.logger.warn(
+        `Real-time emit failed for ${event.type}: ${(err as Error).message}`,
+      );
+    }
   }
 
   // ---- Email notifications (v2 #9) ----
@@ -353,12 +416,23 @@ export class TicketsService {
       include: { author: true },
     });
     await this.log(ticketId, authorId, 'Added comment');
+    this.emitTicketEvent({
+      type: REALTIME_EVENTS.COMMENT_ADDED,
+      ticketId,
+      ticketNumber: ticket.ticketNumber,
+      requesterId: ticket.requesterId,
+      assigneeId: ticket.assigneeId,
+      isInternal: visibility === 'INTERNAL',
+    });
     return comment;
   }
 
   async editComment(commentId: string, body: string, userId: string) {
+    // `include: { ticket: true }` carries the row scope for the event, so the
+    // emit needs no second round-trip (the ticket FK is always present).
     const comment = await this.prisma.comment.findUnique({
       where: { id: commentId },
+      include: { ticket: true },
     });
     if (!comment) localizedNotFound('COMMENT_NOT_FOUND', { id: commentId });
     const isOwner = comment.authorId === userId;
@@ -369,11 +443,20 @@ export class TicketsService {
     if (!isOwner && !canEditAny) {
       localizedForbidden('EDIT_OWN_COMMENTS_ONLY');
     }
-    return this.prisma.comment.update({
+    const updated = await this.prisma.comment.update({
       where: { id: commentId },
       data: { body, edited: true },
       include: { author: true },
     });
+    this.emitTicketEvent({
+      type: REALTIME_EVENTS.COMMENT_EDITED,
+      ticketId: comment.ticketId,
+      ticketNumber: comment.ticket?.ticketNumber,
+      requesterId: comment.ticket?.requesterId,
+      assigneeId: comment.ticket?.assigneeId,
+      isInternal: comment.visibility === 'INTERNAL',
+    });
+    return updated;
   }
 
   async deleteComment(commentId: string, userId: string) {
@@ -382,7 +465,22 @@ export class TicketsService {
       PERMISSIONS.COMMENT_DELETE_ANY,
     );
     if (!canDelete) localizedForbidden('CANNOT_DELETE_COMMENTS');
+    // Load the row scope before the delete removes the only pointer to it.
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+      include: { ticket: true },
+    });
     await this.prisma.comment.delete({ where: { id: commentId } });
+    if (comment) {
+      this.emitTicketEvent({
+        type: REALTIME_EVENTS.COMMENT_DELETED,
+        ticketId: comment.ticketId,
+        ticketNumber: comment.ticket?.ticketNumber,
+        requesterId: comment.ticket?.requesterId,
+        assigneeId: comment.ticket?.assigneeId,
+        isInternal: comment.visibility === 'INTERNAL',
+      });
+    }
     return true;
   }
 
@@ -398,12 +496,20 @@ export class TicketsService {
       include: { assignee: true },
     });
     await this.log(ticketId, actorId, `Added subtask: ${title}`);
+    this.emitTicketEvent({
+      type: REALTIME_EVENTS.SUBTASK_CHANGED,
+      ticketId,
+      ticketNumber: ticket.ticketNumber,
+      requesterId: ticket.requesterId,
+      assigneeId: ticket.assigneeId,
+    });
     return subtask;
   }
 
   async toggleSubtask(subtaskId: string, completed: boolean, actorId: string) {
     const subtask = await this.prisma.subtask.findUnique({
       where: { id: subtaskId },
+      include: { ticket: true },
     });
     if (!subtask) localizedNotFound('SUBTASK_NOT_FOUND', { id: subtaskId });
     const updated = await this.prisma.subtask.update({
@@ -416,11 +522,32 @@ export class TicketsService {
       actorId,
       `Subtask ${completed ? 'completed' : 'reopened'}: ${subtask.title}`,
     );
+    this.emitTicketEvent({
+      type: REALTIME_EVENTS.SUBTASK_CHANGED,
+      ticketId: subtask.ticketId,
+      ticketNumber: subtask.ticket?.ticketNumber,
+      requesterId: subtask.ticket?.requesterId,
+      assigneeId: subtask.ticket?.assigneeId,
+    });
     return updated;
   }
 
   async removeSubtask(subtaskId: string) {
+    // Load the row scope before the delete removes the only pointer to it.
+    const subtask = await this.prisma.subtask.findUnique({
+      where: { id: subtaskId },
+      include: { ticket: true },
+    });
     await this.prisma.subtask.delete({ where: { id: subtaskId } });
+    if (subtask) {
+      this.emitTicketEvent({
+        type: REALTIME_EVENTS.SUBTASK_CHANGED,
+        ticketId: subtask.ticketId,
+        ticketNumber: subtask.ticket?.ticketNumber,
+        requesterId: subtask.ticket?.requesterId,
+        assigneeId: subtask.ticket?.assigneeId,
+      });
+    }
     return true;
   }
 

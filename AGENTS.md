@@ -122,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (11/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (12/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-18 org-wide SLA horizon DONE (2026-12-10):** the at-risk
@@ -165,14 +165,23 @@ in the same task: the backend read scope was filed-only (now filed **OR** assign
 ticket reads leaked internal comments to callers without `comment.readInternal` (reads now
 filter by visibility). Verified: BE 315/315, FE 209/209, new e2e suite 5/5 in a real
 browser. See Task Log.
-**V5-17 search permission-scoping (backend) DONE (2026-12-09):** the security gate
-below is cleared — search hits are now filtered **inside the Elasticsearch query** by
-the caller's effective permissions via the `SEARCH_TYPE_PERMISSIONS` allow-list, so a
-requester can no longer surface user or audit records; three new doc loaders
-(teams / routing rules / reference values) joined the index and the vestigial
-`comment` type was removed. Proven live: one query returned `audit,routing,team,ticket,
-user` as admin vs `team,ticket` as a temporary requester. The frontend half (grouped
-results) stays open. See Task Log. **V5-5 pilot onboarding DONE-but-OPEN (2026-12-09):**
+**V5-17 universal access-scoped search DONE (backend 2026-12-09, frontend
+2026-12-10):** the security gate below is cleared — search hits are filtered
+**inside the Elasticsearch query** by the caller's effective permissions via the
+`SEARCH_TYPE_PERMISSIONS` allow-list, so a requester can no longer surface user
+or audit records; three new doc loaders (teams / routing rules / reference
+values) joined the index and the vestigial `comment` type was removed. The
+frontend half lands the grouped results panel (Tickets / People / Teams /
+Macros / Routing rules / Reference data / Activity — empty groups never render,
+ticket/audit hits are intersected with the caller's visible tickets, arrows /
+Enter / Escape, and every result kind navigates: drawer, highlighted user row,
+team-filtered queue, Settings sub-page) in EN + JA. Two backend fixes landed
+with it: `search` throws `ServiceUnavailableException` when ES is unreachable
+("no matches" must not be conflated with "search is down"), and `reindexAll`
+**drops the index first** — a live probe found phantom docs for deleted users
+surviving every rebuild (bulk upsert can't delete; un-index hooks are
+tickets-only), which the new panel would have turned into clickable dead links.
+See Task Log. **V5-5 pilot onboarding DONE-but-OPEN (2026-12-09):**
 the provisioning runbook (`docs/operations/pilot-onboarding.md`) and the non-technical user
 guide (`docs/docs/getting-started/first-steps.md`) are written, and a real blocker was fixed
 along the way — an account created **without a username** could never sign in (login is by
@@ -215,7 +224,7 @@ scoped into V5-17 — backend fixed 2026-12-09:** the ES search index holds
 users/macros/audit docs but `search` needs only `ticket.read`, so a requester's search
 returned user records. The backend permission-filter has landed (allow-list + ES
 `terms` filter, fail-closed); pilot accounts may now be created. The grouped-results UI
-(frontend half of V5-17) remains. User reviews the backlog before execution starts.
+(frontend half of V5-17) landed 2026-12-10 — **V5-17 is fully done.**
 
 **➡️ Phase: Version 4 — complete (5/5).** Backlog and workflow: `TODO_V4.md`.
 Version 3 is complete (7/7). V4 items:
@@ -337,6 +346,81 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V5 #V5-17 (frontend half): grouped search-results UI ✅ (+ two backend fixes)
+- **What:** the header search box became the application's single search
+  surface. New `frontend/src/components/layout/SearchResultsPanel.tsx` +
+  `frontend/src/store/searchResults.ts`: hits are grouped in fixed display
+  order (Tickets / People / Teams / Macros / Routing rules / Reference data /
+  Activity, labels in `i18n/locales/{en,ja}/search.ts`, kept in sync with
+  `SEARCH_DOC_TYPES`), **empty groups never render**, and a **row-scoping
+  layer** intersects ticket/audit hits with the tickets the caller can
+  actually open (`resolveTicketForHit`) — the ES allow-list is type-scoped but
+  not row-scoped, and surfacing a title the caller cannot open would leak it.
+  The panel follows the combobox/listbox pattern: the input keeps focus
+  (`aria-expanded`/`aria-controls`/`aria-activedescendant` in `TopHeader`),
+  arrows move, Enter opens, Escape closes, an outside **mousedown** dismisses
+  (not click — the V5-14 lesson), and an honest empty state ("No matches for
+  …" + hint) only appears after the query settles. `openSearchResult` maps
+  every kind: ticket → drawer; audit → the ticket behind it; user → User
+  Management with `highlightUserId` set (row scrolled into view and marked);
+  team → queue with the team filter applied and the query cleared;
+  macro/routing/reference → the matching Settings sub-page (SettingsView's
+  local sub-page state moved into the store so search can deep-link it; the
+  highlight clears on view change).
+- **Backend fixes landed with it (both pinned by tests, BE 2.0.0-dev.32):**
+  1. **`search` throws `ServiceUnavailableException` when ES is unreachable.**
+     `[]` is also the honest "no matches" answer — the two must not be
+     conflated. A caller whose allow-list unlocks no type still gets `[]`
+     without probing ES. The frontend maps any search error to `null` → panel
+     stays closed → the queue's DB `contains` filtering takes over.
+  2. **Phantom docs — a real bug found by live probe, invisible to every test.**
+     With the database clean, `search("v517probe")` still returned three user
+     hits for accounts deleted days earlier: `reindexAll` is a bulk **upsert**
+     and per-delete un-index hooks exist for **tickets only**, so a deleted
+     user/macro/routing-rule/reference-value kept its ES doc forever. Before
+     this task the phantoms were inert (the queue filtered to
+     `type === 'ticket'`); the new panel would have made every one a clickable
+     dead link. Fix: `reindexAll` **drops the index first** (exists → delete →
+     ensureIndex) before bulk writing; the rebuild window is seconds and
+     admin-triggered only. Two regression tests pin delete-before-bulk
+     ordering and the no-index path.
+  Also in the diff: an empty `ELASTICSEARCH_NODE` (compose `${VAR:-}`
+  interpolation to `""`) reached the ES Client constructor as an invalid URL
+  and silently disabled search even when enabled — the value is now trimmed
+  and empty counts as unset.
+- **Verified:** backend `tsc --noEmit` clean + **332/332** (search suites
+  44/44); frontend `tsc -b` clean + **240/241** — the one failure is the
+  pre-existing `client.spec` 5 s-timeout flake under parallel load (passes in
+  isolation, 2.4 s); new `test/store/searchResults.spec.ts` +
+  `test/store/searchNavigation.spec.ts`; new `e2e/search-results.spec.ts`
+  **6/6** in a real browser, **four consecutive green runs** (8.5/7.2/9.0/6.5/
+  6.5/6.8 s on the final run) — admin grouping + empty-group absence +
+  outside-click dismissal, Escape/arrows/Enter → drawer, requester scoping
+  (no People/Activity groups; another requester's ticket never rendered) +
+  honest empty state, team → queue filter, user → highlighted row
+  (computed-style assertion, not class names), English locale incl. the
+  English empty state. **Runtime prune probe** against the live stack: create
+  user → reindex (26 docs) → its doc findable → delete → reindex (25 docs) →
+  0 hits for the deleted user **and** 0 for the three old phantoms — PRUNE
+  VERIFIED.
+- **Traps:** (1) A fresh Playwright context has empty localStorage, so i18n
+  falls through to `navigator.language` — under the config's ja-JP default an
+  "English strings" test would silently test the fallback, not the bundle; the
+  nested `test.use({ locale: 'en-US' })` describe is what makes it real.
+  (2) The stale-docs bug passed every unit test and every e2e run because
+  fixtures are created and cleaned up **within one session** — only a probe
+  searching for a **deleted** account's name found it. Clean-up verification
+  must check the index, not just the DB. (3) The e2e outside-click probe
+  clicks 4 px into the header's left padding — inert at 1440 px (the mobile
+  menu button is `md:hidden`) and the only spot guaranteed outside the panel
+  and not on another control.
+- Changelogs: BE **2.0.0-dev.32**, FE **2.0.0-dev.41** + in-app `changelog.ts`;
+  docs `ui/ticket-queue` (Search rewritten), `data/search-index` (drop-first
+  rebuild, unavailable-error contract, empty-node case, row-scoping note),
+  `ui/overview` (**stale claim corrected** — "the sidebar is not filtered by
+  role or permission" has been wrong since PR #39 landed nav gating; docs
+  site changelog **1.0.3**).
 
 ### 2026-12-10 — TODO_V5 #V5-18: org-wide SLA at-risk horizon ✅
 - **What:** the SLA at-risk horizon (`slaAtRiskThresholdMinutes`, default 30) was a

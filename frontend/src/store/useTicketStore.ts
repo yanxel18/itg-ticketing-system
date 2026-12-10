@@ -12,6 +12,7 @@ import type {
   ResponseMacro,
   RoleGrantEntry,
   RoutingRule,
+  SettingsSubPage,
   SmtpSettings,
   SubtaskItem,
   TicketCategory,
@@ -29,6 +30,7 @@ import { getToken } from '../api/client';
 import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';
 import type { SearchHit } from '../api/modules';
 import { UNASSIGNED_FILTER } from './filterOptions';
+import { resolveTicketForHit } from './searchResults';
 
 let idCounter = 1000;
 const nextId = (prefix: string) => `${prefix}-${++idCounter}`;
@@ -189,6 +191,9 @@ interface TicketState {
   refreshPermissions: () => Promise<void>;
   grantPermission: (userId: string, permissionKey: string) => Promise<void>;
   revokePermission: (userId: string, permissionKey: string) => Promise<void>;
+  /** Active Settings sub-page; in the store since V5-17 so search results can deep-link. */
+  settingsSubPage: SettingsSubPage;
+  setSettingsSubPage: (sub: SettingsSubPage) => void;
 
   // ---- Analytics dashboard (v2 #15b) ----
   analytics: AnalyticsSummary | null;
@@ -214,6 +219,14 @@ interface TicketState {
   // ---- Full-text search (v3 V3-5) ----
   searchResults: SearchHit[] | null;
   searchLoading: boolean;
+  /**
+   * User-management row to highlight after opening a user search result
+   * (V5-17). Cleared by any view change and by logout — it is a one-shot
+   * "you arrived here because of this hit" affordance, not persistent state.
+   */
+  highlightUserId: string | null;
+  /** Navigate to whatever a search result points at (V5-17 results panel). */
+  openSearchResult: (hit: SearchHit) => void;
 
   // ---- Loading indicator (v2 #13) ----
   /** True while any API request is in flight; drives the top progress line. */
@@ -331,8 +344,10 @@ export const useTicketStore = create<TicketState>()(
     roleGrants: [],
     userGrantOverview: [],
     referenceValues: [],
+    settingsSubPage: 'general',
     searchResults: null,
     searchLoading: false,
+    highlightUserId: null,
     busy: false,
     ticketsLoading: false,
     ticketsLoaded: false,
@@ -361,7 +376,14 @@ export const useTicketStore = create<TicketState>()(
     },
     bulkSelection: [],
 
-    setActiveView: (view) => set((s) => { s.activeView = view; }),
+    // Any view change drops the one-shot user-row highlight (V5-17): search
+    // results set it *after* calling setActiveView, so the order here is
+    // deliberate — navigating anywhere else must not leave a stale ring.
+    setActiveView: (view) => set((s) => {
+      s.activeView = view;
+      s.highlightUserId = null;
+    }),
+    setSettingsSubPage: (sub) => set((s) => { s.settingsSubPage = sub; }),
     selectTicket: (id) => set((s) => { s.selectedTicketId = id; }),
     setCreateModalOpen: (open) => set((s) => { s.createModalOpen = open; }),
     setSidebarCollapsed: (collapsed) => set((s) => { s.sidebarCollapsed = collapsed; }),
@@ -1135,6 +1157,56 @@ export const useTicketStore = create<TicketState>()(
     clearSearch: () =>
       set((s) => { s.searchResults = null; }),
 
+    /**
+     * Navigate to whatever a search result points at (V5-17 results panel).
+     * The server already scoped hits to the caller's effective permissions
+     * (SEARCH_TYPE_PERMISSIONS), so there is no client-side re-gating here —
+     * a group only exists in the panel if the caller may see its doc type.
+     */
+    openSearchResult: (hit) => {
+      const s = get();
+      switch (hit.type) {
+        case 'ticket':
+        case 'audit': {
+          // Both doc types point at a ticket (audit docs carry ticketId and
+          // the ticket number as ref). Resolve through the same rule the
+          // panel uses for display, so a hit can never "open" nothing.
+          const ticket = resolveTicketForHit(hit, s.tickets);
+          if (ticket) s.selectTicket(ticket.id);
+          break;
+        }
+        case 'user': {
+          // View first, then the highlight: setActiveView clears it.
+          s.setActiveView('users');
+          set((st) => { st.highlightUserId = hit.id; });
+          break;
+        }
+        case 'team': {
+          // The team doc's ref is the team name; apply it as the queue's
+          // team filter. Clearing the query also drops the ES results, since
+          // TopHeader's effect calls clearSearch on an empty query.
+          s.setGlobalSearch('');
+          s.setColumnFilter('team', hit.ref);
+          s.setActiveView('all');
+          break;
+        }
+        case 'macro':
+          s.setSettingsSubPage('macros');
+          s.setActiveView('settings');
+          break;
+        case 'routing':
+          s.setSettingsSubPage('routing');
+          s.setActiveView('settings');
+          break;
+        case 'reference':
+          s.setSettingsSubPage('reference');
+          s.setActiveView('settings');
+          break;
+        default:
+          break;
+      }
+    },
+
     reindexSearch: async () => {
       if (!get().apiConnected()) {
         throw new Error('Reindex requires an API connection');
@@ -1263,6 +1335,8 @@ export const useTicketStore = create<TicketState>()(
         s.createModalOpen = false;
         s.bulkSelection = [];
         s.activeView = 'all';
+        s.highlightUserId = null;
+        s.settingsSubPage = 'general';
         // The horizon is server policy: bootstrap re-fetches it on the next
         // sign-in, so fall back to the default rather than keeping the
         // previous session's value in the signed-out demo state.

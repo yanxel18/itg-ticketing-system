@@ -56,9 +56,22 @@ Bulk updating requires the `ticket.bulkUpdate` permission.
 
 ## Search
 
-The header search box searches ticket content. When Elasticsearch is available
-it returns ranked matches; when it is not, the application falls back to a
-database substring match, so search degrades rather than breaking. See
+The header search box is the application's single search entry point. Results
+are grouped by type — **Tickets**, **People**, **Teams**, **Macros**,
+**Routing rules**, **Reference data** and **Activity** — and a group appears
+only when your account may see that type: the server filters hits by
+permission, so a requester's results never contain user or audit records.
+Navigate with the arrow keys, open with **Enter** or a click, and close with
+**Escape**.
+
+Opening a result takes you to the right place. A ticket opens its detail
+drawer; an activity entry opens the ticket it belongs to; a person opens User
+Management with that row highlighted; a team opens the queue filtered to that
+team; and an administrative entry (macro, routing rule, reference value) opens
+the matching Settings page.
+
+When Elasticsearch is unavailable the panel stays closed and the queue's own
+database filtering takes over, so search degrades rather than breaking. See
 [Search index](../data/search-index).
 
 ## Creating a ticket

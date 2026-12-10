@@ -5,6 +5,32 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.41] - 2026-12-10
+
+### Added
+- **Grouped global search results** (TODO_V5 #V5-17, frontend half). The
+  header search box now opens a results panel while you type: hits are
+  grouped by type — Tickets, People, Teams, Macros, Routing rules, Reference
+  data, Activity — and a group renders only when the session's permissions
+  unlock that type, so a requester never sees a People or Activity group.
+  The panel follows the combobox/listbox pattern: the input keeps focus,
+  arrow keys move the selection (`aria-activedescendant` announces it), Enter
+  opens, Escape closes, and an outside click dismisses. An honest empty state
+  ("No matches for …" plus a hint) appears only once a query has settled.
+- **Every result kind navigates somewhere.** A ticket opens its detail
+  drawer; an activity entry opens the ticket behind it; a person opens User
+  Management with that row highlighted (scrolled into view and visually
+  marked); a team opens the queue with the team filter applied and the query
+  cleared; macros, routing rules and reference values open the matching
+  Settings sub-page.
+
+### Changed
+- **Degraded search is honest.** The backend now reports an unreachable
+  search engine as an explicit error instead of an empty hit list, so the
+  panel stays closed and the queue's database filtering takes over —
+  previously "search is down" and "nothing matched" were indistinguishable
+  to the client.
+
 ## [2.0.0-dev.40] - 2026-12-10
 
 ### Changed

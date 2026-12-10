@@ -67,7 +67,11 @@ export class SearchService implements OnModuleInit, OnModuleDestroy {
   private lastProbeAt = 0;
 
   constructor(private readonly config: ConfigService) {
-    this.node = this.config.get<string>('ELASTICSEARCH_NODE') ?? 'http://localhost:9200';
+    // Empty counts as unset: compose interpolates ${ELASTICSEARCH_NODE:-} to
+    // "" when undefined, and "" reaches the client constructor as an invalid
+    // URL — silently disabling ES even when the operator enabled it.
+    const node = this.config.get<string>('ELASTICSEARCH_NODE')?.trim();
+    this.node = node ? node : 'http://localhost:9200';
     this.enabled = this.config.get<string>('ELASTICSEARCH_ENABLED') !== 'false';
   }
 
@@ -93,6 +97,15 @@ export class SearchService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() {
     if (this.client) await this.client.close().catch(() => undefined);
+  }
+
+  /**
+   * True when ES is enabled and answered a ping recently (probed at most
+   * every 15s). Public so the resolver can distinguish "search is
+   * unavailable" from "search returned no matches" before querying (V5-17).
+   */
+  async isAvailable(): Promise<boolean> {
+    return this.ping();
   }
 
   /** True when ES answered a ping recently (probed at most every 15s). */
@@ -225,10 +238,22 @@ export class SearchService implements OnModuleInit, OnModuleDestroy {
   /**
    * Rebuild the whole index from Postgres-backed loaders. Used by the
    * backfill mutation and the admin search panel.
+   *
+   * The index is dropped first so the rebuild is true: a bulk upsert only
+   * writes the docs the loaders produced, and per-delete unindex hooks exist
+   * for tickets alone — a user (or macro, routing rule, reference value)
+   * deleted since the last rebuild would otherwise keep its doc forever, and
+   * the results panel would offer hits that point at nothing (V5-17 made
+   * every doc type clickable). The rebuild window is seconds and only ever
+   * admin-triggered; searches inside it honestly report no matches.
    */
   async reindexAll(loaders: Array<() => Promise<SearchDoc[]>>): Promise<number> {
     if (!(await this.ping()) || !this.client) {
       throw new Error('Elasticsearch is not available');
+    }
+    const exists = await this.client.indices.exists({ index: SEARCH_INDEX });
+    if (exists) {
+      await this.client.indices.delete({ index: SEARCH_INDEX });
     }
     await this.ensureIndex();
     const all = await Promise.all(loaders.map((l) => l()));

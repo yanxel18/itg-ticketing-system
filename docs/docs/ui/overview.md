@@ -77,10 +77,12 @@ anywhere outside.
 
 ## What the sidebar does *not* do
 
-The sidebar lists every screen for every signed-in user. It is filtered only by
-the search box at the top; it is **not** filtered by role or permission.
+The sidebar's own filter box narrows the visible entries by name, and entries
+whose permissions your account does not hold are hidden entirely — a requester,
+for example, sees only the ticket views, their profile and the changelog.
 
-That is a deliberate separation, not an oversight:
+The sidebar is **not** the authorization boundary, though, and that is a
+deliberate separation, not an oversight:
 
 - **Authorization is enforced by the API.** Every operation checks the caller's
   JWT and the permission it declares, so a user who opens a screen they cannot

@@ -26,6 +26,7 @@ import conversation from './conversation';
 import ticket from './ticket';
 import createTicket from './createTicket';
 import apiErrors from './apiErrors';
+import search from './search';
 
 export const en = {
   common,
@@ -49,6 +50,7 @@ export const en = {
   ticket,
   createTicket,
   apiErrors,
+  search,
 } as const;
 
 /**

@@ -21,7 +21,12 @@ graph LR
 
 When Elasticsearch is unreachable:
 
-- Search falls back to a database `contains` match.
+- The `search` query reports an *unavailable* error instead of an empty hit
+  list — "search is down" and "nothing matched" are different answers and the
+  API does not conflate them.
+- The interface reacts honestly: the results panel stays closed and the
+  queue's own database `contains` filtering takes over, so search degrades
+  rather than breaking.
 - Indexing is skipped on a best-effort basis.
 - **No operation fails.** Ticket creation and editing are unaffected.
 
@@ -34,6 +39,11 @@ This is deliberate — a search outage should not become an incident outage.
 |---|---|---|
 | `ELASTICSEARCH_NODE` | `http://localhost:9200` | Index endpoint |
 | `ELASTICSEARCH_ENABLED` | `true` | Set `false` to disable entirely |
+
+`ELASTICSEARCH_NODE` may be left **empty**: an empty value counts as unset and
+the default applies. This is not a theoretical case — Docker Compose
+interpolates `${ELASTICSEARCH_NODE:-}` to `""` when the variable is absent,
+and an empty string must never reach the Elasticsearch client as a URL.
 
 Running it locally:
 
@@ -101,11 +111,25 @@ Implementation notes:
 - Types outside the allow-list are never returned to anyone. The vestigial
   `comment` type (emitted by no loader since V3-5) is one example: stale
   comment documents left in an old index become invisible.
+- The allow-list is **type-scoped, not row-scoped**: a ticket hit can still
+  point at a ticket outside the caller's queue. The results UI therefore
+  intersects ticket/audit hits with the tickets the caller can actually
+  render, so search never surfaces the title of a ticket the caller cannot
+  open.
 
 ## Reindexing
 
 `reindexSearch` performs a full rebuild and returns the document count. It
 requires `user.manage`, because it scans every table.
+
+The rebuild **drops the index first**, so it is a true rebuild. A bulk write
+can only upsert the documents its loaders produced, and per-delete un-index
+hooks exist for tickets alone — without the drop, a user, macro, routing rule
+or reference value deleted since the last rebuild would keep its document
+forever, and the results panel would offer hits that point at nothing. The
+drop-and-recreate window lasts seconds and only ever occurs when an
+administrator triggers a rebuild; searches inside it report no matches rather
+than stale ones.
 
 It is the only mutation with a **tighter rate limit** (240/min rather than
 600/min) precisely because it is the one operation that reads every table.

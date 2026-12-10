@@ -48,7 +48,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-14 | Header & account-menu overhaul | Avatar becomes the account menu (Profile / Sign out); remove the top sign-out control, the "acting as" agent selector, and the Jump-to box. | ✅ Done (2026-12-10) |
 | V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ✅ Done |
 | V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ✅ Done (2026-12-10) |
-| V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | 🟡 Backend ✅ (2026-12-09) / frontend ⬜ |
+| V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | ✅ Done (backend 2026-12-09, frontend 2026-12-10) |
 | V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ✅ Done (2026-12-10) |
 | V5-19 | Dark-mode `hover:` utilities defeat the theme remap ⚠️ | Every `hover:bg-slate-*` control paints the **light** palette under `.dark` (near-white background under slate-200 text). Pre-existing and app-wide; found while building the V5-14 account menu. | ✅ Done (2026-12-10) |
 
@@ -799,7 +799,7 @@ Changelogs BE 2.0.0-dev.30 / FE 2.0.0-dev.39. **Trap re-encountered:** the Googl
 stall recorded under V5-19 hit this suite's first run too (~25 s per navigation); the
 spec aborts the font hosts with `page.route`, the documented mitigation.
 
-### V5-17 — Universal access-scoped search ⚠️ (partly security) 🟡 backend ✅ / frontend ⬜
+### V5-17 — Universal access-scoped search ⚠️ (partly security) ✅
 
 **Why (user request):** "make a search engine to search all info using elastic… on one
 search bar, while limits info search based on user access… only admin can use all search
@@ -852,7 +852,55 @@ so no caller can omit it.
 query `"Ops"` returned ticket + team + user + routing + audit hits; the same
 query as a requester returned **only ticket + team — no user hits** (10/10
 probe checks). Backend `2.0.0-dev.27`, FE `2.0.0-dev.34`.
-**Frontend half still open:** grouped-results UI, EN + JA, per the spec above.
+**Frontend half — DONE (2026-12-10).** The header search box is now the
+application's single search surface: a grouped results panel (new
+`frontend/src/components/layout/SearchResultsPanel.tsx` +
+`frontend/src/store/searchResults.ts`) renders hits under fixed-order group
+labels — Tickets / People / Teams / Macros / Routing rules / Reference data /
+Activity (EN + JA in `i18n/locales/{en,ja}/search.ts`, kept in sync with
+`SEARCH_DOC_TYPES`) — and **empty groups are never rendered**. Combobox/
+listbox semantics: the input keeps focus (`aria-expanded` / `aria-controls` /
+`aria-activedescendant`), arrows move the selection, Enter opens, Escape
+closes, an outside mousedown dismisses. `openSearchResult` maps every kind:
+ticket → detail drawer; audit → the ticket behind it; user → User Management
+with `highlightUserId` set (the row scrolls into view and is marked); team →
+queue with the team filter applied and the query cleared; macro/routing/
+reference → the matching Settings sub-page (SettingsView's local sub-page
+state moved into the store so search can deep-link it; the highlight clears
+on view change). **Row-scoping layer:** the ES allow-list is type-scoped but
+not row-scoped, so ticket/audit hits are intersected with the tickets the
+caller can actually render (`resolveTicketForHit`) — surfacing a title the
+caller cannot open would leak it.
+*Two backend fixes landed with it (both pinned by tests, BE 2.0.0-dev.32):*
+(1) `search` throws `ServiceUnavailableException` when ES is unreachable —
+`[]` is also the honest "no matches" answer and the two must not be
+conflated; the frontend maps any search error to `null` → the panel stays
+closed → the queue's DB `contains` filtering takes over. (2) **Phantom docs,
+found by live probe:** with the database clean, `search("v517probe")` still
+returned three user hits for accounts deleted days earlier — `reindexAll` is
+a bulk **upsert** and per-delete un-index hooks exist for **tickets only**,
+so a deleted user/macro/routing-rule/reference-value kept its document
+forever (invisible before this task; the new panel would have made every
+phantom a clickable dead link). `reindexAll` now **drops the index first**;
+runtime probe: create → reindex → doc findable → delete → reindex → 0 hits,
+old phantoms 0 — PRUNE VERIFIED. Also fixed in the same diff: an empty
+`ELASTICSEARCH_NODE` (compose `${VAR:-}` interpolation) reached the ES Client
+constructor as an invalid URL, silently disabling search even when enabled.
+*Verified:* BE `tsc --noEmit` clean + **332/332** (search suites 44/44); FE
+`tsc -b` clean + **240/241** — the one failure is the pre-existing
+`client.spec` 5 s-timeout flake under parallel load (passes in isolation);
+new `test/store/searchResults.spec.ts` + `test/store/searchNavigation.spec.ts`;
+new `e2e/search-results.spec.ts` **6/6** in a real browser, four consecutive
+green runs — admin grouping + empty-group absence + outside-click dismissal,
+Escape/arrows/Enter → drawer, requester scoping (no People/Activity groups;
+another requester's ticket never rendered) + honest empty state, team → queue
+filter, user → highlighted row (computed-style assertion, not class names),
+English locale incl. the English empty state. Changelogs BE 2.0.0-dev.32 /
+FE 2.0.0-dev.41 + in-app; docs `ui/ticket-queue` (Search rewritten),
+`data/search-index` (drop-first rebuild, unavailable-error contract, empty-
+node case, row-scoping note), `ui/overview` (stale "sidebar is not filtered
+by permission" claim corrected — nav gating landed with PR #39) + docs site
+changelog 1.0.3.
 
 ### V5-18 — SLA at-risk horizon → Settings ✅ (2026-12-10)
 

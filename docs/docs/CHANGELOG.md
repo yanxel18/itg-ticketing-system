@@ -8,6 +8,21 @@ _Relative links to those files are deliberately avoided: this page is served fro
 the site root (`routeBasePath: '/'`), where the repository's folder layout does
 not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
+## 1.0.3 — Grouped search results (2026-12-10)
+
+### Changed
+
+- **`ui/ticket-queue`** — the Search section now describes the global results
+  panel: grouping by type, per-permission group visibility, keyboard
+  navigation, and what opening each kind of result does.
+- **`data/search-index`** — documents the drop-first rebuild (documents for
+  deleted users, macros, routing rules and reference values are pruned
+  instead of surviving every rebuild), the explicit "search unavailable"
+  error contract, and the empty `ELASTICSEARCH_NODE` case.
+- **`ui/overview`** — corrected a stale claim that the sidebar "is not
+  filtered by role or permission": nav entries are permission-gated since
+  2026-12-09 (PR #39), while the API remains the authorization boundary.
+
 ## 1.0.2 — The account menu (2026-12-10)
 
 ### Changed

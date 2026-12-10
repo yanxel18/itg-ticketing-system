@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { clsx } from 'clsx';
 import { KeyRound, Pencil, Plus, Power, Trash2, Users as UsersIcon, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
@@ -55,7 +56,18 @@ export default function UserManagementView() {
   const updateUser = useTicketStore((s) => s.updateUser);
   const deleteUser = useTicketStore((s) => s.deleteUser);
   const pushToast = useTicketStore((s) => s.pushToast);
+  // Set when a global search result pointed at a user account (V5-17):
+  // highlight that row and scroll it into view. Any view change clears it.
+  const highlightUserId = useTicketStore((s) => s.highlightUserId);
   const { t } = useTranslation();
+
+  useEffect(() => {
+    if (!highlightUserId) return;
+    const row = document.querySelector(
+      `[data-user-id="${CSS.escape(highlightUserId)}"]`,
+    );
+    row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [highlightUserId]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -204,7 +216,15 @@ export default function UserManagementView() {
             </thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60">
+                <tr
+                  key={u.id}
+                  data-user-id={u.id}
+                  className={clsx(
+                    'border-b border-slate-50 last:border-0 hover:bg-slate-50/60',
+                    // V5-17: the row a search result pointed at.
+                    highlightUserId === u.id && 'bg-indigo-50 hover:bg-indigo-50',
+                  )}
+                >
                   <td className="px-4 py-2.5">
                     <div className="font-medium text-slate-800">{u.name}</div>
                     {u.title && <div className="text-[11px] text-slate-400">{u.title}</div>}

@@ -31,6 +31,7 @@ const bundle = {
   actingAs: 'Acting as {{name}}',
   slaAtRisk: 'SLA at risk horizon',
   slaHint: 'Tickets with remaining SLA under this are highlighted in the queue.',
+  horizonManage: 'Manage in Settings',
   open: 'Open & Active Tickets',
   slaCompliance: 'SLA Compliance',
   avgFirstResponse: 'Avg First Response',

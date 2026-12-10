@@ -2,11 +2,14 @@ import { clsx } from 'clsx';
 import { AlertOctagon, Flame, Gauge, TimerReset } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
+import { hasPermission } from '../../store/permissions';
 
 export default function KpiOverviewBar() {
   const tickets = useTicketStore((s) => s.tickets);
   const slaThreshold = useTicketStore((s) => s.slaAtRiskThresholdMinutes);
-  const setSlaThreshold = useTicketStore((s) => s.setSlaThreshold);
+  const setActiveView = useTicketStore((s) => s.setActiveView);
+  const permissions = useTicketStore((s) => s.currentUser.permissions);
+  const canManageHorizon = hasPermission(permissions, 'system.settingsManage');
   const { t } = useTranslation();
 
   const active = tickets.filter((t) => t.status !== 'resolved' && t.status !== 'closed');
@@ -78,24 +81,26 @@ export default function KpiOverviewBar() {
         </div>
       ))}
 
+      {/* Read-only display (V5-18): the horizon is org-wide policy edited in
+          Settings → General; a per-browser editor here would let one session
+          diverge from every other. */}
       <div className="col-span-2 rounded-lg border border-slate-200 bg-white p-3.5 xl:col-span-1">
-        <label htmlFor="sla-threshold" className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+        <span className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
           {t('queue.slaAtRisk')}
-        </label>
-        <div className="mt-1.5 flex items-center gap-2">
-          <input
-            id="sla-threshold"
-            type="number"
-            min={0}
-            value={slaThreshold}
-            onChange={(e) => setSlaThreshold(Number(e.target.value))}
-            className="input-base w-24 font-mono tabular-nums"
-          />
-          <span className="text-xs text-slate-500">{t('common.minutes')}</span>
+        </span>
+        <div className="mt-1.5 text-2xl font-semibold tabular-nums text-slate-900">
+          {slaThreshold}m
         </div>
-        <p className="mt-1 text-[11px] leading-snug text-slate-400">
-          {t('queue.slaHint')}
-        </p>
+        <div className="mt-0.5 text-[11px] text-slate-500">{t('queue.slaHint')}</div>
+        {canManageHorizon && (
+          <button
+            type="button"
+            onClick={() => setActiveView('settings')}
+            className="mt-1 text-[11px] font-medium text-indigo-600 transition-colors hover:text-indigo-700 hover:underline"
+          >
+            {t('queue.horizonManage')}
+          </button>
+        )}
       </div>
     </div>
   );

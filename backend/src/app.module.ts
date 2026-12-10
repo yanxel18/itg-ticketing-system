@@ -22,6 +22,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { ReferenceModule } from './reference/reference.module';
 import { SearchModule } from './search/search.module';
+import { SettingsModule } from './settings/settings.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './permissions/guards/permissions.guard';
 import { LocaleMiddleware } from './common/locale.middleware';
@@ -65,6 +66,7 @@ import { LocaleMiddleware } from './common/locale.middleware';
     AnalyticsModule,
     ReferenceModule,
     SearchModule,
+    SettingsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

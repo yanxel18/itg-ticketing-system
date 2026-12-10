@@ -36,6 +36,9 @@ export const PERMISSIONS = {
   // Reference data CRUD (V3-4)
   REFERENCE_READ: 'reference.read',
   REFERENCE_MANAGE: 'reference.manage',
+  // System policy settings (V5-18): org-wide values like the SLA at-risk
+  // horizon. Read is open to every signed-in session; manage is admin-only.
+  SYSTEM_SETTINGS_MANAGE: 'system.settingsManage',
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

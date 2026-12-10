@@ -49,7 +49,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ✅ Done |
 | V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ✅ Done (2026-12-10) |
 | V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | 🟡 Backend ✅ (2026-12-09) / frontend ⬜ |
-| V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ⬜ Open |
+| V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ✅ Done (2026-12-10) |
 | V5-19 | Dark-mode `hover:` utilities defeat the theme remap ⚠️ | Every `hover:bg-slate-*` control paints the **light** palette under `.dark` (near-white background under slate-200 text). Pre-existing and app-wide; found while building the V5-14 account menu. | ✅ Done (2026-12-10) |
 
 ## Task details
@@ -854,7 +854,7 @@ query as a requester returned **only ticket + team — no user hits** (10/10
 probe checks). Backend `2.0.0-dev.27`, FE `2.0.0-dev.34`.
 **Frontend half still open:** grouped-results UI, EN + JA, per the spec above.
 
-### V5-18 — SLA at-risk horizon → Settings ⬜
+### V5-18 — SLA at-risk horizon → Settings ✅ (2026-12-10)
 
 **What it is (answering the user's question):** `slaAtRiskThresholdMinutes` (default **30**)
 is the window in which an unresolved ticket is considered "at risk" of breaching its SLA.
@@ -880,6 +880,31 @@ Settings); remove the inline editor.
 
 **Acceptance:** admin changes the horizon in Settings → all users' at-risk highlighting and
 counts update after refresh; the value survives server restart; non-admins cannot edit it.
+
+**Done (2026-12-10):** the horizon is now an org-wide, server-persisted policy. New
+`SystemSettings` singleton (`system_settings` table, fixed `id = 1`, lazy upsert on first
+read — a fresh database needs no seed row and a restart can never leave it missing), added
+by migration `20261210025201_system_settings` (which also brought the `migration_lock.toml`
+Prisma expects under version control). New `backend/src/settings/` module: `systemSettings`
+is open to **any signed-in session** (the KPI card, at-risk highlighting and the
+breach-risk view need it; the global JWT guard still applies) and `updateSystemSettings`
+requires the new `system.settingsManage` permission (ADMIN baseline). The value is
+zod-validated — whole minutes in 0..10080 (7-day ceiling) — and failures surface as the
+localized `SLA_HORIZON_INVALID`. Frontend: the KPI card is read-only with an admin-only
+**Manage in Settings** link (gated on `system.settingsManage`, opens Settings → General);
+the new General card edits the horizon with a Save button that stays disabled while the
+draft equals the stored value; bootstrap fetches it (`refreshSystemSettings` — keeps the
+last known value on a failed fetch) and logout resets to the 30-minute default. The old
+inline per-browser editor and its `setSlaThreshold` free-edit path are gone; offline demo
+mode still sanitizes a local edit. **Verified:** backend `tsc --noEmit` clean + 327/327;
+frontend `tsc -b` + 222/222 (schemaContract 5/5 against the live schema); live GraphQL
+probe 12/12 (lazy default read, admin update, negative value rejected with the localized
+message, temp requester reads but is denied the write, cleanup — plus a 3-check pass after
+a real backend restart: the value persists, then reset to 30); headless-Edge CDP UI probe
+12/12 — read-only KPI card + manage link, settings card, save disabled-when-clean /
+enables-on-dirty, success toast, input resync, KPI shows the new value, **persists across
+a full reload**, reset to 30. DB left at the 30-minute default. Changelogs BE
+2.0.0-dev.31 / FE 2.0.0-dev.40 (+ in-app entry).
 
 ### V5-19 — Dark-mode `hover:` utilities defeat the theme remap ⚠️ ✅
 

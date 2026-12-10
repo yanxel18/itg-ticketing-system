@@ -68,7 +68,7 @@ export async function seedDatabase(prisma: PrismaClient, options: SeedOptions) {
     'comment.deleteAny', 'comment.readInternal', 'subtask.manage', 'macro.read',
     'macro.manage', 'routing.read', 'routing.manage', 'user.manage', 'permission.manage',
     'audit.read', 'email.settingsManage', 'email.outboxRead', 'analytics.read',
-    'reference.read', 'reference.manage',
+    'reference.read', 'reference.manage', 'system.settingsManage',
   ];
   const permissions: Record<string, any> = {};
   for (const key of permissionKeys) {

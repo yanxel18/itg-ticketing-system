@@ -17,9 +17,12 @@ breaching their SLA.
 
 Above the table sit KPI cards summarising the current load, including open
 tickets, tickets in progress, and the number currently in a war room. Alongside
-them is the **SLA at-risk threshold** control: a number of minutes below which a
-ticket is flagged as at risk. Changing it re-flags the queue immediately — it is
-a display threshold and does not alter any SLA target.
+them the **SLA at-risk horizon** is shown read-only: a number of minutes below
+which a ticket is flagged as at risk. It is org-wide policy, stored on the
+server and shared by every session, so one agent's screen can never disagree
+with another's. Administrators change it under **Settings → General**; changing
+it re-flags the queue immediately. It is a display threshold and does not alter
+any SLA target.
 
 ## Columns
 
@@ -39,8 +42,8 @@ Sort by clicking a column header. Row click opens the detail drawer.
 
 Each priority carries response and resolution targets. The queue shows the time
 remaining against the relevant target, and marks a ticket at risk when it falls
-within the threshold you set. Tickets already `Resolved` or `Closed` are not
-flagged — their clock has stopped.
+within the org-wide horizon (Settings → General). Tickets already `Resolved` or
+`Closed` are not flagged — their clock has stopped.
 
 Routing rules can override the SLA minutes for tickets matching their
 conditions, so an individual ticket's target is not always its priority default.

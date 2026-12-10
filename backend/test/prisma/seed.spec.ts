@@ -14,6 +14,7 @@ import * as bcrypt from 'bcryptjs';
 import type { PrismaClient } from '@prisma/client';
 import { createPrismaMock, PrismaMock } from '../helpers';
 import { seedDatabase, optionsFromEnv, SeedOptions } from '../../prisma/seed';
+import { PERMISSIONS, ROLE_PERMISSIONS } from '../../src/permissions/permission-keys';
 
 const CLEAN_ADMIN: SeedOptions['admin'] = {
   username: 'ops.admin',
@@ -24,7 +25,8 @@ const CLEAN_ADMIN: SeedOptions['admin'] = {
 
 function freshMock(): PrismaMock {
   const prisma = createPrismaMock();
-  prisma.permission.upsert.mockResolvedValue({ id: 'perm' });
+  // id = key, so role-permission grants can be mapped back to their key.
+  prisma.permission.upsert.mockImplementation(async ({ where }: any) => ({ id: where.key }));
   prisma.rolePermission.upsert.mockResolvedValue({});
   prisma.referenceValue.upsert.mockResolvedValue({});
   prisma.emailTemplate.upsert.mockResolvedValue({});
@@ -72,10 +74,21 @@ describe('seedDatabase profile gating', () => {
     expect(prisma.ticket.create).not.toHaveBeenCalled();
     expect(prisma.comment.create).not.toHaveBeenCalled();
 
-    // Configuration data is always present.
-    expect(prisma.permission.upsert).toHaveBeenCalledTimes(24);
-    // ADMIN 24 + AGENT 14 + REQUESTER 6 baseline grants.
-    expect(prisma.rolePermission.upsert).toHaveBeenCalledTimes(24 + 14 + 6);
+    // Configuration data is always present, and the seed's catalog must stay
+    // in lockstep with the canonical key list: a key forgotten here can never
+    // be granted to anyone, in any role.
+    const upsertedKeys = prisma.permission.upsert.mock.calls.map(
+      ([arg]: any) => arg.where.key,
+    );
+    expect([...upsertedKeys].sort()).toEqual(Object.values(PERMISSIONS).sort());
+    const grantsByRole: Record<string, string[]> = { ADMIN: [], AGENT: [], REQUESTER: [] };
+    for (const [arg] of prisma.rolePermission.upsert.mock.calls as any[]) {
+      const { role, permissionId } = arg.where.role_permissionId;
+      grantsByRole[role].push(permissionId);
+    }
+    for (const role of Object.keys(ROLE_PERMISSIONS)) {
+      expect([...grantsByRole[role]].sort()).toEqual([...ROLE_PERMISSIONS[role]].sort());
+    }
     expect(prisma.referenceValue.upsert).toHaveBeenCalledTimes(20);
     expect(prisma.emailTemplate.upsert).toHaveBeenCalledTimes(3);
   });

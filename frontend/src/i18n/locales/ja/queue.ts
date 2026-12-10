@@ -34,6 +34,7 @@ const bundle = {
   actingAs: '{{name}} として操作中',
   slaAtRisk: 'SLAリスクしきい値',
   slaHint: 'この時間を下回る残SLAのチケットはキューで強調表示されます。',
+  horizonManage: '設定で変更',
   open: 'オープン＆対応中チケット',
   slaCompliance: 'SLA遵守率',
   avgFirstResponse: '平均初回応答',

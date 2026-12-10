@@ -6,6 +6,24 @@
 
 **➡️ Version 5 in progress — see [TODO_V5.md](./TODO_V5.md) for the v5 backlog (in-house pilot: Ubuntu deployment, data safety, onboarding) and the mandatory per-item workflow.**
 
+**📐 v5 #V5-18 — Org-wide SLA at-risk horizon: DONE (2026-12-10).** The horizon is no
+longer a per-browser number any user could edit inline on the KPI bar: it is now a
+server-persisted org-wide policy — a `SystemSettings` singleton (`system_settings`, fixed
+`id = 1`, lazy upsert so a fresh database needs no seed row), added by migration
+`20261210025201_system_settings`. `systemSettings` is readable by any signed-in session
+(the KPI card, at-risk highlighting and the breach-risk view need it);
+`updateSystemSettings` requires the new `system.settingsManage` permission (ADMIN
+baseline) and zod-validates whole minutes in 0..10080, failures as the localized
+`SLA_HORIZON_INVALID`. The KPI card is read-only with an admin-only **Manage in Settings**
+link; Settings → General gained the edit card (Save disabled while the draft equals the
+stored value); bootstrap fetches the value and logout resets to the 30-minute default;
+offline demo mode still sanitizes local edits. Verified: backend 327/327 + `tsc --noEmit`
+clean, frontend 222/222 + `tsc -b` clean (schemaContract 5/5 against the live schema),
+live GraphQL probe 12/12 (lazy default, admin update, localized rejection, requester reads
+but is denied the write, value survives a real backend restart), headless-Edge CDP UI probe
+12/12 including reload persistence; DB left at the 30-minute default. Changelogs BE
+2.0.0-dev.31 / FE 2.0.0-dev.40 (+ in-app entry).
+
 **🔽 v5 #V5-16 — Queue filter dropdowns: DONE (2026-12-10).** The queue's free-text
 requester/asset boxes are gone: priority, category, environment, department, team,
 assignee and the requester's base are labelled dropdowns (new

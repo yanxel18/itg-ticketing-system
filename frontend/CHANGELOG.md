@@ -5,6 +5,20 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.40] - 2026-12-10
+
+### Changed
+- **The SLA at-risk horizon is org-wide policy now, not a per-browser
+  control** (TODO_V5 #V5-18). The KPI bar's inline minutes editor is gone:
+  the card shows the stored value read-only, with a "Manage in Settings"
+  link for sessions holding the new `system.settingsManage` permission.
+  Administrators edit the horizon on a new card under **Settings →
+  General**; the value is fetched at bootstrap and saved through the new
+  `systemSettings` / `updateSystemSettings` operations, so every session
+  sees the same horizon and it survives a reload. Offline demo mode keeps
+  the old sanitizing local edit so the queue stays usable without a
+  session.
+
 ## [2.0.0-dev.39] - 2026-12-10
 
 ### Changed

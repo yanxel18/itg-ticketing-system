@@ -279,6 +279,20 @@ model SmtpSettings {
   @@map("smtp_settings")
 }
 
+/// Singleton system policy settings (V5-18). Org-wide policy numbers that
+/// used to live only in one browser's store (the SLA at-risk horizon) live
+/// here so every session shares one value and it survives restarts.
+/// The row is created lazily on first read — no seed or migration data needed.
+model SystemSettings {
+  id Int @id @default(1)
+  /// Unresolved tickets with remaining SLA at or below this many minutes are
+  /// highlighted as at-risk in the queue/kanban and counted on the KPI bar.
+  slaAtRiskThresholdMinutes Int      @default(30)
+  updatedAt                 DateTime @updatedAt
+
+  @@map("system_settings")
+}
+
 /// Editable notification email templates (v2 #9).
 /// Subject/body support {{placeholders}} rendered from event data.
 model EmailTemplate {

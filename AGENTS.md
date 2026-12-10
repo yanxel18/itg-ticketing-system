@@ -122,10 +122,14 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (10/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (11/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
-goes dormant — docs-only). **V5-16 queue filter dropdowns DONE (2026-12-10):** the
+goes dormant — docs-only). **V5-18 org-wide SLA horizon DONE (2026-12-10):** the at-risk
+threshold moved from a per-browser inline KPI-bar editor to a server-persisted
+`SystemSettings` singleton — readable by every signed-in session, editable only with the
+new `system.settingsManage` permission (ADMIN) in Settings → General; the KPI card is
+read-only with a manage link. See Task Log. **V5-16 queue filter dropdowns DONE (2026-12-10):** the
 enumerated queue filters are labelled dropdowns (canonical constants unioned with live
 values), free text stays only for ID/subject, the status pills sit in the same bar as an
 accessible button group and mobile stacks the bar; `GqlUser` now returns the requester's
@@ -333,6 +337,47 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V5 #V5-18: org-wide SLA at-risk horizon ✅
+- **What:** the SLA at-risk horizon (`slaAtRiskThresholdMinutes`, default 30) was a
+  per-browser number edited inline on the KPI bar by any user and lost on logout. It is now
+  an org-wide, server-persisted policy: new `SystemSettings` singleton (`system_settings`,
+  fixed `id = 1`, lazy upsert on first read so a fresh database needs no seed row and a
+  restart can never leave it missing) added by migration `20261210025201_system_settings`
+  (which also brought the `migration_lock.toml` Prisma expects under version control).
+  New `backend/src/settings/` module: `systemSettings` query open to **any signed-in
+  session** (the KPI card, at-risk highlighting and the breach-risk view need it; the
+  global JWT guard still applies), `updateSystemSettings` mutation behind the new
+  `system.settingsManage` permission (ADMIN baseline), zod-validated whole minutes in
+  0..10080 with the localized `SLA_HORIZON_INVALID` on failure.
+- **Frontend:** the KPI card is read-only with an admin-only **Manage in Settings** link
+  (gated on `system.settingsManage`, opens Settings → General); the new General card edits
+  the horizon with a Save button disabled while the draft equals the stored value;
+  bootstrap fetches it via `refreshSystemSettings` (keeps the last known value on a failed
+  fetch); logout resets to 30; offline demo mode still sanitizes a local edit. The inline
+  editor and `setSlaThreshold`'s free-edit path are gone. EN + JA strings throughout.
+- **Verified:** backend `tsc --noEmit` clean + 327/327; frontend `tsc -b` + 222/222
+  (schemaContract 5/5 against the live schema); live GraphQL probe 12/12 — lazy default
+  read, admin update, negative value rejected with the localized message, temp requester
+  reads but is denied the write (RBAC), cleanup, plus a 3-check pass after a real backend
+  restart (the value persists; then reset to 30); headless-Edge CDP UI probe 12/12 —
+  read-only KPI card + manage link, settings card, save disabled-when-clean /
+  enables-on-dirty, success toast, resync, KPI reflects 45m, **persists across a full
+  reload**, reset to 30. DB left at the 30-minute default. All 8 hand-written new source
+  files were missing their trailing newline (repo convention) and were fixed before commit.
+- **Traps (probe harness, not the app):** (1) `login()` marks the session ready before
+  bootstrap's phase-2 fetches flip `ticketsLoading`, so the KPI bar briefly renders
+  zero-value cards and then skeletons — probes must settle ~2.5 s and wait for the exact
+  value, not the first truthy read (after a reload it briefly shows the 30 default until
+  `refreshSystemSettings` resolves). (2) A long-running Vite on this loaded box served
+  HTML + HMR but aborted every app script request (`net::ERR_ABORTED`, React never
+  mounted) — killed it, cleared `node_modules/.vite`, relaunched. (3) The CDP harness must
+  match the app target strictly: Edge exposes an `about:blank` target before the
+  launch-URL navigation registers, and a `pages[0]` fallback binds the session to that
+  blank tab forever.
+- Changelogs: BE 2.0.0-dev.31, FE 2.0.0-dev.40 (+ in-app `changelog.ts`); docs
+  `ui/ticket-queue.md`, `ui/admin-settings.md`, `api/permissions.md`, `api/graphql.md`,
+  `data/schema.md`, `operations/installation.md`.
 
 ### 2026-12-10 — TODO_V5 #V5-16: queue filter dropdowns ✅
 - **What:** the queue's free-text requester/asset boxes are gone. The seven enumerated

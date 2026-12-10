@@ -112,6 +112,13 @@ client source and compares them against live schema introspection.
 | `updateEmailTemplate` | Mutation | `email.settingsManage` |
 | `emailOutbox` | Query | `email.outboxRead` |
 
+### System settings
+
+| Operation | Type | Permission |
+|---|---|---|
+| `systemSettings` | Query | — (any signed-in session) |
+| `updateSystemSettings` | Mutation | `system.settingsManage` |
+
 ## Rate limits
 
 | Tier | Limit | Applies to |

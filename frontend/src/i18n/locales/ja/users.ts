@@ -2,7 +2,7 @@
 const bundle = {
   unavailableTitle: 'ユーザー管理は利用できません',
   noPermission: 'このアカウントには user.manage 権限がありません。ユーザー管理には管理者アカウントでサインインしてください。',
-  offlineHint: 'ユーザーアカウントはデータベースに保存されています。管理するにはAPIにサインインしてください（右上）。',
+  offlineHint: 'ユーザーアカウントはデータベースに保存されています。管理するにはサインインしてください。',
   accounts: 'ユーザーアカウント',
   newUser: '新規ユーザー',
   editUser: 'ユーザーを編集',

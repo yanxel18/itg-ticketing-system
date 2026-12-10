@@ -5,6 +5,34 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.36] - 2026-12-10
+
+### Changed
+- **The sidebar avatar is now the account menu** (TODO_V5 #V5-14): it shows your
+  name and role and opens **My Profile** and **Sign out**. It stays a single
+  button when the sidebar is collapsed and works the same in the mobile drawer.
+  It is a real `role="menu"` — the arrow keys move between items, Home/End jump
+  to the ends, Escape closes it and returns focus to the trigger, and a click
+  anywhere outside dismisses it.
+- **The top bar is down to search and New Ticket.** Three demo-era controls are
+  gone:
+  - **Jump to** — it opened `INC-<digits>` from the already-loaded queue, which
+    global search does better (Elasticsearch indexes `ticketNumber`, and the
+    client-side fallback matches IDs too).
+  - **"acting as" agent selector** — it swapped the session's identity in the
+    browser only. Harmless while the data was seeded demo content; with real
+    accounts it is a trust hazard ("why can I be someone else?").
+  - **Sign In/Sign Out** — the signed-out state is the full-screen sign-in page,
+    so the control was redundant, and sign-out belongs with the account rather
+    than floating in the toolbar. `SignInControl.tsx` is deleted; the store's
+    `setCurrentUser` stays because the offline demo path still uses it.
+
+### Fixed
+- `docs/docs/ui/sign-in.md` still said to sign out "at the bottom of the
+  sidebar" without saying where; `docs/docs/ui/overview.md` described the header
+  as carrying the view title and generic actions. Both now match the new layout,
+  and the overview documents the account menu.
+
 ## [2.0.0-dev.35] - 2026-12-09
 
 ### Changed

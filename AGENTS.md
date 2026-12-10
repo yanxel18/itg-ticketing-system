@@ -122,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (6/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (7/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
@@ -169,6 +169,15 @@ account by hand**, and a first-login password change is **not required** (nothin
 nothing will — there is no first-login detection and no `mustChangePassword` flag in the
 codebase). What remains is the provisioning itself on the server, which is now entirely the
 owner's; the mechanics, verification checklist and troubleshooting are written. See Task Log.
+**V5-14 header & account menu DONE (2026-12-10):** the sidebar avatar is now a keyboard-
+accessible `role="menu"` (My Profile / Sign out) that survives the collapsed rail and the
+mobile drawer; `TopHeader` is 119 → 56 lines (search + New Ticket only) and the demo-era
+Jump-to box, "acting as" agent selector and `SignInControl` are gone, with their i18n keys
+pruned from both bundles. **Found while building it → V5-19 filed:** every `hover:bg-slate-*`
+control paints the *light* palette under `.dark`, because the theme remap in `index.css`
+wins by source order for plain utilities but loses to Tailwind's `:hover` utilities (which
+the build emits after it) — pre-existing and app-wide, and the comment that claimed the
+opposite is corrected. See Task Log.
 18 tasks: deployment half (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
@@ -300,6 +309,57 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V5 #V5-14: header & account-menu overhaul ✅
+- **What:** the pilot UI's demo-era chrome is gone and account actions have a home.
+  - **New `frontend/src/components/layout/AccountMenu.tsx`** — a real `role="menu"` on the
+    sidebar avatar: name + role on the trigger, **My Profile** and **Sign out** in the panel.
+    Rendered in *both* sidebar widths, so the control survives the collapsed rail (avatar
+    only, with an `aria-label`, because the visible name is gone) and works in the mobile
+    drawer. Arrow keys cycle, Home/End jump, Escape closes and refocuses the trigger, an
+    outside `mousedown` dismisses (not `click` — the menu is gone before the click can land
+    underneath), and opening moves focus to the first item. `Tab` closes rather than trapping.
+  - **`TopHeader.tsx` 119 → 56 lines:** mobile menu button, debounced global search, New
+    Ticket. Removed the **Jump-to** box, the **"acting as" agent selector** and
+    `SignInControl`; **`SignInControl.tsx` deleted** (nothing else imported it). The store's
+    `setCurrentUser` stays — the offline demo path still uses it.
+  - **i18n:** `header.*` reduced to `openNav`; `shell.jumpTo`/`shell.activeRole` and four
+    `login.*` keys removed from **both** bundles; `shell.accountMenu`/`accountMenuLabel`
+    added to both. `users.offlineHint` and `profile.offlineHint` reworded — they told people
+    to sign in "at the top right", which no longer exists. `settings.signedInAs` and
+    `store.signedInAs` kept (still used).
+  - **Docs:** `ui/sign-in.md` (sign out lives in the account menu) and `ui/overview.md`
+    (header described correctly + a new "The account menu" section); docs-site changelog 1.0.2.
+- **Why the removals are safe, not just tidy:** ticket-number lookup is already covered by
+  global search (ES indexes `ticketNumber`; the client-side fallback matches IDs too), and
+  the agent selector only ever changed what the browser displayed — with real accounts that
+  is a trust hazard rather than a convenience.
+- **Verified:** `tsc -b --force` clean; **7/7** `e2e/account-menu.spec.ts` against the real
+  backend (header contents, menu open/focus/dismiss, Profile navigation, collapsed rail,
+  sign-out wipe, Japanese labels); 204/205 unit tests — the one failure is the pre-existing
+  `schemaContract` dependency on a running backend; JA/EN parity green.
+- **Two traps worth keeping.**
+  1. **A Playwright `storageState` capture must be a `test`, not a `beforeAll`.** A
+     `beforeAll`'s raw `chromium.launch()` browser does not see the per-describe
+     `test.use({ storageState })` option, so `context.storageState({ path })` read a file
+     that did not exist yet → `ENOENT` in every downstream describe. The working shape is a
+     real first test with `test.skip(existsSync(authFile))` + `mode: 'serial'`.
+  2. **Port 5173 on this desktop is another project** (`mojiste-checktool-react`, a Keycloak
+     login page). `playwright.config.ts` hardcodes `baseURL …5173/ticketing/`, so the run
+     silently drove someone else's app until the error-context snapshot showed a Japanese
+     Keycloak form. Run the ITSM frontend on a free port and override with
+     `APP_URL=http://localhost:5174/`.
+- **⚠️ Finding filed as V5-19 (not fixed here):** the account trigger's dark-mode hover is
+  near-white on near-white text. Root-caused rather than guessed — in the 35 041-byte
+  production CSS the token remap sits at byte **28 151** while Tailwind's own
+  `.hover\:bg-slate-100:hover` sits at **31 343**, so Tailwind wins; the *plain* utilities
+  (`.bg-white` @19 323) come before the remap and lose, which is why dark mode looks correct
+  everywhere except on hover. Tailwind 3 unwraps its `@layer`s, so every rule is unlayered
+  and ties break on source order — the `index.css` comment claiming "unlayered rules always
+  win … regardless of source order" was wrong and is corrected. Measured live:
+  `My Assigned Queue` idle `rgba(0,0,0,0)` → hover `rgb(241,245,249)`. App-wide, so it
+  belongs in its own task with a browser check in both themes.
+- Changelogs: frontend **2.0.0-dev.36** + in-app entry; docs site 1.0.2. No backend change.
 
 ### 2026-12-09 — TODO_V5 #V5-5: pilot onboarding & accounts (docs + a real blocker) 🔶
 - **Scope:** document the provisioning flow, decide initial-password handling, and write a

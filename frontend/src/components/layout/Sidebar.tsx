@@ -28,6 +28,7 @@ import { setLanguage, type AppLanguage } from '../../i18n';
 import type { ViewKey } from '../../types/ticketing';
 import { APP_TITLE } from '../../config/env';
 import LogoMark from '../common/Logo';
+import AccountMenu from './AccountMenu';
 
 // `perms` lists the permissions (any-of) that unlock a nav item; the check
 // runs against the server-computed effective permissions on `currentUser`
@@ -259,19 +260,10 @@ export default function Sidebar() {
 
       {!collapsed && <LanguageToggle />}
 
-      {!collapsed && (
-        <div className="border-t border-slate-200 px-3 py-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white">
-              {currentUser.avatarInitials}
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-xs font-medium text-slate-800">{currentUser.name}</div>
-              <div className="truncate text-[11px] text-slate-500">{currentUser.department}</div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Account menu — rendered in both rail and expanded widths; the rail
+          shows just the avatar, which is what keeps the control reachable
+          when the sidebar is collapsed. */}
+      <AccountMenu collapsed={collapsed} />
     </aside>
     </>
   );

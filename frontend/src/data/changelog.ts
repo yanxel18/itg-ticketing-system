@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.36',
+    date: '2026-12-10',
+    title: 'Your avatar is now the account menu',
+    items: [
+      { type: 'changed', text: 'Click the avatar at the bottom of the sidebar to open your account menu — it holds My Profile and Sign out, and works whether the sidebar is expanded, collapsed or open in the mobile drawer. It is fully usable from the keyboard: the arrow keys move between items and Escape closes the menu.' },
+      { type: 'changed', text: 'The top bar now holds only the search box and the New Ticket button. Two demo-era controls were removed: the "Jump to" box (finding a ticket by number already works in search) and the "acting as" selector, which let you switch the displayed identity in your browser — with real accounts that was more confusing than useful.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.35',
     date: '2026-12-09',
     title: 'Usernames are required when creating an account',

@@ -6,6 +6,24 @@
 
 **➡️ Version 5 in progress — see [TODO_V5.md](./TODO_V5.md) for the v5 backlog (in-house pilot: Ubuntu deployment, data safety, onboarding) and the mandatory per-item workflow.**
 
+**🔽 v5 #V5-16 — Queue filter dropdowns: DONE (2026-12-10).** The queue's free-text
+requester/asset boxes are gone: priority, category, environment, department, team,
+assignee and the requester's base are labelled dropdowns (new
+`frontend/src/components/tickets/QueueFilterBar.tsx` + `frontend/src/store/filterOptions.ts`)
+whose options are the canonical constants unioned with live values from loaded tickets,
+routing rules and agents — legacy values append rather than hide — with an `unassigned`
+sentinel leading the assignee list. Free text stays only for ID/subject; the status pills
+moved into the same bar as a `role="group"` / `aria-pressed` button group; a Clear-filters
+button appears only while a filter is active; mobile renders the same bar stacked. The
+backend ticket-scoped `GqlUser` now returns `base` (BE 2.0.0-dev.30) so the base dropdown
+filters end to end, and the offline search fallback matches requester names explicitly
+now that the requester box is gone. Verified: frontend 216/216 (schemaContract 5/5 against
+the live schema), backend 315/315, `tsc -b` + `vite build` clean, new
+`e2e/filter-dropdowns.spec.ts` 3/3 in a real browser (two API-filed tickets from two
+requesters exercise priority / unassigned / base CCTY / live department + Clear
+restoration + the mobile stacked bar; fixtures cleaned up). Changelogs BE 2.0.0-dev.30 /
+FE 2.0.0-dev.39.
+
 **👤 v5 #V5-15 — Role-aware workspace controls: DONE (2026-12-10).** The UI now offers only
 what the backend will accept, gated on the session's server-computed effective permissions
 (the PR #38/#39 pattern, new `frontend/src/store/permissions.ts` helper — never a hardcoded

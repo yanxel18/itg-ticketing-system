@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.30] - 2026-12-10
+
+### Added
+- **`GqlUser` (the ticket-scoped people type) now carries `base`** (TODO_V5
+  #V5-16), the requester's business-unit base from the account model. The
+  ticket queue filters on it; the field is nullable because historical
+  accounts may not have one, and no resolver logic changed — the value was
+  always on the user record, the ticket query simply never selected it.
+
 ## [2.0.0-dev.29] - 2026-12-10
 
 ### Changed

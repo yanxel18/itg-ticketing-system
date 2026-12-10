@@ -5,6 +5,35 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.39] - 2026-12-10
+
+### Changed
+- **The queue filter bar was rebuilt around dropdowns** (TODO_V5 #V5-16).
+  Free text stays only for ID/subject; priority, category, environment,
+  department, team, assignee and the requester's base are now labelled
+  dropdowns whose option lists are the canonical constants unioned with the
+  values actually present on loaded tickets, so legacy data never becomes
+  unreachable. The old free-text requester/asset boxes are gone — people
+  search keeps working because the offline fallback (and the search index)
+  match requester names, now explicitly in the fallback haystack too.
+- **Status pills moved into the same bar** as an accessible button group
+  (`role="group"` + `aria-pressed` per pill), every control carries a visible
+  label (placeholder-only labelling is an anti-pattern), and a **Clear
+  filters** button appears only while at least one filter is active. On
+  phones the same controls stack in a two-column grid instead of a cramped
+  single row.
+- The active-filter state is visible on the control itself: a dropdown with a
+  value selected gets the `filter-select-active` treatment (indigo border +
+  tint), replacing the old full-width text inputs that gave no such cue.
+
+### Added
+- New e2e suite `filter-dropdowns.spec.ts`: the labelled-control contract,
+  the dropdown filter semantics (priority, the unassigned sentinel, base —
+  the end-to-end proof that `GqlUser.base` reaches the queue — and live
+  departments), Clear-filters restoration, and the mobile stacked bar. The
+  suite files its own tickets from two requesters and deletes them
+  afterwards.
+
 ## [2.0.0-dev.38] - 2026-12-10
 
 ### Changed

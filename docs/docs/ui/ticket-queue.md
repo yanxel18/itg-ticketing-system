@@ -66,9 +66,15 @@ through the API and receives its display number; you are taken to it.
 
 ## Filtering
 
-The view controls (all / mine / at-risk) are the primary filters. Additional
-filtering is done through search or by opening a ticket and narrowing from its
-related records.
+The view controls (all / mine / at-risk) are the primary filters. Below them,
+the queue's filter bar offers a free-text box for ID and subject plus one
+dropdown per enumerated field — priority, category, environment, department,
+team, assignee and the requester's base. Each dropdown lists the canonical
+values unioned with the values actually present on your tickets, so legacy
+data never becomes unreachable. The status pills live in the same bar, and a
+**Clear filters** button resets every control (pinned tags and the header
+search excluded) as soon as any filter is active. On phones the same controls
+stack in two columns.
 
 ## Loading behaviour
 

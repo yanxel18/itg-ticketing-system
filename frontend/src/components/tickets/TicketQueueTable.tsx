@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useTicketStore, selectFilteredTickets } from '../../store/useTicketStore';
 import { hasPermission } from '../../store/permissions';
 import TicketQueueSkeleton from './TicketQueueSkeleton';
+import QueueFilterBar from './QueueFilterBar';
 import { type TicketPriority, type TicketStatus } from '../../types/ticketing';
 
 export const PRIORITY_STYLES: Record<TicketPriority, string> = {
@@ -22,53 +23,6 @@ export const STATUS_STYLES: Record<TicketStatus, string> = {
   resolved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   closed: 'bg-slate-100 text-slate-600 border-slate-200',
 };
-
-const PILL_STATUSES: TicketStatus[] = ['open', 'in_progress', 'escalated', 'resolved'];
-
-function StatusPills({
-  statusPills,
-  setStatusPills,
-}: {
-  statusPills: 'all' | TicketStatus[];
-  setStatusPills: (pills: 'all' | TicketStatus[]) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-wrap gap-1">
-      <button
-        type="button"
-        onClick={() => setStatusPills('all')}
-        className={clsx(
-          'rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors',
-          statusPills === 'all'
-            ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-            : 'border-slate-200 text-slate-500 hover:border-slate-300',
-        )}
-      >
-        {t('queue.all')}
-      </button>
-      {PILL_STATUSES.map((s) => (
-        <button
-          key={s}
-          type="button"
-          onClick={() => {
-            const current = statusPills === 'all' ? [] : statusPills;
-            const next = current.includes(s) ? current.filter((x) => x !== s) : [...current, s];
-            setStatusPills(next.length === 0 ? 'all' : next);
-          }}
-          className={clsx(
-            'rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors',
-            statusPills !== 'all' && statusPills.includes(s)
-              ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-              : 'border-slate-200 text-slate-500 hover:border-slate-300',
-          )}
-        >
-          {t(`status.${s}`)}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function SlaBadge({ minutes }: { minutes: number }) {
   const { t } = useTranslation();
@@ -96,9 +50,6 @@ export default function TicketQueueTable() {
   const state = useTicketStore();
   const tickets = selectFilteredTickets(state);
   const {
-    filters,
-    setColumnFilter,
-    setStatusPills,
     bulkSelection,
     toggleBulkSelection,
     setBulkSelection,
@@ -171,31 +122,8 @@ export default function TicketQueueTable() {
 
       {/* Mobile: stacked ticket cards with a dedicated filter bar (no horizontal scrolling) */}
       <div className="md:hidden">
-        <div className="mb-3 space-y-2 rounded-lg border border-slate-200 bg-white p-3">
-          <input
-            type="text"
-            value={filters.idSubject}
-            onChange={(e) => setColumnFilter('idSubject', e.target.value)}
-            placeholder={t('queue.filterIdSubject')}
-            className="input-base text-xs"
-          />
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={filters.requesterDept}
-              onChange={(e) => setColumnFilter('requesterDept', e.target.value)}
-              placeholder={t('queue.filterRequesterDept')}
-              className="input-base min-w-0 flex-1 text-xs"
-            />
-            <input
-              type="text"
-              value={filters.assetEnv}
-              onChange={(e) => setColumnFilter('assetEnv', e.target.value)}
-              placeholder={t('queue.filterAssetEnv')}
-              className="input-base min-w-0 flex-1 text-xs"
-            />
-          </div>
-          <StatusPills statusPills={filters.statusPills} setStatusPills={setStatusPills} />
+        <div className="mb-3 rounded-lg border border-slate-200 bg-white p-3">
+          <QueueFilterBar stacked />
         </div>
 
         <div className="space-y-2">
@@ -253,29 +181,8 @@ export default function TicketQueueTable() {
       </div>
 
       <div className="hidden overflow-hidden rounded-lg border border-slate-200 bg-white md:block">
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2">
-          <input
-            type="text"
-            value={filters.idSubject}
-            onChange={(e) => setColumnFilter('idSubject', e.target.value)}
-            placeholder={t('queue.filterIdSubject')}
-            className="input-base w-48 !py-1 text-xs"
-          />
-          <input
-            type="text"
-            value={filters.requesterDept}
-            onChange={(e) => setColumnFilter('requesterDept', e.target.value)}
-            placeholder={t('queue.filterRequester')}
-            className="input-base w-48 !py-1 text-xs"
-          />
-          <input
-            type="text"
-            value={filters.assetEnv}
-            onChange={(e) => setColumnFilter('assetEnv', e.target.value)}
-            placeholder={t('queue.filterAssetEnv')}
-            className="input-base w-32 !py-1 text-xs"
-          />
-          <StatusPills statusPills={filters.statusPills} setStatusPills={setStatusPills} />
+        <div className="border-b border-slate-200 bg-slate-50/60 px-3 py-2">
+          <QueueFilterBar />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-sm">

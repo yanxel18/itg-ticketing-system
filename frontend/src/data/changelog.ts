@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.39',
+    date: '2026-12-10',
+    title: 'The queue filters are dropdowns now',
+    items: [
+      { type: 'changed', text: "The ticket queue's filter bar was rebuilt: priority, category, environment, department, team, assignee and the requester's business unit are now dropdowns listing every valid choice (plus anything actually present on your tickets), instead of free-text boxes you had to remember spellings for. Free text remains for ID and subject, the status pills sit in the same bar, and a Clear filters button resets everything the moment you use any filter." },
+      { type: 'changed', text: 'Searching people still works after the requester text box went away: the offline search fallback now matches requester names directly, and the full-text search index already covered them.' },
+      { type: 'changed', text: 'On phones the filter controls stack in two columns with visible labels on every control, instead of a single cramped row.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.38',
     date: '2026-12-10',
     title: 'What you can do now matches your account',

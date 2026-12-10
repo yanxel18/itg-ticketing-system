@@ -5,6 +5,7 @@ import {
   registerEnumType,
   Int,
 } from '@nestjs/graphql';
+import { GqlUserBase } from '../users/users.types';
 
 export enum GqlTicketStatus {
   OPEN = 'OPEN',
@@ -59,6 +60,10 @@ export class GqlUser {
   name: string;
   @Field({ nullable: true })
   title?: string | null;
+  // Lets the ticket queue filter by the requester's business-unit base
+  // (V5-16); the account model already carries it.
+  @Field(() => GqlUserBase, { nullable: true })
+  base?: string | null;
   @Field()
   role: string;
 }

@@ -122,10 +122,15 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (9/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (10/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
-goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
+goes dormant — docs-only). **V5-16 queue filter dropdowns DONE (2026-12-10):** the
+enumerated queue filters are labelled dropdowns (canonical constants unioned with live
+values), free text stays only for ID/subject, the status pills sit in the same bar as an
+accessible button group and mobile stacks the bar; `GqlUser` now returns the requester's
+`base` so the base dropdown filters end to end. See Task Log. **V5-13 env-completeness
+audit DONE (2026-12-09):** root
 `.env.example` with fail-fast `${VAR:?…}` secrets, envsubst nginx template (no baked-in
 paths in the web image), `CORS_ALLOW_LOCALHOST` production toggle, env-completeness guard
 specs on both sides; compose stack verified healthy end-to-end with five runtime probes.
@@ -328,6 +333,43 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V5 #V5-16: queue filter dropdowns ✅
+- **What:** the queue's free-text requester/asset boxes are gone. The seven enumerated
+  fields (priority, category, environment, department, team, assignee, base) are now
+  labelled native `<select>` dropdowns in a new `frontend/src/components/tickets/
+  QueueFilterBar.tsx`, rendered twice (desktop table header + mobile card list, the
+  mobile copy stacked in a two-column grid). Options come from
+  `frontend/src/store/filterOptions.ts`: canonical constants (`PRIORITIES`, `CATEGORIES`,
+  `ENVIRONMENTS`, `USER_BASES`) unioned with live values from loaded tickets, routing
+  rules and agents, so legacy values append instead of hiding; the assignee list leads
+  with an `unassigned` sentinel. Free text stays only for ID/subject. The status pills
+  moved into the same bar as a `role="group"` / `aria-pressed` button group; every
+  control carries a visible label; a Clear-filters button appears only while a filter is
+  active and resets the bar without touching pinned tags or the header search.
+- **Backend:** the ticket-scoped `GqlUser` type gained `base: GqlUserBase (nullable)`
+  and `TICKET_FIELDS` selects it, so the base dropdown filters end to end; the frontend
+  mapper already tolerated the field, so no mapper change was needed. The offline search
+  fallback haystack now matches requester names explicitly — the requester free-text box
+  that used to cover people search is gone (the ES index already covered them).
+- **Verified:** frontend 216/216 (schemaContract 5/5 against the live schema), backend
+  315/315, `tsc -b` + `vite build` clean, and the new `frontend/e2e/filter-dropdowns
+  .spec.ts` 3/3 in a real browser under ja-JP: labelled-control contract (8 labels,
+  7 selects, 1 text box, 5-pill group), filter semantics for priority / unassigned
+  sentinel / base CCTY / live department against two API-filed tickets from two
+  requesters (both cleaned up in `afterAll`), Clear restoration, and the mobile stacked
+  bar at 375px.
+- **Traps:** (1) `backend`'s `npm run dev` is plain `ts-node src/main.ts` — **no watch
+  flag**, so schema edits never reload; the live introspection still showed the old
+  `GqlUser` until the process was killed and restarted. (2) The Google Fonts stall
+  recorded under V5-19 hit this suite's first runs too (~25 s per navigation; the
+  inline no-flash script after the `<link>` blocks the parser on the stylesheet, so
+  narrowing `waitUntil` changes nothing) — the spec aborts the font hosts with
+  `page.route`, the documented mitigation, and runs went from a 60 s timeout to ~11 s.
+  (3) The first e2e draft failed on a missing `password` in its own `createUser` input —
+  the fixture, not the app.
+- Changelogs: BE 2.0.0-dev.30, FE 2.0.0-dev.39 (+ in-app `changelog.ts`); docs
+  `ui/ticket-queue.md` Filtering section rewritten for the new bar.
 
 ### 2026-12-10 — TODO_V5 #V5-15: role-aware workspace controls ✅
 - **Principle:** the UI offers only what the backend will accept. Every write affordance

@@ -10,7 +10,8 @@ The application is a single-page workspace. After signing in, navigation runs
 down the left sidebar and the selected panel fills the rest of the window.
 
 The interface is fully available in **English** and **Japanese**; the language
-switcher and the theme switcher sit at the bottom of the sidebar.
+switcher, the theme switcher and the account menu sit at the bottom of the
+sidebar.
 
 ## The screens
 
@@ -36,8 +37,8 @@ Details for each are on the following pages.
 graph TB
     subgraph App
       P["Top progress line<br/>(visible while a request is in flight)"]
-      S["Sidebar<br/>navigation + language + theme"]
-      H["Header<br/>view title, search, actions"]
+      S["Sidebar<br/>navigation + language + theme + account menu"]
+      H["Header<br/>search, New Ticket"]
       K["KPI summary cards"]
       V["Active panel<br/>queue, board, analytics, settings…"]
       T["Toast notifications<br/>(bottom of screen)"]
@@ -62,6 +63,17 @@ On the **first** load, the KPI cards and the ticket table show placeholder
 outlines in the shape of the real content, so the layout does not jump when the
 data arrives. Returning to an already-loaded view keeps your rows on screen
 instead of flashing placeholders again.
+
+### The account menu
+
+The avatar at the bottom of the sidebar is the account menu. It shows your name
+and role, and opens two items: **My Profile** and **Sign out**. It stays a
+single button when the sidebar is collapsed, and the same control is available
+in the mobile drawer.
+
+The menu is a real `role="menu"`: the arrow keys move between items, Escape
+closes it and returns focus to the trigger, and it closes when you click
+anywhere outside.
 
 ## What the sidebar does *not* do
 

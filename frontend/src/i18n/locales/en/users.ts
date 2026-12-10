@@ -2,7 +2,7 @@
 const bundle = {
   unavailableTitle: 'User management unavailable',
   noPermission: 'Your account does not have the user.manage permission. Sign in with an administrator account to manage users.',
-  offlineHint: 'User accounts are stored in the database. Sign in to the API (top right) to manage users.',
+  offlineHint: 'User accounts are stored in the database. Sign in to manage users.',
   accounts: 'User Accounts',
   newUser: 'New User',
   editUser: 'Edit User',

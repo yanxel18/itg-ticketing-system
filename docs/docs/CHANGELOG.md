@@ -8,6 +8,19 @@ _Relative links to those files are deliberately avoided: this page is served fro
 the site root (`routeBasePath: '/'`), where the repository's folder layout does
 not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
+## 1.0.2 — The account menu (2026-12-10)
+
+### Changed
+
+- **`ui/sign-in`** — signing out now goes through the **account menu** at the bottom of
+  the sidebar (click the avatar, or your name when the sidebar is expanded). The page
+  previously said only "at the bottom of the sidebar", which stopped being a location
+  when the control moved.
+- **`ui/overview`** — the layout diagram described the header as carrying the view title
+  and generic actions; it now says **search, New Ticket**, and the page documents the
+  account menu (including its keyboard behaviour) alongside the language and theme
+  switchers.
+
 ## 1.0.1 — Admonition titles and the V5-5 pages (2026-12-10)
 
 ### Fixed

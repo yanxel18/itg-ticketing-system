@@ -1,25 +1,21 @@
-import { useEffect, useState } from 'react';
-import { CornerDownLeft, Menu, Plus, Search } from 'lucide-react';
+import { useEffect } from 'react';
+import { Menu, Plus, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
-import SignInControl from '../common/SignInControl';
 
+// The header is deliberately thin (TODO_V5 #V5-14): navigation lives in the
+// sidebar, identity in the sidebar's account menu, and ticket lookup in the
+// global search. The jump-to box and the "acting as" agent selector were
+// removed with it — the former duplicated search, the latter swapped the
+// session's identity in the browser only.
 export default function TopHeader() {
   const { t } = useTranslation();
   const globalSearch = useTicketStore((s) => s.filters.globalSearch);
   const setGlobalSearch = useTicketStore((s) => s.setGlobalSearch);
   const runSearch = useTicketStore((s) => s.runSearch);
   const clearSearch = useTicketStore((s) => s.clearSearch);
-  const agents = useTicketStore((s) => s.agents);
-  const currentUser = useTicketStore((s) => s.currentUser);
-  const setCurrentUser = useTicketStore((s) => s.setCurrentUser);
   const setCreateModalOpen = useTicketStore((s) => s.setCreateModalOpen);
-  const selectTicket = useTicketStore((s) => s.selectTicket);
-  const tickets = useTicketStore((s) => s.tickets);
-  const pushToast = useTicketStore((s) => s.pushToast);
   const setMobileSidebarOpen = useTicketStore((s) => s.setMobileSidebarOpen);
-
-  const [jumpValue, setJumpValue] = useState('');
 
   // Debounced Elasticsearch search (V3-5). Empty query clears ES results so
   // the queue falls back to the plain client-side filter.
@@ -32,19 +28,6 @@ export default function TopHeader() {
     const timer = setTimeout(() => void runSearch(q), 300);
     return () => clearTimeout(timer);
   }, [globalSearch, runSearch, clearSearch]);
-
-  const handleJump = () => {
-    const digits = jumpValue.replace(/\D/g, '');
-    if (!digits) return;
-    const match = tickets.find((t) => t.id === `INC-${digits}`) ?? tickets.find((t) => t.id.endsWith(digits));
-    if (match) {
-      selectTicket(match.id);
-      setJumpValue('');
-      pushToast(t('header.ticketOpened', { id: match.id }), 'info');
-    } else {
-      pushToast(t('header.noTicketFound', { query: jumpValue }), 'error');
-    }
-  };
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 sm:gap-3 sm:px-4">
@@ -71,41 +54,6 @@ export default function TopHeader() {
           ⌘K
         </kbd>
       </div>
-
-      <div className="relative hidden w-44 lg:block">
-        <input
-          type="text"
-          value={jumpValue}
-          onChange={(e) => setJumpValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleJump();
-          }}
-          placeholder={t('header.jumpTo')}
-          className="input-base !pr-8 font-mono text-xs"
-        />
-        <CornerDownLeft size={13} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-300" />
-      </div>
-
-      <select
-        value={currentUser.id}
-        onChange={(e) => {
-          const user = agents.find((a) => a.id === e.target.value);
-          if (user) {
-            setCurrentUser(user);
-            pushToast(t('header.actingAs', { name: user.name }), 'info');
-          }
-        }}
-        className="input-base hidden w-48 !py-1.5 text-xs sm:block"
-        title={t('shell.activeRole')}
-      >
-        {agents.map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.name} · {a.role}
-          </option>
-        ))}
-      </select>
-
-      <SignInControl />
 
       <button
         type="button"

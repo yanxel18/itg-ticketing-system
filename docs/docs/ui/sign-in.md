@@ -59,7 +59,10 @@ is enforced server-side, so it cannot be cleared by reloading the page.
 
 ## Signing out
 
-Use **Sign out** at the bottom of the sidebar. Signing out wipes session data
+Use **Sign out** in the account menu at the bottom of the sidebar — click the
+avatar (or your name, when the sidebar is expanded) to open it. The same menu
+carries **My Profile**, and it behaves identically with the sidebar collapsed or
+open in the mobile drawer. Signing out wipes session data
 from the screen immediately: tickets, users and any in-progress edits are
 discarded, and any request still in flight is ignored when it returns. You are
 left on the sign-in screen with an empty state — nothing of the previous

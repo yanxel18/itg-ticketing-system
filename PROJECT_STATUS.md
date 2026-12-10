@@ -6,6 +6,33 @@
 
 **➡️ Version 5 in progress — see [TODO_V5.md](./TODO_V5.md) for the v5 backlog (in-house pilot: Ubuntu deployment, data safety, onboarding) and the mandatory per-item workflow.**
 
+**👤 v5 #V5-14 — Header & account-menu overhaul: DONE (2026-12-10).** The pilot UI's
+demo-era chrome is gone. The sidebar avatar is now a real **account menu**
+(`components/layout/AccountMenu.tsx`): name + role on the trigger, **My Profile** and
+**Sign out** in the panel, rendered in both sidebar widths so the control survives the
+collapsed rail, and working inside the mobile drawer. It is keyboard-accessible as a
+`role="menu"` — arrow keys cycle, Home/End jump, Escape closes and returns focus to the
+trigger, outside `mousedown` dismisses, and opening moves focus to the first item.
+`TopHeader.tsx` went **119 → 56 lines**: mobile menu button, debounced global search and
+New Ticket, nothing else. Removed with it: the **Jump-to** box (global search already
+covers ticket numbers — ES indexes `ticketNumber`), the **"acting as" agent selector**
+(`setCurrentUser` swapped the session identity in the browser only — a trust hazard once
+real accounts exist; the store action stays for the offline demo path) and
+`SignInControl` (**deleted** — the signed-out state is the full-screen login page). Dead
+i18n keys pruned from **both** bundles (`header.*` is down to `openNav`; `shell.jumpTo`,
+`shell.activeRole` and four `login.*` keys gone) with `shell.accountMenu` /
+`accountMenuLabel` added to both; `users.offlineHint` and `profile.offlineHint` reworded
+because they pointed at "the top right" for signing in. Docs updated (`ui/sign-in.md`,
+`ui/overview.md` + a new "The account menu" section). **Verified:** `tsc -b --force`
+clean, 204/205 unit tests (the one failure is the pre-existing `schemaContract` dependency
+on a running backend), **7/7** new `e2e/account-menu.spec.ts` tests against the real
+backend, JA/EN parity green. **Found while building it, filed as V5-19:** every
+`hover:bg-slate-*` control paints the *light* palette under `.dark` — the theme remap in
+`index.css` wins by source order for plain utilities but **loses** to Tailwind's `:hover`
+utilities, which the build emits after it (measured: remap @28 151, Tailwind @31 343 in a
+35 041-byte CSS). Pre-existing and app-wide; the misleading comment that claimed the
+opposite is corrected. Frontend changelog 2.0.0-dev.36.
+
 **🌍 v5 #V5-13 — Environment-completeness audit: DONE (2026-12-09).** Every deployment-specific value now comes from environment — the user's rule for the Ubuntu/Traefik pilot ("localhost, 127.0.0.1, ports, keys etc. should be on env — front end and backend"). A new **root `.env.example`** is the compose stack's interpolation source (Postgres credentials, `JWT_SECRET`, prefixes, CORS, `SMTP_ENC_KEY`, rate limits, ES node, `VITE_*` build args, nginx runtime vars, `WEB_PORT`), with `${VAR:?…}` **fail-fast** interpolation so `docker compose up` without a filled `.env` errors with instructions instead of booting on defaults. The **web image no longer bakes in paths**: `VITE_*` arrive as build args and runtime nginx vars render through an envsubst template (`frontend/nginx/default.conf.template`, replacing the static `frontend/nginx.conf`). Backend gained a **`CORS_ALLOW_LOCALHOST`** toggle (default `true`; `false` in production closes the localhost-origin exception) and `SMTP_ENC_KEY` documentation; the frontend dev proxy target moved to `VITE_DEV_PROXY_TARGET` (loadEnv-only, never bundled). New **guard specs on both sides** scan the sources for env reads and assert every key is declared in the matching `.env.example` — with teeth-checks so they cannot pass vacuously. Installation + configuration docs rewritten around the three-`.env`-files layout. **Verified:** backend `tsc --noEmit` clean + 282/282; frontend `tsc -b` clean + 205/205 + clean production build; both Docker images build; the compose stack comes up fully healthy; five runtime probes through nginx green (index 200, health reports DB up, login → token + 24 permissions, Bearer `me`, unauthenticated → 401). **Traps recorded in `TODO_V5.md`:** compose healthchecks must probe `127.0.0.1` not `localhost` (busybox wget resolves `::1` first; the API binds IPv4-only — the check failed 13× against a healthy app); a `${VAR:?message}` containing `: ` must be quoted in YAML; `POSTGRES_PASSWORD` applies only at first volume init; and the production image disables GraphQL introspection, so `schemaContract.spec.ts` must point at a dev backend. Changelogs FE 2.0.0-dev.31 / BE 2.0.0-dev.22.
 
 **🗄️ v5 #V5-2 — Prisma migration baseline: DONE (2026-12-09).** The schema now has a real

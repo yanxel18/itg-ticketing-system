@@ -4,7 +4,7 @@ const bundle = {
   accountDetails: 'Account Details',
   fullName: 'Full name',
   changePassword: 'Change Password',
-  offlineHint: 'Password changes require an API connection — sign in first (top right).',
+  offlineHint: 'Password changes require an API connection — sign in first.',
   currentPassword: 'Current password',
   newPassword: 'New password',
   minHint: '(min 8 characters)',

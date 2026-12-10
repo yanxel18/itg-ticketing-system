@@ -4,7 +4,7 @@ const bundle = {
   accountDetails: 'アカウント詳細',
   fullName: '氏名',
   changePassword: 'パスワード変更',
-  offlineHint: 'パスワード変更にはAPI接続が必要です — 先にサインインしてください（右上）。',
+  offlineHint: 'パスワード変更にはAPI接続が必要です — 先にサインインしてください。',
   currentPassword: '現在のパスワード',
   newPassword: '新しいパスワード',
   minHint: '（8文字以上）',

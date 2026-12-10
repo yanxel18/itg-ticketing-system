@@ -53,10 +53,15 @@
 }
 
 /* --- Neutral surface / border / text remap (theme-aware) -------------------
-   Unlayered rules always win over @tailwind's layered utilities regardless
-   of source order, so these overrides reliably flip under `.dark` with no
-   dark: variants needed in components. Only the neutral slate scale is
-   remapped; accent colors stay as-is. */
+   Only the neutral slate scale is remapped; accent colors stay as-is.
+
+   These overrides beat Tailwind's utilities by *source order*, which holds
+   for the plain utilities (emitted before this block) but NOT for the
+   `:hover` variants further down: the production build emits those after this
+   file's own rules, so `hover:bg-slate-100` still paints the light palette
+   under `.dark`. Tailwind 3 unwraps its `@layer`s, so "unlayered beats
+   layered" is not what is doing the work here. Tracked as TODO_V5 #V5-19 —
+   do not treat these overrides as authoritative. */
 .bg-slate-50 { background-color: rgb(var(--c-page)); }
 .bg-slate-50\/60 { background-color: rgb(var(--c-page) / 0.6); }
 .bg-white { background-color: rgb(var(--c-card)); }

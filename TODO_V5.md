@@ -45,11 +45,12 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-11 | Backend coverage gate to 90% | Close the pre-existing gap (~87% statements): `search.service.ts` + untested resolvers. | ⬜ Open |
 | V5-12 | Pilot operations runbook | Start/stop/upgrade/rollback, logs, health monitoring, and a feedback channel for the pilot group. | ⬜ Open |
 | V5-13 | Environment-completeness audit (FE + BE) | Every deployment-specific value (hosts, ports, keys, base paths) must come from env — no hardcoded `localhost`/`127.0.0.1`/ports/secrets in code or committed config. | ✅ Done (2026-12-09) |
-| V5-14 | Header & account-menu overhaul | Avatar becomes the account menu (Profile / Sign out); remove the top sign-out control, the "acting as" agent selector, and the Jump-to box. | ⬜ Open |
+| V5-14 | Header & account-menu overhaul | Avatar becomes the account menu (Profile / Sign out); remove the top sign-out control, the "acting as" agent selector, and the Jump-to box. | ✅ Done (2026-12-10) |
 | V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ⬜ Open |
 | V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ⬜ Open |
 | V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | 🟡 Backend ✅ (2026-12-09) / frontend ⬜ |
 | V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ⬜ Open |
+| V5-19 | Dark-mode `hover:` utilities defeat the theme remap ⚠️ | Every `hover:bg-slate-*` control paints the **light** palette under `.dark` (near-white background under slate-200 text). Pre-existing and app-wide; found while building the V5-14 account menu. | ⬜ Open |
 
 ## Task details
 
@@ -632,7 +633,7 @@ DB up, login → token + 24 permissions, Bearer `me`, unauthenticated → 401).
 Traefik subpath values (`/ticket`, `/ticket-api`) — the env surface now supports both with
 zero code changes.
 
-### V5-14 — Header & account-menu overhaul ⬜
+### V5-14 — Header & account-menu overhaul ✅ (2026-12-10)
 
 **Why (user request, 2026-12-09):** the top bar carries demo-era controls that make no
 sense once real users sign in, and account actions live in the wrong place.
@@ -666,6 +667,37 @@ sense once real users sign in, and account actions live in the wrong place.
 **Acceptance:** signed-in header shows only: menu (mobile), search, New Ticket. Avatar menu
 opens Profile/Sign out; sign out returns to the login screen and wipes state (existing
 behaviour); no dead controls remain; tests + `tsc -b` green; JA/EN parity holds.
+
+**Done (2026-12-10) — what was built:**
+- New `frontend/src/components/layout/AccountMenu.tsx`: a real `role="menu"` on the sidebar
+  avatar. Trigger shows avatar + name + role when expanded, avatar only when the rail is
+  collapsed (with `aria-label`, since the visible name is gone); panel shows the account
+  name/username, **My Profile** and **Sign out**. Arrow keys cycle, Home/End jump, Escape
+  closes and refocuses the trigger, outside `mousedown` closes, and opening moves focus to
+  the first item. Both items close the mobile drawer.
+- `TopHeader.tsx` 119 → 56 lines: mobile menu button, debounced global search, New Ticket.
+  Jump-to box, "acting as" agent selector and `SignInControl` removed; `SignInControl.tsx`
+  deleted (nothing else imported it). `setCurrentUser` left in the store — the offline demo
+  path still uses it.
+- Sidebar's static avatar card replaced by `<AccountMenu collapsed={collapsed} />`, rendered
+  in both widths so the control stays reachable in the rail.
+- i18n: `header.*` reduced to `openNav`; `shell.jumpTo`/`shell.activeRole` and the four
+  `login.dialog*`/`signedInAs` keys deleted from **both** bundles; `shell.accountMenu` /
+  `shell.accountMenuLabel` added to both. `users.offlineHint` and `profile.offlineHint`
+  reworded — they pointed at "the top right" for signing in. `settings.signedInAs` and
+  `store.signedInAs` kept (still used).
+- Docs: `ui/sign-in.md` (sign out now lives in the account menu) and `ui/overview.md`
+  (layout diagram + a new "The account menu" section).
+
+**Verification:** `tsc -b --force` clean; unit suite 204/205 (the one failure is the
+pre-existing `schemaContract` env dependency on a running backend); **7/7** new
+`e2e/account-menu.spec.ts` tests against the real backend (header contents, menu
+open/focus/dismiss, Profile navigation, collapsed rail, sign-out wipe, Japanese labels);
+JA/EN parity green.
+
+**Found while building it → filed as V5-19:** the account trigger's dark-mode hover is
+near-white on near-white text, because the theme remap loses to Tailwind's own `:hover`
+utilities. Pre-existing and app-wide, not introduced here.
 
 ### V5-15 — Role-aware workspace controls ⬜
 
@@ -790,6 +822,52 @@ Settings); remove the inline editor.
 
 **Acceptance:** admin changes the horizon in Settings → all users' at-risk highlighting and
 counts update after refresh; the value survives server restart; non-admins cannot edit it.
+
+### V5-19 — Dark-mode `hover:` utilities defeat the theme remap ⚠️
+
+**Found 2026-12-10 while building V5-14.** Pre-existing and app-wide; the new account menu
+simply inherited it.
+
+**Symptom (measured in a real browser, `.dark`):** any control using `hover:bg-slate-100`
+turns **near-white on hover** while keeping slate-200 text — effectively invisible.
+
+```
+My Assigned Queue    idle=rgba(0, 0, 0, 0)    hover=rgb(241, 245, 249)   ← slate-100, light palette
+Settings             idle=rgba(0, 0, 0, 0)    hover=rgb(241, 245, 249)
+New Ticket           idle=rgb(79, 70, 229)    hover=rgb(67, 56, 202)     ← fine (hand-written .btn-*)
+```
+
+**Cause (measured in `dist/assets/index-*.css`, 35 041 bytes):** `frontend/src/index.css`
+remaps the neutral scale onto CSS variables so components need no `dark:` variants. That
+remap wins by **source order**, and the order is not what the file's own comment claimed:
+
+| rule | offset | winner? |
+|---|---|---|
+| `.bg-slate-100{…}` (Tailwind) | 18 790 | loses to the remap ✅ |
+| `.bg-white{…}` (Tailwind) | 19 323 | loses ✅ |
+| `.hover\:bg-slate-100:hover,…` (remap) | 28 151 | — |
+| `.hover\:bg-slate-100:hover{--tw-bg-opacity:1;…}` (Tailwind) | **31 343** | **wins** ❌ |
+
+Tailwind 3 unwraps its `@layer`s, so *every* rule in the build is unlayered and specificity
+ties break on order. The plain utilities are emitted before `index.css`'s own rules; the
+`:hover` variants are emitted **after** them. So the non-hover remap works and the hover
+remap is dead CSS.
+
+**Scope:**
+- Decide the fix and prove it: `.dark`-prefixed restatement (specificity 0-3-0 beats
+  Tailwind's 0-2-0 regardless of order), `!important` on the remap, or moving the remap
+  after the last Tailwind block. Whichever is chosen, the *reason* must be verifiable in
+  the built CSS, not assumed.
+- Correct the comment in `frontend/src/index.css` (already rewritten in V5-14 to stop
+  claiming the opposite) once the real mechanism is known.
+- Sweep every `hover:bg-slate-*` / `hover:border-slate-*` usage in components afterwards —
+  the fix must cover all of them, and the KPI/queue/drawer/settings screens should be
+  checked in dark mode, not just the ones touched.
+
+**Acceptance:** in dark mode, hovering a sidebar nav item, a table row action or a secondary
+button paints a *dark* surface with readable text; verified in a real browser in both
+themes; the built CSS shows the winning rule; `japanese-layout` e2e (which already runs
+both themes) still green.
 
 ## Open decisions to settle with the user (before/while executing)
 

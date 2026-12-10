@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useTicketStore, selectFilteredTickets } from '../../src/store/useTicketStore';
-import type { TicketStatus } from '../../src/types/ticketing';
+import { UNASSIGNED_FILTER } from '../../src/store/filterOptions';
+import type { EnterpriseTicket, TicketStatus } from '../../src/types/ticketing';
 
 const resetStore = () => {
   useTicketStore.setState((s) => {
@@ -8,11 +9,20 @@ const resetStore = () => {
     s.createModalOpen = false;
     s.bulkSelection = [];
     s.toasts = [];
+    // activeView/threshold leak across tests otherwise: the sla_risk test
+    // leaves both changed, which silently gates every later selector test.
+    s.activeView = 'all';
+    s.slaAtRiskThresholdMinutes = 30;
     s.filters = {
       globalSearch: '',
       idSubject: '',
-      requesterDept: '',
-      assetEnv: '',
+      priority: '',
+      category: '',
+      environment: '',
+      department: '',
+      team: '',
+      assignee: '',
+      base: '',
       statusPills: 'all',
       tagFilters: [],
     };
@@ -382,14 +392,77 @@ describe('selectFilteredTickets', () => {
     ).toBe(true);
   });
 
-  it('filters by column filters', () => {
+  it('filters by ID/subject text', () => {
     useTicketStore.getState().setColumnFilter('idSubject', 'zzz-no-match');
     expect(selectFilteredTickets(useTicketStore.getState())).toHaveLength(0);
-    useTicketStore.getState().setColumnFilter('idSubject', '');
-    useTicketStore.getState().setColumnFilter('requesterDept', 'zzz-no-match');
-    expect(selectFilteredTickets(useTicketStore.getState())).toHaveLength(0);
-    useTicketStore.getState().setColumnFilter('requesterDept', '');
-    useTicketStore.getState().setColumnFilter('assetEnv', 'zzz-no-match');
-    expect(selectFilteredTickets(useTicketStore.getState())).toHaveLength(0);
+  });
+
+  it('filters by dropdown filters (equality semantics)', () => {
+    useTicketStore.setState((s) => {
+      s.tickets[0].priority = 'critical';
+      s.tickets[1].priority = 'low';
+      s.tickets[0].category = 'Network & VPN';
+      s.tickets[1].category = 'Security Incident';
+      s.tickets[0].environment = 'Remote';
+      s.tickets[1].environment = 'Staging';
+      s.tickets[0].requester.department = 'IT Operations';
+      s.tickets[1].requester.department = 'Facilities';
+      s.tickets[0].assignedTeam = 'Team Alpha';
+      s.tickets[1].assignedTeam = 'Team Beta';
+      s.tickets[0].assigneeId = null;
+      s.tickets[1].assigneeId = 'agent-1';
+      s.tickets[0].requester.base = 'JTY';
+      s.tickets[1].requester.base = 'CCTY';
+    });
+    const [a, b] = useTicketStore.getState().tickets;
+    const ids = () => selectFilteredTickets(useTicketStore.getState()).map((t) => t.id);
+    const every = (predicate: (t: EnterpriseTicket) => boolean) =>
+      selectFilteredTickets(useTicketStore.getState()).every(predicate);
+    // Seed tickets already carry assorted values, so assertions are
+    // containment-based: the fixture ticket matches, the contrasting one
+    // never does, and nothing else leaks through. Each check clears first —
+    // leftover values from the previous check would intersect to nothing.
+    const check = (
+      key:
+        | 'priority'
+        | 'category'
+        | 'environment'
+        | 'department'
+        | 'team'
+        | 'assignee'
+        | 'base',
+      value: string,
+      matches: 'a' | 'b',
+      predicate: (t: EnterpriseTicket) => boolean,
+    ) => {
+      useTicketStore.getState().clearQueueFilters();
+      useTicketStore.getState().setColumnFilter(key, value);
+      expect(ids()).toContain(matches === 'a' ? a.id : b.id);
+      expect(ids()).not.toContain(matches === 'a' ? b.id : a.id);
+      expect(every(predicate)).toBe(true);
+    };
+
+    check('priority', 'critical', 'a', (t) => t.priority === 'critical');
+    check('category', 'Security Incident', 'b', (t) => t.category === 'Security Incident');
+    check('environment', 'Remote', 'a', (t) => t.environment === 'Remote');
+    check('department', 'Facilities', 'b', (t) => t.requester.department === 'Facilities');
+    check('team', 'Team Alpha', 'a', (t) => t.assignedTeam === 'Team Alpha');
+    check('assignee', 'agent-1', 'b', (t) => t.assigneeId === 'agent-1');
+    check('assignee', UNASSIGNED_FILTER, 'a', (t) => !t.assigneeId);
+    check('base', 'CCTY', 'b', (t) => t.requester.base === 'CCTY');
+  });
+
+  it('clearQueueFilters resets bar controls but not tags or header search', () => {
+    const st = useTicketStore.getState();
+    st.setColumnFilter('priority', 'high');
+    st.setStatusPills(['open']);
+    st.toggleTagFilter('p1');
+    st.setGlobalSearch('vpn');
+    st.clearQueueFilters();
+    const f = useTicketStore.getState().filters;
+    expect(f.priority).toBe('');
+    expect(f.statusPills).toBe('all');
+    expect(f.tagFilters).toContain('p1');
+    expect(f.globalSearch).toBe('vpn');
   });
 });

@@ -28,6 +28,7 @@ import * as api from '../api/modules';
 import { getToken } from '../api/client';
 import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';
 import type { SearchHit } from '../api/modules';
+import { UNASSIGNED_FILTER } from './filterOptions';
 
 let idCounter = 1000;
 const nextId = (prefix: string) => `${prefix}-${++idCounter}`;
@@ -37,8 +38,18 @@ const nowIso = () => new Date().toISOString();
 interface TicketFilters {
   globalSearch: string;
   idSubject: string;
-  requesterDept: string;
-  assetEnv: string;
+  /**
+   * V5-16 dropdown filters: '' means "all". Values are frontend enum strings
+   * (priority/category/environment), the requester's department, the team, the
+   * requester's base, or an assignee agent id (`UNASSIGNED_FILTER` sentinel).
+   */
+  priority: string;
+  category: string;
+  environment: string;
+  department: string;
+  team: string;
+  assignee: string;
+  base: string;
   statusPills: TicketStatus[] | 'all';
   tagFilters: string[];
 }
@@ -77,7 +88,20 @@ interface TicketState {
   setCurrentUser: (user: UserProfile) => void;
 
   setGlobalSearch: (value: string) => void;
-  setColumnFilter: (key: 'idSubject' | 'requesterDept' | 'assetEnv', value: string) => void;
+  setColumnFilter: (
+    key:
+      | 'idSubject'
+      | 'priority'
+      | 'category'
+      | 'environment'
+      | 'department'
+      | 'team'
+      | 'assignee'
+      | 'base',
+    value: string,
+  ) => void;
+  /** Resets the queue filter bar's controls (not the header search or tags). */
+  clearQueueFilters: () => void;
   setStatusPills: (value: TicketStatus[] | 'all') => void;
   toggleTagFilter: (tag: string) => void;
   addPinnedTag: (tag: string) => void;
@@ -322,8 +346,13 @@ export const useTicketStore = create<TicketState>()(
     filters: {
       globalSearch: '',
       idSubject: '',
-      requesterDept: '',
-      assetEnv: '',
+      priority: '',
+      category: '',
+      environment: '',
+      department: '',
+      team: '',
+      assignee: '',
+      base: '',
       statusPills: 'all',
       tagFilters: [],
     },
@@ -338,6 +367,21 @@ export const useTicketStore = create<TicketState>()(
 
     setGlobalSearch: (value) => set((s) => { s.filters.globalSearch = value; }),
     setColumnFilter: (key, value) => set((s) => { s.filters[key] = value; }),
+    clearQueueFilters: () =>
+      set((s) => {
+        const keys = [
+          'idSubject',
+          'priority',
+          'category',
+          'environment',
+          'department',
+          'team',
+          'assignee',
+          'base',
+        ] as const;
+        for (const key of keys) s.filters[key] = '';
+        s.filters.statusPills = 'all';
+      }),
     setStatusPills: (value) => set((s) => { s.filters.statusPills = value; }),
     toggleTagFilter: (tag) =>
       set((s) => {
@@ -1362,8 +1406,6 @@ export function selectFilteredTickets(state: TicketState): EnterpriseTicket[] {
   const { tickets, filters, currentUser, activeView } = state;
   const q = filters.globalSearch.trim().toLowerCase();
   const idQ = filters.idSubject.trim().toLowerCase();
-  const reqQ = filters.requesterDept.trim().toLowerCase();
-  const assetQ = filters.assetEnv.trim().toLowerCase();
 
   // Elasticsearch results (V3-5) take precedence over client-side matching:
   // map ticket hits to their store ids. null = ES unavailable → DB filter.
@@ -1382,12 +1424,22 @@ export function selectFilteredTickets(state: TicketState): EnterpriseTicket[] {
     if (esTicketIds !== null) {
       if (filters.globalSearch.trim() && !esTicketIds.has(t.id)) return false;
     } else if (q) {
-      const hay = [t.id, t.subject, t.requester.email, t.affectedAssetId, ...t.tags].join(' ').toLowerCase();
+      // Requester name joins the haystack so dropping the requester free-text
+      // box (V5-16) does not regress fallback-mode people search — ES indexes
+      // people, the client fallback should match the same surface.
+      const hay = [t.id, t.subject, t.requester.name, t.requester.email, t.affectedAssetId, ...t.tags].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     if (idQ && !`${t.id} ${t.subject}`.toLowerCase().includes(idQ)) return false;
-    if (reqQ && !`${t.requester.name} ${t.requester.department} ${t.requester.email}`.toLowerCase().includes(reqQ)) return false;
-    if (assetQ && !`${t.affectedAssetId} ${t.environment}`.toLowerCase().includes(assetQ)) return false;
+    if (filters.priority && t.priority !== filters.priority) return false;
+    if (filters.category && t.category !== filters.category) return false;
+    if (filters.environment && t.environment !== filters.environment) return false;
+    if (filters.department && t.requester.department !== filters.department) return false;
+    if (filters.team && t.assignedTeam !== filters.team) return false;
+    if (filters.assignee === UNASSIGNED_FILTER) {
+      if (t.assigneeId) return false;
+    } else if (filters.assignee && t.assigneeId !== filters.assignee) return false;
+    if (filters.base && t.requester.base !== filters.base) return false;
     if (filters.statusPills !== 'all' && !filters.statusPills.includes(t.status)) return false;
     if (filters.tagFilters.length > 0 && !filters.tagFilters.every((tag) => t.tags.includes(tag))) return false;
     return true;

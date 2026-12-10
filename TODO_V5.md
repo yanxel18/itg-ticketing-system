@@ -47,7 +47,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-13 | Environment-completeness audit (FE + BE) | Every deployment-specific value (hosts, ports, keys, base paths) must come from env — no hardcoded `localhost`/`127.0.0.1`/ports/secrets in code or committed config. | ✅ Done (2026-12-09) |
 | V5-14 | Header & account-menu overhaul | Avatar becomes the account menu (Profile / Sign out); remove the top sign-out control, the "acting as" agent selector, and the Jump-to box. | ✅ Done (2026-12-10) |
 | V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ✅ Done |
-| V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ⬜ Open |
+| V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ✅ Done (2026-12-10) |
 | V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | 🟡 Backend ✅ (2026-12-09) / frontend ⬜ |
 | V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ⬜ Open |
 | V5-19 | Dark-mode `hover:` utilities defeat the theme remap ⚠️ | Every `hover:bg-slate-*` control paints the **light** palette under `.dark` (near-white background under slate-200 text). Pre-existing and app-wide; found while building the V5-14 account menu. | ✅ Done (2026-12-10) |
@@ -760,7 +760,7 @@ admin controls.
 **Acceptance:** a requester session can view the kanban but not move cards; no offered
 action produces a permission toast; agent/admin behaviour unchanged; tests green.
 
-### V5-16 — Queue filter overhaul (dropdowns) ⬜
+### V5-16 — Queue filter overhaul (dropdowns) ✅
 
 **Why (user request):** "the filters should be recheck like Filter ID, Subject, filter
 department,… since its elastic search, filtering important info should be a dropdown."
@@ -779,6 +779,25 @@ department,… since its elastic search, filtering important info should be a dr
 
 **Acceptance:** no free-text box remains for an enumerated field on desktop or mobile;
 selecting a dropdown filters correctly in the deployed search mode; parity + tests green.
+
+**Done (2026-12-10):** free text stays only for ID/subject; the seven enumerated fields
+(priority, category, environment, department, team, assignee, base) are labelled native
+`<select>` dropdowns in a new `QueueFilterBar`, options being the canonical constants
+(`PRIORITIES`/`CATEGORIES`/`ENVIRONMENTS`/`USER_BASES`) unioned with live values from
+loaded tickets, routing rules and agents — legacy values append rather than hide. The
+assignee list leads with an `unassigned` sentinel; the status pills moved into the same
+bar as a `role="group"` / `aria-pressed` button group; a Clear-filters button appears
+only while a filter is active; mobile renders the same bar stacked in two columns. The
+backend `GqlUser` now returns `base` so the base dropdown filters end to end (BE
+2.0.0-dev.30), and the offline search fallback haystack matches requester names
+explicitly now that the requester free-text box is gone. **Verified:** frontend 216/216
+(schemaContract 5/5 against the live schema), backend 315/315, `tsc -b` + `vite build`
+clean, new `e2e/filter-dropdowns.spec.ts` 3/3 in a real browser (two API-filed tickets
+from two requesters filter by priority / unassigned sentinel / base CCTY / live
+department, Clear restores, mobile stacked bar; fixtures cleaned up afterwards).
+Changelogs BE 2.0.0-dev.30 / FE 2.0.0-dev.39. **Trap re-encountered:** the Google Fonts
+stall recorded under V5-19 hit this suite's first run too (~25 s per navigation); the
+spec aborts the font hosts with `page.route`, the documented mitigation.
 
 ### V5-17 — Universal access-scoped search ⚠️ (partly security) 🟡 backend ✅ / frontend ⬜
 

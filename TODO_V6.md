@@ -92,8 +92,8 @@ query. Pinned by tests (requester vs agent vs admin), not by review alone.
 | # | Todo | Scope | Status |
 |---|------|-------|--------|
 | V6-1 | Real-time backbone (subscriptions + event bus) | `graphql-ws` + `ws` on the NestJS GraphQL server; JWT-authenticated WS connections; `EventBus` interface (in-process implementation first); domain events emitted from services; subscription resolvers scoped by permission **and** row visibility. | ✅ Done (2026-12-10) |
-| V6-2 | Live ticket sync (the reported gap) | Events targeting a ticket the user has open or is viewing auto-refresh the surface: drawer (comments/status/resolution), queue rows, kanban cards, KPI bar — targeted refetch, never a full reload. Two-browser e2e: agent replies / changes status → the requester sees it **without refreshing**. | ⬜ Open |
-| V6-3 | In-app notifications (toast + bell) | Events targeting an online user pop a toast immediately and accumulate in a notification bell (unread badge, panel, mark-as-read); notifications persist server-side (new table) so missed ones surface at next login. The email outbox stays as-is (email ≠ in-app). Browser-push outside the app is out of pilot scope. | ⬜ Open |
+| V6-2 | Live ticket sync (the reported gap) | Events targeting a ticket the user has open or is viewing auto-refresh the surface: drawer (comments/status/resolution), queue rows, kanban cards, KPI bar — targeted refetch, never a full reload. Two-browser e2e: agent replies / changes status → the requester sees it **without refreshing**. | ✅ Done (2026-12-10) |
+| V6-3 | In-app notifications (toast + bell + history) | Events targeting an online user pop a toast immediately and accumulate in a top-right notification bell (unread badge, Facebook-style panel with per-type icons + color accents + relative date/time, mark-as-read / mark-all-read, **lazy loading**). A dedicated **history page** ("View all") keeps the full list, paginated. Notifications persist server-side (new table) so missed ones surface at next login. The email outbox stays as-is (email ≠ in-app). Browser-push outside the app is out of pilot scope. | ⬜ Open |
 | V6-4 | Presence (who is online) | In-process WS connection registry; online indicators in User Management and assignee pickers; heartbeat cleanup; admin-facing "N agents online" summary. Redis-backed registry deferred to V6-6. | ⬜ Open |
 | V6-5 | Reconnect & resilience | `graphql-ws` auto-reconnect with backoff; after a reconnect the client reconciles by refetching open views (missed events are not replayed); when WS is blocked or unavailable (proxy), degrade honestly — the app works exactly as today, with no error storms. | ⬜ Open |
 | V6-6 | Scale path: Redis (deferred) | When a second API instance is ever deployed: Redis pub/sub behind the `EventBus` interface + Redis presence registry. Design notes only until then; **not started for the pilot**. | ⬜ Open (deferred) |
@@ -156,7 +156,7 @@ tree — no new direct dependency was needed. The global functions-coverage
 gate still fails on pre-existing untested resolvers (V5-11 territory), not
 on this change.
 
-### V6-2 — Live ticket sync ⬜
+### V6-2 — Live ticket sync ✅ (done 2026-12-10)
 
 **Why:** this is the exact gap the owner reported — the requester's window
 going stale until a manual refresh.
@@ -177,29 +177,108 @@ posts an internal-vs-external comment and moves the status → the requester's
 open drawer shows the new comment and status **without a reload**, and a
 requester without scope never sees the event at all.
 
-### V6-3 — In-app notifications ⬜
+**Done (2026-12-10).** New `frontend/src/api/realtime.ts` (graphql-ws client:
+`connectionParams` re-invoked per connect so a refreshed token is picked up,
+4401/4403 classified non-retryable, silent degradation by design) + the store's
+event block: the stream starts once the session is verified and is disposed on
+logout (first statement, before the state wipe); events coalesce on a 250 ms
+debounce; `ticket.created`/`ticket.deleted`/unknown-ticket events refresh the
+list, everything else refetches only the affected ticket and replaces that row
+by `serverId`; event-driven refreshes are deliberately **not** busy-tracked, so
+live sync is invisible (no progress line, no skeleton). One refetched row feeds
+every surface at once — the open drawer reads the same store
+(`tickets.find(selectedTicketId)`), so the drawer, queue, kanban and KPI bar all
+update together with no reload anywhere. `apiFetchTicket(id)` (targeted
+`ticket(id)` query) is the new API module entry; the Vite dev proxy got
+`ws: true` on both branches.
+
+*Design deviation, recorded:* the ticket says "update the store directly where
+the payload carries the change" — the V6-1 payload is deliberately minimal
+(`type`/`ticketId`/`ticketNumber`), so the client **always refetches** instead
+of applying deltas. That keeps one source of truth (the server), makes a stale
+event impossible, and needs no per-event-type client logic; the cost is one
+small query per coalesced burst.
+
+*Verified:* frontend `tsc -b` clean + **266/266** (25 new tests: 11 transport —
+subscription shape pinned by parsing the real document with the `graphql`
+parser, `toWsUrl` scheme mapping, connectionParams/shouldRetry classification,
+sink forwarding, malformed-event drops, idempotent dispose — and 14 store —
+lifecycle start/idempotency/logout-disposal, burst coalescing, targeted
+refetch replacing the row, failed refetch keeping the row, list-refresh policy
+per event type, disconnected-flush guard); production build clean; **live WS
+transport proven** both direct on :4000 and through the Vite :5174 proxy with a
+throwaway probe; the acceptance e2e `frontend/e2e/live-sync.spec.ts`
+**2/2** in two real browser contexts — requester's open drawer shows the public
+reply + 対応中 without a reload (window-marker proof), the internal note never
+reaches them, and the out-of-scope session gets **zero** events (raw
+`graphql-transport-ws` socket on that session's origin, `connection_ack` as the
+positive control) and issues zero HTTP refetches. **Teeth-checked:** with the
+transport neutered the e2e fails at exactly the requester-side assertion
+(34 s run, all agent-side steps green) and passes again on restore — the suite
+tests live sync, not an incidental refresh. Fixture cleanup verified (no
+leftover users/tickets). FE changelog 2.0.0-dev.42 + in-app entry; docs
+`api/realtime` consumption section, docs changelog 1.0.5.
+
+*Traps recorded:* (1) graphql-ws sends `query` **verbatim** — the subscription
+document must be a plain string; an Apollo `gql` DocumentNode serialises to
+garbage (pinned by a parser-based test, not by review). (2) The e2e's
+out-of-scope empty state exists in **both** the hidden mobile copy and the
+desktop table — a bare `getByText` trips strict mode; scope to the table row.
+(3) The out-of-scope probe must authenticate with a token obtained **after**
+the account is created (beforeAll ordering). (4) A pending `page.evaluate`
+rejected by page-close on a failing run needs a `.catch` guard or it masks the
+real failure.
+
+### V6-3 — In-app notifications (bell + history + toasts) ⬜
 
 **Why:** "pop up notification … when it targets that user that is currently
 online" — the owner's words. Events alone (V6-2) update surfaces the user is
 already looking at; notifications reach them when they are not.
 
+**Owner details (2026-12-10, verbatim):** *"im thinking of adding a
+notification on the upper right for all events of users , like receiving new
+ticket, replies, seting, updates, deletions, cancellations, as in anything so
+each users know whats going on and its also on realtime, the previous
+notification can be viewed on 1 page to check history of notifications, also
+if possible using lazy loading for many data, the notification dialog on
+clicked icon simar to facebook that has date time, icon, colors depends like
+blue red, green yellow etc, then with readall view all, etc."*
+
 **Scope:**
-- New `Notification` model (user, event type, ticket ref, payload, read flag,
-  createdAt) + migration; created server-side when an event targets a user
-  (assigned, commented-on by an agent, status changed, …) — persisted so a
-  user who was offline at event time sees it at next login.
-- Bell in the header (unread count badge), panel with the list, mark-as-read
-  / mark-all-read, click navigates via the existing `openSearchResult`-style
-  mapping (V5-17).
-- Toast for the immediate popup while online (reuse the existing toast
-  system); EN + JA strings.
+- New `Notification` model (userId, eventType, ticket ref + display number,
+  payload snapshot for rendering without extra fetches, read flag, createdAt)
+  + migration; rows created server-side at event-emission time for every
+  recipient the scoping rules allow — persisted, so a user who was offline at
+  event time sees it at next login.
+- **Bell in the top header (upper right)** with an unread-count badge; click
+  opens a **Facebook-style dropdown panel**: rows with a per-type icon and a
+  color accent (blue = new/assigned/info, green = resolved/success, amber =
+  SLA-risk/pending, red = deletion/escalation/breach), title + body snippet,
+  relative date/time (the existing `formatRelativeTime`, EN + JA), unread rows
+  visually distinct. Panel header: **Mark all read** + **View all**.
+- **Lazy loading:** the panel loads the most recent notifications and pages in
+  older ones on scroll (cursor-based) — never a full-history fetch.
+- **History page:** "View all" opens a dedicated notifications view — the
+  full history, same row design, paginated/lazy-loaded.
+- **Toasts** for the immediate popup while online (reuse the existing toast
+  system); EN + JA strings throughout.
+- Clicking a notification navigates via the existing V5-17 result-kind mapping
+  (ticket → drawer, etc.) and marks it read; single mark-as-read + mark-all-read.
+- **Notification matrix (proposed — owner may adjust):** never notify a user
+  about their **own** action. Requester: assigned to them, public agent reply,
+  status change, resolution/cancellation/deletion of their ticket. Agent/admin:
+  new ticket filed, requester comment on a ticket they own, assignment,
+  escalation. Admin/system: SLA-horizon, routing-rule and SMTP settings changes
+  (the owner's "seting"). Deliberately excluded (still live-synced by V6-2,
+  too noisy to notify): tag-only and subtask edits, same-user edits, audit noise.
 - Cap + pruning policy for the table (e.g. keep N per user) decided during
   implementation and documented.
 
 **Acceptance:** assignment while the target is online → instant toast + bell
 badge; reload → unread list persisted; marking read clears the badge; a
 requester never receives notifications for tickets outside their scope
-(test-pinned).
+(test-pinned); the panel lazy-loads and the history page paginates; icon/color/
+relative-time rendering asserted in e2e under the ja-JP locale.
 
 ### V6-4 — Presence ⬜
 

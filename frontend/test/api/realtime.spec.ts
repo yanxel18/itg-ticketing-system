@@ -1,0 +1,210 @@
+/**
+ * TODO_V6 #V6-2 — the real-time transport (`src/api/realtime.ts`).
+ *
+ * `graphql-ws` is mocked here so the spec exercises *our* wiring (URL
+ * derivation, per-connect auth, retry classification, sink plumbing,
+ * idempotent dispose) without a socket. The subscription document is
+ * parsed with the real `graphql` parser to pin the wire contract against
+ * the backend's `GqlTicketEvent`.
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import {
+  parse,
+  type OperationDefinitionNode,
+  type FieldNode,
+} from 'graphql';
+import { createClient, type Client } from 'graphql-ws';
+
+vi.mock('graphql-ws', () => ({
+  createClient: vi.fn(),
+}));
+vi.mock('../../src/config/env', () => ({
+  APP_TITLE: 'Test ITSM',
+  APP_SUBTITLE: 'Test',
+  API_URL: '/graphql',
+  DEFAULT_LOGIN_USERNAME: 'ad0000001',
+}));
+vi.mock('../../src/api/client', async () => {
+  const { vi } = await import('vitest');
+  let token: string | null = null;
+  return {
+    getToken: vi.fn(() => token),
+    setToken: vi.fn((t: string | null) => {
+      token = t;
+    }),
+    apolloClient: {},
+  };
+});
+
+import {
+  toWsUrl,
+  startTicketEventsStream,
+  TICKET_EVENTS_SUBSCRIPTION,
+} from '../../src/api/realtime';
+
+const mockedCreateClient = vi.mocked(createClient);
+
+/** The fake client handed back by the mocked `createClient`. */
+type FakeClient = {
+  subscribe: ReturnType<typeof vi.fn>;
+  dispose: ReturnType<typeof vi.fn>;
+};
+
+type FakeSink = {
+  next: (result: unknown) => void;
+  error: (err: unknown) => void;
+  complete: () => void;
+};
+
+let client: FakeClient;
+let unsubscribe: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  unsubscribe = vi.fn();
+  client = {
+    subscribe: vi.fn(() => unsubscribe),
+    dispose: vi.fn(),
+  };
+  mockedCreateClient.mockReturnValue(client as unknown as Client);
+});
+
+describe('TICKET_EVENTS_SUBSCRIPTION', () => {
+  it('declares the TicketEvents subscription with exactly the V6-1 payload fields', () => {
+    const doc = parse(TICKET_EVENTS_SUBSCRIPTION);
+    expect(doc.definitions).toHaveLength(1);
+    const op = doc.definitions[0] as OperationDefinitionNode;
+    expect(op.operation).toBe('subscription');
+    expect(op.name?.value).toBe('TicketEvents');
+    const root = op.selectionSet.selections[0] as FieldNode;
+    expect(root.name.value).toBe('ticketEvents');
+    const fields = (root.selectionSet?.selections ?? []).map(
+      (s) => (s as FieldNode).name.value,
+    );
+    expect(fields).toEqual(['type', 'ticketId', 'ticketNumber']);
+  });
+});
+
+describe('toWsUrl', () => {
+  it('maps http to ws and https to wss', () => {
+    expect(toWsUrl('http://localhost:4000/graphql')).toBe('ws://localhost:4000/graphql');
+    expect(toWsUrl('https://desk.example.com/ticket-api/graphql')).toBe(
+      'wss://desk.example.com/ticket-api/graphql',
+    );
+  });
+
+  it('is case-insensitive about the scheme', () => {
+    expect(toWsUrl('HTTPS://x.test/g')).toBe('wss://x.test/g');
+  });
+
+  it('resolves a relative URL against the page origin without doubling the slash', () => {
+    const expectedProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    expect(toWsUrl('/graphql')).toBe(`${expectedProto}//${location.host}/graphql`);
+    expect(toWsUrl('/ticketing-api/v1/graphql')).toBe(
+      `${expectedProto}//${location.host}/ticketing-api/v1/graphql`,
+    );
+  });
+
+  it('trims surrounding whitespace', () => {
+    expect(toWsUrl('  http://h:1/g  ')).toBe('ws://h:1/g');
+  });
+});
+
+describe('startTicketEventsStream', () => {
+  it('derives the WS URL from the API URL and authenticates every connect', async () => {
+    const { setToken } = await import('../../src/api/client');
+    setToken('tok-123');
+    startTicketEventsStream(vi.fn());
+
+    const options = mockedCreateClient.mock.calls[0][0];
+    expect(options.url).toBe(`ws://${location.host}/graphql`);
+
+    // connectionParams is re-invoked per (re)connect, so the freshest token
+    // is always sent — and no token means no authorization payload.
+    expect(typeof options.connectionParams).toBe('function');
+    const params = (options.connectionParams as unknown as () => Record<string, unknown>)();
+    expect(params).toEqual({ authorization: 'Bearer tok-123' });
+    setToken(null);
+    const paramsWithoutToken = (
+      options.connectionParams as unknown as () => Record<string, unknown>
+    )();
+    expect(paramsWithoutToken).toEqual({});
+  });
+
+  it('classifies auth rejections as non-retryable and transport failures as retryable', () => {
+    startTicketEventsStream(vi.fn());
+    const shouldRetry = mockedCreateClient.mock.calls[0][0].shouldRetry as unknown as (
+      e: unknown,
+    ) => boolean;
+    // Retrying cannot change the token the app holds.
+    expect(shouldRetry({ code: 4401, reason: 'Unauthenticated' })).toBe(false);
+    expect(shouldRetry({ code: 4403, reason: 'Forbidden' })).toBe(false);
+    // Everything else is worth another attempt.
+    expect(shouldRetry({ code: 1006 })).toBe(true); // abnormal closure
+    expect(shouldRetry({ code: 4499, reason: 'Terminated' })).toBe(true);
+    expect(shouldRetry(new Error('socket hang up'))).toBe(true);
+    expect(shouldRetry(null)).toBe(true);
+  });
+
+  it('subscribes with the TicketEvents operation and forwards well-formed events', () => {
+    const onEvent = vi.fn();
+    startTicketEventsStream(onEvent);
+
+    const [payload, sink] = client.subscribe.mock.calls[0] as unknown as [
+      { query: string; operationName?: string },
+      FakeSink,
+    ];
+    expect(payload.operationName).toBe('TicketEvents');
+    expect(payload.query).toBe(TICKET_EVENTS_SUBSCRIPTION);
+
+    sink.next({
+      data: {
+        ticketEvents: { type: 'ticket.updated', ticketId: 'uuid-1', ticketNumber: 'INC-1' },
+      },
+    });
+    expect(onEvent).toHaveBeenCalledWith({
+      type: 'ticket.updated',
+      ticketId: 'uuid-1',
+      ticketNumber: 'INC-1',
+    });
+  });
+
+  it('drops malformed payloads instead of crashing the stream', () => {
+    const onEvent = vi.fn();
+    startTicketEventsStream(onEvent);
+    const [, sink] = client.subscribe.mock.calls[0] as unknown as [unknown, FakeSink];
+
+    sink.next({ data: { ticketEvents: null } });
+    sink.next({ data: {} });
+    sink.next(undefined);
+    sink.next({ data: { ticketEvents: { type: 'ticket.updated', ticketId: 42 } } });
+    expect(onEvent).not.toHaveBeenCalled();
+
+    // A subscription-level error or completion must not throw into graphql-ws.
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    sink.error(new Error('stream error'));
+    sink.complete();
+    expect(onEvent).not.toHaveBeenCalled();
+    debug.mockRestore();
+  });
+
+  it('logs transport errors to the debug console instead of surfacing them', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    startTicketEventsStream(vi.fn());
+    const onError = mockedCreateClient.mock.calls[0][0].on?.error as
+      | ((err: unknown) => void)
+      | undefined;
+    expect(typeof onError).toBe('function');
+    onError?.(new Error('boom'));
+    expect(debug).toHaveBeenCalled();
+    debug.mockRestore();
+  });
+
+  it('returns an idempotent dispose that ends the subscription and the client', () => {
+    const dispose = startTicketEventsStream(vi.fn());
+    dispose();
+    dispose();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(client.dispose).toHaveBeenCalledOnce();
+  });
+});

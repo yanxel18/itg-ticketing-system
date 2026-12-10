@@ -12,9 +12,11 @@ import {
   X,
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
+import { hasPermission } from '../../store/permissions';
 import { useTranslation } from 'react-i18next';
 import InlineEditableText from '../common/InlineEditableText';
 import ConversationThread from './ConversationThread';
+import { PRIORITY_STYLES, STATUS_STYLES } from './TicketQueueTable';
 import {
   CATEGORIES,
   ENVIRONMENTS,
@@ -118,6 +120,14 @@ export default function TicketDetailDrawer() {
   const [newSubtask, setNewSubtask] = useState('');
   const { t } = useTranslation();
 
+  // V5-15: read-only mode for sessions without the write permissions —
+  // every control below is gated on the session's effective permissions
+  // (requesters lack ticket.update / subtask.manage), never on the role.
+  // Read-only values render as plain text or badges, not disabled controls.
+  const permissions = useTicketStore((s) => s.currentUser.permissions);
+  const canUpdate = hasPermission(permissions, 'ticket.update');
+  const canManageSubtasks = hasPermission(permissions, 'subtask.manage');
+
   if (!selectedTicketId || !ticket) return null;
 
   // Route every field edit through the store action so changes are persisted
@@ -164,6 +174,7 @@ export default function TicketDetailDrawer() {
           <div className="flex w-full flex-col border-slate-200 p-5 lg:w-[65%] lg:overflow-y-auto lg:border-r">
             <InlineEditableText
               value={ticket.subject}
+              readOnly={!canUpdate}
               onSave={(v) => {
                 update({ subject: v }, `Subject changed to "${v}"`);
                 pushToast(t('ticket.subjectUpdated'), 'success');
@@ -175,6 +186,7 @@ export default function TicketDetailDrawer() {
               <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{t('ticket.incidentDescription')}</div>
               <InlineEditableText
                 value={ticket.description}
+                readOnly={!canUpdate}
                 multiline
                 onSave={(v) => {
                   update({ description: v }, 'Description updated');
@@ -200,116 +212,154 @@ export default function TicketDetailDrawer() {
               <div className="space-y-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.status')}</label>
-                  <select
-                    value={ticket.status}
-                    onChange={(e) => {
-                      update({ status: e.target.value as TicketStatus }, `Status changed → ${e.target.value}`);
-                      pushToast(t('ticket.statusSetTo', { status: t(`status.${e.target.value}`) }), 'success');
-                    }}
-                    className="input-base text-xs"
-                  >
-                    {STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {t(`status.${s}`)}
-                      </option>
-                    ))}
-                  </select>
+                  {canUpdate ? (
+                    <select
+                      value={ticket.status}
+                      onChange={(e) => {
+                        update({ status: e.target.value as TicketStatus }, `Status changed → ${e.target.value}`);
+                        pushToast(t('ticket.statusSetTo', { status: t(`status.${e.target.value}`) }), 'success');
+                      }}
+                      className="input-base text-xs"
+                    >
+                      {STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {t(`status.${s}`)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className={clsx('inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium', STATUS_STYLES[ticket.status])}>
+                      {t(`status.${ticket.status}`)}
+                    </span>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.priority')}</label>
-                  <select
-                    value={ticket.priority}
-                    onChange={(e) => {
-                      update({ priority: e.target.value as TicketPriority }, `Priority changed → ${e.target.value}`);
-                      pushToast(t('ticket.prioritySetTo', { priority: t(`priority.${e.target.value}`) }), 'success');
-                    }}
-                    className="input-base text-xs"
-                  >
-                    {PRIORITIES.map((p) => (
-                      <option key={p} value={p}>
-                        {t(`priority.${p}`)}
-                      </option>
-                    ))}
-                  </select>
+                  {canUpdate ? (
+                    <select
+                      value={ticket.priority}
+                      onChange={(e) => {
+                        update({ priority: e.target.value as TicketPriority }, `Priority changed → ${e.target.value}`);
+                        pushToast(t('ticket.prioritySetTo', { priority: t(`priority.${e.target.value}`) }), 'success');
+                      }}
+                      className="input-base text-xs"
+                    >
+                      {PRIORITIES.map((p) => (
+                        <option key={p} value={p}>
+                          {t(`priority.${p}`)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className={clsx('inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium', PRIORITY_STYLES[ticket.priority])}>
+                      {t(`priority.${ticket.priority}`)}
+                    </span>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.category')}</label>
-                  <select
-                    value={ticket.category}
-                    onChange={(e) => {
-                      update({ category: e.target.value as TicketCategory }, `Category changed → ${e.target.value}`);
-                    }}
-                    className="input-base text-xs"
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {t(`category.${c}`)}
-                      </option>
-                    ))}
-                  </select>
+                  {canUpdate ? (
+                    <select
+                      value={ticket.category}
+                      onChange={(e) => {
+                        update({ category: e.target.value as TicketCategory }, `Category changed → ${e.target.value}`);
+                      }}
+                      className="input-base text-xs"
+                    >
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {t(`category.${c}`)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="px-1.5 py-0.5 text-xs text-slate-700">{t(`category.${ticket.category}`)}</div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">{t('common.assignee')}</label>
-                  <select
-                    value={ticket.assigneeId ?? ''}
-                    onChange={(e) => {
-                      const agent = agents.find((a) => a.id === e.target.value);
-                      update(
-                        { assigneeId: e.target.value || null },
-                        agent ? `Assigned to ${agent.name}` : 'Unassigned',
-                      );
-                      pushToast(agent ? t('ticket.assignedTo', { name: agent.name }) : t('ticket.unassignedTicket'), 'info');
-                    }}
-                    className="input-base text-xs"
-                  >
-                    <option value="">{t('common.unassigned')}</option>
-                    {agents.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
+                  {canUpdate ? (
+                    <select
+                      value={ticket.assigneeId ?? ''}
+                      onChange={(e) => {
+                        const agent = agents.find((a) => a.id === e.target.value);
+                        update(
+                          { assigneeId: e.target.value || null },
+                          agent ? `Assigned to ${agent.name}` : 'Unassigned',
+                        );
+                        pushToast(agent ? t('ticket.assignedTo', { name: agent.name }) : t('ticket.unassignedTicket'), 'info');
+                      }}
+                      className="input-base text-xs"
+                    >
+                      <option value="">{t('common.unassigned')}</option>
+                      {agents.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="px-1.5 py-0.5 text-xs text-slate-700">
+                      {agents.find((a) => a.id === ticket.assigneeId)?.name ?? t('common.unassigned')}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.assignedTeam')}</label>
-                  <DraftInput
-                    committed={ticket.assignedTeam}
-                    onCommit={(v) => update({ assignedTeam: v }, `Team set to ${v}`)}
-                    className="input-base text-xs"
-                  />
+                  {canUpdate ? (
+                    <DraftInput
+                      committed={ticket.assignedTeam}
+                      onCommit={(v) => update({ assignedTeam: v }, `Team set to ${v}`)}
+                      className="input-base text-xs"
+                    />
+                  ) : (
+                    <div className="px-1.5 py-0.5 text-xs text-slate-700">{ticket.assignedTeam}</div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.affectedAsset')}</label>
-                  <DraftInput
-                    committed={ticket.affectedAssetId}
-                    onCommit={(v) => update({ affectedAssetId: v }, `Asset set to ${v}`)}
-                    auditTransform={(raw) => raw.toUpperCase()}
-                    className="input-base font-mono text-xs"
-                    placeholder="DB-PROD-CLUSTER-02"
-                  />
+                  {canUpdate ? (
+                    <DraftInput
+                      committed={ticket.affectedAssetId}
+                      onCommit={(v) => update({ affectedAssetId: v }, `Asset set to ${v}`)}
+                      auditTransform={(raw) => raw.toUpperCase()}
+                      className="input-base font-mono text-xs"
+                      placeholder="DB-PROD-CLUSTER-02"
+                    />
+                  ) : (
+                    <div className="px-1.5 py-0.5 font-mono text-xs text-slate-700">{ticket.affectedAssetId}</div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.environment')}</label>
-                  <select
-                    value={ticket.environment}
-                    onChange={(e) => update({ environment: e.target.value as Environment }, `Environment → ${e.target.value}`)}
-                    className="input-base text-xs"
-                  >
-                    {ENVIRONMENTS.map((env) => (
-                      <option key={env} value={env}>
-                        {env}
-                      </option>
-                    ))}
-                  </select>
+                  {canUpdate ? (
+                    <select
+                      value={ticket.environment}
+                      onChange={(e) => update({ environment: e.target.value as Environment }, `Environment → ${e.target.value}`)}
+                      className="input-base text-xs"
+                    >
+                      {ENVIRONMENTS.map((env) => (
+                        <option key={env} value={env}>
+                          {env}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="px-1.5 py-0.5 text-xs text-slate-700">{ticket.environment}</div>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">{t('ticket.slaRemainingLabel')}</label>
-                  <DraftInput
-                    committed={String(ticket.slaRemainingMinutes)}
-                    onCommit={(v) => update({ slaRemainingMinutes: Number(v) }, `SLA override → ${v}m`)}
-                    type="number"
-                    className="input-base font-mono text-xs tabular-nums"
-                  />
+                  {canUpdate ? (
+                    <DraftInput
+                      committed={String(ticket.slaRemainingMinutes)}
+                      onCommit={(v) => update({ slaRemainingMinutes: Number(v) }, `SLA override → ${v}m`)}
+                      type="number"
+                      className="input-base font-mono text-xs tabular-nums"
+                    />
+                  ) : (
+                    <div className="px-1.5 py-0.5 font-mono text-xs tabular-nums text-slate-700">{ticket.slaRemainingMinutes}</div>
+                  )}
                   <p className="mt-0.5 text-[10px] text-slate-400">{t('ticket.slaTargetHint', { target: ticket.slaTargetMinutes })}</p>
                 </div>
 
@@ -323,31 +373,35 @@ export default function TicketDetailDrawer() {
                         className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-600"
                       >
                         #{tag}
-                        <button
-                          type="button"
-                          onClick={() => useTicketStore.getState().removeTagFromTicket(ticket.id, tag)}
-                          className="text-slate-400 hover:text-red-500"
-                          aria-label={t('ticket.removeTag', { tag })}
-                        >
-                          <X size={10} />
-                        </button>
+                        {canUpdate && (
+                          <button
+                            type="button"
+                            onClick={() => useTicketStore.getState().removeTagFromTicket(ticket.id, tag)}
+                            className="text-slate-400 hover:text-red-500"
+                            aria-label={t('ticket.removeTag', { tag })}
+                          >
+                            <X size={10} />
+                          </button>
+                        )}
                       </span>
                     ))}
                   </div>
-                  <input
-                    type="text"
-                    value={newTag}
-                    onChange={(e) => setNewTag(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && newTag.trim()) {
-                        useTicketStore.getState().addTagToTicket(ticket.id, newTag);
-                        setNewTag('');
-                        pushToast(t('ticket.tagAdded'), 'success');
-                      }
-                    }}
-                    placeholder={t('ticket.addTagPlaceholder')}
-                    className="input-base mt-1.5 text-xs"
-                  />
+                  {canUpdate && (
+                    <input
+                      type="text"
+                      value={newTag}
+                      onChange={(e) => setNewTag(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newTag.trim()) {
+                          useTicketStore.getState().addTagToTicket(ticket.id, newTag);
+                          setNewTag('');
+                          pushToast(t('ticket.tagAdded'), 'success');
+                        }
+                      }}
+                      placeholder={t('ticket.addTagPlaceholder')}
+                      className="input-base mt-1.5 text-xs"
+                    />
+                  )}
                 </div>
               </div>
             </section>
@@ -365,45 +419,55 @@ export default function TicketDetailDrawer() {
               <div className="space-y-1">
                 {ticket.subtasks.map((st) => (
                   <div key={st.id} className="group flex items-center gap-2 rounded-md px-1 py-1 hover:bg-slate-50">
-                    <button
-                      type="button"
-                      onClick={() => useTicketStore.getState().toggleSubtask(ticket.id, st.id)}
-                      className="text-slate-400 transition-colors hover:text-indigo-600"
-                      aria-label={st.completed ? t('ticket.markIncomplete') : t('ticket.markComplete')}
-                    >
-                      {st.completed ? <CheckSquare size={15} className="text-emerald-600" /> : <Square size={15} />}
-                    </button>
+                    {canManageSubtasks ? (
+                      <button
+                        type="button"
+                        onClick={() => useTicketStore.getState().toggleSubtask(ticket.id, st.id)}
+                        className="text-slate-400 transition-colors hover:text-indigo-600"
+                        aria-label={st.completed ? t('ticket.markIncomplete') : t('ticket.markComplete')}
+                      >
+                        {st.completed ? <CheckSquare size={15} className="text-emerald-600" /> : <Square size={15} />}
+                      </button>
+                    ) : (
+                      <span aria-hidden="true">
+                        {st.completed ? <CheckSquare size={15} className="text-emerald-600" /> : <Square size={15} />}
+                      </span>
+                    )}
                     <span className={clsx('flex-1 text-xs', st.completed ? 'text-slate-400 line-through' : 'text-slate-700')}>
                       {st.title}
                     </span>
                     <span className="text-[10px] text-slate-300">{st.assigneeName}</span>
-                    <button
-                      type="button"
-                      onClick={() => useTicketStore.getState().removeSubtask(ticket.id, st.id)}
-                      className="opacity-0 transition-opacity group-hover:opacity-100"
-                      aria-label={t('ticket.removeSubtask')}
-                    >
-                      <Trash2 size={12} className="text-slate-400 hover:text-red-500" />
-                    </button>
+                    {canManageSubtasks && (
+                      <button
+                        type="button"
+                        onClick={() => useTicketStore.getState().removeSubtask(ticket.id, st.id)}
+                        className="opacity-0 transition-opacity group-hover:opacity-100"
+                        aria-label={t('ticket.removeSubtask')}
+                      >
+                        <Trash2 size={12} className="text-slate-400 hover:text-red-500" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
-              <div className="mt-1.5 flex items-center gap-1.5">
-                <Plus size={13} className="shrink-0 text-slate-400" />
-                <input
-                  type="text"
-                  value={newSubtask}
-                  onChange={(e) => setNewSubtask(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && newSubtask.trim()) {
-                      useTicketStore.getState().addSubtask(ticket.id, newSubtask);
-                      setNewSubtask('');
-                    }
-                  }}
-                  placeholder={t('ticket.addSubtaskPlaceholder')}
-                  className="input-base text-xs"
-                />
-              </div>
+              {canManageSubtasks && (
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <Plus size={13} className="shrink-0 text-slate-400" />
+                  <input
+                    type="text"
+                    value={newSubtask}
+                    onChange={(e) => setNewSubtask(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newSubtask.trim()) {
+                        useTicketStore.getState().addSubtask(ticket.id, newSubtask);
+                        setNewSubtask('');
+                      }
+                    }}
+                    placeholder={t('ticket.addSubtaskPlaceholder')}
+                    className="input-base text-xs"
+                  />
+                </div>
+              )}
             </section>
 
             {/* Resolution */}
@@ -416,12 +480,18 @@ export default function TicketDetailDrawer() {
               <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                 {t('ticket.resolutionTitle')}
               </div>
-              <DraftTextarea
-                committed={ticket.resolutionNotes}
-                onCommit={(v) => update({ resolutionNotes: v }, 'Resolution notes updated')}
-                placeholder={t('ticket.resolutionPlaceholder')}
-                className="input-base resize-y text-xs"
-              />
+              {canUpdate ? (
+                <DraftTextarea
+                  committed={ticket.resolutionNotes}
+                  onCommit={(v) => update({ resolutionNotes: v }, 'Resolution notes updated')}
+                  placeholder={t('ticket.resolutionPlaceholder')}
+                  className="input-base resize-y text-xs"
+                />
+              ) : (
+                <p className="whitespace-pre-wrap text-xs text-slate-600">
+                  {ticket.resolutionNotes || <span className="italic text-slate-400">{t('ticket.resolutionPlaceholder')}</span>}
+                </p>
+              )}
             </section>
 
             {/* Audit trail */}

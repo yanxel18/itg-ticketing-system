@@ -6,6 +6,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.29] - 2026-12-10
+
+### Changed
+- **The requester read scope is now "tickets filed by OR assigned to me"**
+  (TODO_V5 #V5-15). `tickets.findAll` previously narrowed callers without
+  `ticket.assign` to `requesterId = userId` alone, so a ticket assigned to a
+  requester was invisible to the person it was assigned to. The scope is
+  applied as an `AND`-wrapped `OR` so it composes with the search filter's
+  `OR` instead of overwriting it, and `findOne` accepts the same two
+  relations for the access check.
+
+### Fixed
+- **Internal notes no longer leak through the read path.** `TICKET_INCLUDE`
+  shipped every comment to every caller while the write path (`addComment`)
+  already rejected internal notes from callers without
+  `comment.readInternal` — the API handed over exactly what the UI is told to
+  withhold. Ticket reads (list, detail and the post-update response) now
+  filter comments by the caller's visibility, so callers without
+  `comment.readInternal` receive only `PUBLIC` comments.
+
 ## [2.0.0-dev.28] - 2026-12-09
 
 ### Changed

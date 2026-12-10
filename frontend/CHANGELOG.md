@@ -5,6 +5,36 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.38] - 2026-12-10
+
+### Changed
+- **Role-aware workspace** (TODO_V5 #V5-15): write affordances are gated on
+  the session's server-computed effective permissions — the PR #38/#39
+  pattern, now with a shared `src/store/permissions.ts` helper — never on a
+  hardcoded role list, so per-user grants behave correctly.
+  - **Kanban is read-only without `ticket.update`**: the move chevrons and
+    the per-column quick-create rows are hidden (a spacer keeps the team
+    label centred); cards stay clickable and open the drawer.
+  - **The detail drawer renders as a view when writes are missing**: subject
+    and description as plain text (`InlineEditableText readOnly`), status and
+    priority as the same pills the queue uses, category/assignee/team/asset/
+    environment/SLA as plain text, tag add/remove and the subtask controls
+    (`subtask.manage`) hidden, resolution notes as text.
+  - **Queue bulk actions are gated individually**: the checkbox column only
+    appears when the session can use bulk tags (`ticket.update`) or bulk
+    notes (`comment.readInternal`), and each input in the bulk bar sits
+    behind its own permission.
+  - **Conversation thread**: the internal-note tab is hidden without
+    `comment.readInternal`, and the edit pencil shows only on your own
+    comments (or with `comment.editAny`).
+  - **New Ticket stays for every role** — filing a ticket is `ticket.create`,
+    which a requester has.
+- New e2e suite `role-aware-workspace.spec.ts`: the requester queue scope
+  (filed OR assigned, exercised live through the API), the read-only kanban
+  and drawer, no permission toast from any offered action, and unchanged
+  admin controls. The suite files its own ticket and requester and deletes
+  both afterwards.
+
 ## [2.0.0-dev.37] - 2026-12-10
 
 ### Fixed

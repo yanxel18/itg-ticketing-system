@@ -122,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (8/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (9/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
@@ -148,6 +148,14 @@ See Task Log. **V5-4 backups DONE (2026-12-09):** `scripts/backup-db.sh` —
 in-container `pg_dump | gzip` with integrity check, timestamped `.env` copy, 14-daily +
 8-weekly retention; restore runbook in `docs/operations/backups.md` and one real restore
 performed into a scratch postgres (counts identical). See Task Log.
+**V5-15 role-aware workspace DONE (2026-12-10):** write affordances are gated on the
+session's server-computed permissions (new `frontend/src/store/permissions.ts`), never a
+role list — read-only kanban and drawer for requesters, individually gated bulk actions
+and internal-note/edit surfaces, New Ticket kept for every role. Two audit findings fixed
+in the same task: the backend read scope was filed-only (now filed **OR** assigned) and
+ticket reads leaked internal comments to callers without `comment.readInternal` (reads now
+filter by visibility). Verified: BE 315/315, FE 209/209, new e2e suite 5/5 in a real
+browser. See Task Log.
 **V5-17 search permission-scoping (backend) DONE (2026-12-09):** the security gate
 below is cleared — search hits are now filtered **inside the Elasticsearch query** by
 the caller's effective permissions via the `SEARCH_TYPE_PERMISSIONS` allow-list, so a
@@ -320,6 +328,42 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V5 #V5-15: role-aware workspace controls ✅
+- **Principle:** the UI offers only what the backend will accept. Every write affordance
+  is gated on the session's server-computed effective permissions via a new
+  `frontend/src/store/permissions.ts` helper (`hasPermission`; a missing grant list gates
+  nothing — the demo/offline semantics the sidebar nav already uses), never a hardcoded
+  role list, so per-user grants behave correctly.
+- **Backend (`tickets.service.ts`):** the requester read scope was filed-only
+  (`requesterId = userId`), so a ticket *assigned* to a requester was invisible to them —
+  now filed **OR** assigned, AND-wrapped so it composes with the search filter's `OR`
+  instead of overwriting it; `findOne` accepts the same two relations. **Read-path leak
+  fixed:** `TICKET_INCLUDE` shipped every comment to every caller while `addComment`
+  already rejected internal notes from callers without `comment.readInternal` — reads now
+  filter comments by the caller's visibility (`includeFor`).
+- **Frontend:** kanban move chevrons + quick-create rows hidden without `ticket.update`
+  (spacer keeps the layout; cards stay clickable); queue checkbox column and the bulk
+  tag/note inputs gated individually (`ticket.update` / `comment.readInternal`); drawer
+  read-only mode — `InlineEditableText readOnly` for subject/description, the queue's own
+  status/priority badges, plain text for category/assignee/team/asset/environment/SLA,
+  tag + subtask + resolution editors hidden; ConversationThread internal tab gated on
+  `comment.readInternal`, edit pencil on authorship or `comment.editAny`. **New Ticket
+  stays ungated** (`ticket.create`). Presentation per the mandated `ui-ux-pro-max` review
+  (no database match — stated explicitly; verified rules `read-only-distinction` /
+  `disabled-states` applied): hide never-executable actions, render read-only values as
+  text/badges, never disabled controls.
+- **Verified:** backend 315/315, frontend 209/209 (`tsc -b` clean; schemaContract 5/5
+  against the live schema), new `frontend/e2e/role-aware-workspace.spec.ts` **5/5** in a
+  real browser against :5174 — OR scope exercised live through the API (temp ticket
+  assigned to a temp requester created and deleted by the suite; DB re-checked empty
+  afterwards), read-only kanban/drawer assertions, zero error toasts from offered actions,
+  admin controls unchanged.
+- **Traps:** the seeded requester roster no longer exists in the dev DB (2026-12-09 demo
+  wipe) and `tb0191346`-style usernames from older notes log in nowhere — the suite
+  creates its own requester; the tickets table is also empty, so it files its own ticket.
+  `deleteUser` after `deleteTicket` only — the assignee FK restricts.
+- Changelogs: BE 2.0.0-dev.29, FE 2.0.0-dev.38 + in-app entry.
 
 ### 2026-12-10 — TODO_V5 #V5-19: dark-mode hover states ✅
 - **Filed by V5-14 against itself, then measured rather than reasoned about.** In dark mode

@@ -3,17 +3,18 @@ import { clsx } from 'clsx';
 import { MessageSquare, Tag as TagIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore, selectFilteredTickets } from '../../store/useTicketStore';
+import { hasPermission } from '../../store/permissions';
 import TicketQueueSkeleton from './TicketQueueSkeleton';
 import { type TicketPriority, type TicketStatus } from '../../types/ticketing';
 
-const PRIORITY_STYLES: Record<TicketPriority, string> = {
+export const PRIORITY_STYLES: Record<TicketPriority, string> = {
   critical: 'bg-red-50 text-red-700 border-red-200',
   high: 'bg-orange-50 text-orange-700 border-orange-200',
   medium: 'bg-amber-50 text-amber-700 border-amber-200',
   low: 'bg-slate-100 text-slate-700 border-slate-200',
 };
 
-const STATUS_STYLES: Record<TicketStatus, string> = {
+export const STATUS_STYLES: Record<TicketStatus, string> = {
   open: 'bg-blue-50 text-blue-700 border-blue-200',
   in_progress: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   pending_customer: 'bg-purple-50 text-purple-700 border-purple-200',
@@ -111,45 +112,57 @@ export default function TicketQueueTable() {
   const [bulkNote, setBulkNote] = useState('');
   const { t } = useTranslation();
 
+  // V5-15: bulk tag writes go through updateTicket (ticket.update) and the
+  // bulk note writes INTERNAL comments (comment.readInternal). Sessions
+  // lacking the permission get neither the checkbox column nor the bar —
+  // an offer that can only 403 is noise, not a feature.
+  const canBulk = hasPermission(state.currentUser.permissions, 'ticket.update');
+  const canNote = hasPermission(state.currentUser.permissions, 'comment.readInternal');
+  const canSelect = canBulk || canNote;
+
   const allSelected = tickets.length > 0 && tickets.every((t) => bulkSelection.includes(t.id));
 
   return (
     <div className="px-4 pb-4">
-      {bulkSelection.length > 0 && (
+      {canSelect && bulkSelection.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2">
           <span className="text-xs font-medium text-indigo-800">{t('queue.selectedCount', { count: bulkSelection.length })}</span>
-          <div className="flex items-center gap-1.5">
-            <TagIcon size={13} className="text-indigo-500" />
-            <input
-              type="text"
-              value={bulkTag}
-              onChange={(e) => setBulkTag(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && bulkTag.trim()) {
-                  state.bulkApplyTag(bulkTag);
-                  setBulkTag('');
-                }
-              }}
-              placeholder={t('queue.bulkTag')}
-              className="input-base !w-32 !py-1 text-xs"
-            />
-          </div>
-          <div className="flex flex-1 items-center gap-1.5">
-            <MessageSquare size={13} className="text-indigo-500" />
-            <input
-              type="text"
-              value={bulkNote}
-              onChange={(e) => setBulkNote(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && bulkNote.trim()) {
-                  state.bulkAddNote(bulkNote);
-                  setBulkNote('');
-                }
-              }}
-              placeholder={t('queue.bulkNote')}
-              className="input-base !py-1 text-xs"
-            />
-          </div>
+          {canBulk && (
+            <div className="flex items-center gap-1.5">
+              <TagIcon size={13} className="text-indigo-500" />
+              <input
+                type="text"
+                value={bulkTag}
+                onChange={(e) => setBulkTag(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && bulkTag.trim()) {
+                    state.bulkApplyTag(bulkTag);
+                    setBulkTag('');
+                  }
+                }}
+                placeholder={t('queue.bulkTag')}
+                className="input-base !w-32 !py-1 text-xs"
+              />
+            </div>
+          )}
+          {canNote && (
+            <div className="flex flex-1 items-center gap-1.5">
+              <MessageSquare size={13} className="text-indigo-500" />
+              <input
+                type="text"
+                value={bulkNote}
+                onChange={(e) => setBulkNote(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && bulkNote.trim()) {
+                    state.bulkAddNote(bulkNote);
+                    setBulkNote('');
+                  }
+                }}
+                placeholder={t('queue.bulkNote')}
+                className="input-base !py-1 text-xs"
+              />
+            </div>
+          )}
           <button type="button" className="btn-secondary !py-1 text-xs" onClick={() => setBulkSelection([])}>
             {t('queue.clear')}
           </button>
@@ -268,15 +281,17 @@ export default function TicketQueueTable() {
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-                <th className="w-8 px-3 py-2">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={() => setBulkSelection(allSelected ? [] : tickets.map((t) => t.id))}
-                    className="h-3.5 w-3.5 rounded border-slate-300 accent-indigo-600"
-                    aria-label={t('queue.selectAll')}
-                  />
-                </th>
+                {canSelect && (
+                  <th className="w-8 px-3 py-2">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={() => setBulkSelection(allSelected ? [] : tickets.map((t) => t.id))}
+                      className="h-3.5 w-3.5 rounded border-slate-300 accent-indigo-600"
+                      aria-label={t('queue.selectAll')}
+                    />
+                  </th>
+                )}
                 <th className="px-3 py-2 font-medium">{t('queue.ticket')}</th>
                 <th className="px-3 py-2 font-medium">{t('common.priority')}</th>
                 <th className="px-3 py-2 font-medium">{t('common.requester')}</th>
@@ -304,15 +319,17 @@ export default function TicketQueueTable() {
                     atRisk && 'bg-amber-50/40',
                   )}
                 >
-                  <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      checked={bulkSelection.includes(ticket.id)}
-                      onChange={() => toggleBulkSelection(ticket.id)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 accent-indigo-600"
-                      aria-label={t('queue.selectTicket', { id: ticket.id })}
-                    />
-                  </td>
+                  {canSelect && (
+                    <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={bulkSelection.includes(ticket.id)}
+                        onChange={() => toggleBulkSelection(ticket.id)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 accent-indigo-600"
+                        aria-label={t('queue.selectTicket', { id: ticket.id })}
+                      />
+                    </td>
+                  )}
                   <td className="max-w-md px-3 py-2.5">
                     <div className="font-mono text-xs font-semibold text-indigo-700">{ticket.id}</div>
                     <div className="truncate text-sm font-medium text-slate-800">{ticket.subject}</div>
@@ -364,7 +381,7 @@ export default function TicketQueueTable() {
             })}
             {tickets.length === 0 && !ticketsLoading && (
               <tr>
-                <td colSpan={7} className="px-3 py-10 text-center text-sm text-slate-400">
+                <td colSpan={canSelect ? 7 : 6} className="px-3 py-10 text-center text-sm text-slate-400">
                   {t('queue.noMatches')}
                 </td>
               </tr>

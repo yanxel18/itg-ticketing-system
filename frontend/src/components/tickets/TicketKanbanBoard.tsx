@@ -3,6 +3,7 @@ import { clsx } from 'clsx';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore, selectFilteredTickets } from '../../store/useTicketStore';
+import { hasPermission } from '../../store/permissions';
 import { Skeleton } from '../common/Skeleton';
 import { type TicketPriority, type TicketStatus } from '../../types/ticketing';
 
@@ -28,6 +29,12 @@ export default function TicketKanbanBoard() {
   const { t } = useTranslation();
 
   const boardStatuses = BOARD_COLUMNS;
+
+  // V5-15: moving a card and quick-creating into a chosen column are both
+  // status writes (`updateTicket` → 403 without ticket.update), so the board
+  // hides them rather than offering an action that fails. Cards stay
+  // clickable — the detail drawer opens in read-only mode for such sessions.
+  const canUpdate = hasPermission(state.currentUser.permissions, 'ticket.update');
 
   return (
     <div className="flex gap-3 overflow-x-auto px-4 pb-4">
@@ -84,29 +91,37 @@ export default function TicketKanbanBoard() {
                     )}
                   </div>
                   <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-1.5">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        state.moveTicketStatus(ticket.id, -1, boardStatuses.map((c) => c.status));
-                      }}
-                      className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-                      aria-label={t('kanban.moveLeft')}
-                    >
-                      <ChevronLeft size={13} />
-                    </button>
+                    {canUpdate ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          state.moveTicketStatus(ticket.id, -1, boardStatuses.map((c) => c.status));
+                        }}
+                        className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                        aria-label={t('kanban.moveLeft')}
+                      >
+                        <ChevronLeft size={13} />
+                      </button>
+                    ) : (
+                      <span className="w-5" aria-hidden="true" />
+                    )}
                     <span className="truncate px-1 text-[10px] text-slate-400">{ticket.assignedTeam}</span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        state.moveTicketStatus(ticket.id, 1, boardStatuses.map((c) => c.status));
-                      }}
-                      className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-                      aria-label={t('kanban.moveRight')}
-                    >
-                      <ChevronRight size={13} />
-                    </button>
+                    {canUpdate ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          state.moveTicketStatus(ticket.id, 1, boardStatuses.map((c) => c.status));
+                        }}
+                        className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                        aria-label={t('kanban.moveRight')}
+                      >
+                        <ChevronRight size={13} />
+                      </button>
+                    ) : (
+                      <span className="w-5" aria-hidden="true" />
+                    )}
                   </div>
                 </div>
               ))}
@@ -117,6 +132,7 @@ export default function TicketKanbanBoard() {
               )}
             </div>
 
+            {canUpdate && (
             <div className="border-t border-slate-200 p-2">
               <div className="flex items-center gap-1.5">
                 <Plus size={13} className="shrink-0 text-slate-400" />
@@ -136,6 +152,7 @@ export default function TicketKanbanBoard() {
                 />
               </div>
             </div>
+            )}
           </div>
         );
       })}

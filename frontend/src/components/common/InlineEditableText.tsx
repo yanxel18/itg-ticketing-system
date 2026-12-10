@@ -5,6 +5,11 @@ import { useTranslation } from 'react-i18next';
 interface InlineEditableTextProps {
   value: string;
   onSave: (next: string) => void;
+  /** Renders the value as plain text instead of a click-to-edit control
+   *  (sessions without `ticket.update` — TODO_V5 #V5-15). Read-only is a
+   *  value presentation, not a disabled control: no button, no hover
+   *  affordance, nothing for the keyboard to stop on. */
+  readOnly?: boolean;
   multiline?: boolean;
   className?: string;
   inputClassName?: string;
@@ -16,6 +21,7 @@ interface InlineEditableTextProps {
 export default function InlineEditableText({
   value,
   onSave,
+  readOnly = false,
   multiline = false,
   className,
   inputClassName,
@@ -50,6 +56,14 @@ export default function InlineEditableText({
     setDraft(value);
     setEditing(false);
   };
+
+  if (readOnly) {
+    return (
+      <div className={clsx('w-full px-1.5 py-0.5 text-left', className)}>
+        {value || (placeholder ? <span className="italic text-slate-400">{placeholder}</span> : null)}
+      </div>
+    );
+  }
 
   if (!editing) {
     return (

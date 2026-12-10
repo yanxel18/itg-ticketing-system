@@ -34,7 +34,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 |---|------|-------|--------|
 | V5-1 | Production deployment on Ubuntu server | Make `docker compose up -d` on a fresh Ubuntu server produce a working, secure, restart-safe pilot deployment. | ✅ Done (2026-12-09) — server deploy is a user action |
 | V5-2 | Prisma migration baseline | Replace `db push`-only schema management with a real `prisma/migrations` baseline + `migrate deploy`. | ✅ Done (2026-12-09) |
-| V5-3 | Pilot data strategy & working seed | Decide what a fresh pilot DB contains; make seeding work from the production image path. | ⬜ Open |
+| V5-3 | Pilot data strategy & working seed | Decide what a fresh pilot DB contains; make seeding work from the production image path. | ✅ Done (2026-12-09) |
 | V5-4 | Backups & restore runbook | Scheduled `pg_dump` backups with retention, plus a verified restore procedure. | ✅ Done |
 | V5-5 | Pilot onboarding & accounts | Real accounts for the group: provisioning flow, role assignment, initial-password handling. | 🔶 Done; provisioning is the owner's, on the server |
 | V5-6 | SMTP configuration & email verification | Configure a real SMTP server, send-verify all three notification triggers, check the outbox. | ⬜ Open |
@@ -46,7 +46,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-12 | Pilot operations runbook | Start/stop/upgrade/rollback, logs, health monitoring, and a feedback channel for the pilot group. | ⬜ Open |
 | V5-13 | Environment-completeness audit (FE + BE) | Every deployment-specific value (hosts, ports, keys, base paths) must come from env — no hardcoded `localhost`/`127.0.0.1`/ports/secrets in code or committed config. | ✅ Done (2026-12-09) |
 | V5-14 | Header & account-menu overhaul | Avatar becomes the account menu (Profile / Sign out); remove the top sign-out control, the "acting as" agent selector, and the Jump-to box. | ✅ Done (2026-12-10) |
-| V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ⬜ Open |
+| V5-15 | Role-aware workspace controls | Kanban board read-only for requesters; audit remaining write surfaces so the UI matches what the backend already enforces. | ✅ Done |
 | V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ⬜ Open |
 | V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | 🟡 Backend ✅ (2026-12-09) / frontend ⬜ |
 | V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ⬜ Open |
@@ -699,10 +699,49 @@ JA/EN parity green.
 near-white on near-white text, because the theme remap loses to Tailwind's own `:hover`
 utilities. Pre-existing and app-wide, not introduced here.
 
-### V5-15 — Role-aware workspace controls ⬜
+### V5-15 — Role-aware workspace controls ✅ (2026-12-10)
 
 **Why (user request):** "kanban view i think only read only for requesters" — and the same
 principle applies everywhere: the UI should offer only what the backend will accept.
+
+**Done 2026-12-10.**
+
+**Decisions recorded:**
+- Read scope is **filed OR assigned** (`tickets.service.ts`): a requester's list was
+  `requesterId = userId` only, so a ticket *assigned* to a requester was invisible to
+  the person it was assigned to. The scope is applied as an AND-wrapped `OR` so it
+  composes with the search filter's `OR` instead of overwriting it, and `findOne`
+  accepts the same two relations. My Assigned Queue keeps its assignee-only semantics.
+- **Read-path leak found and fixed while auditing:** `TICKET_INCLUDE` shipped every
+  comment to every caller while the write path (`addComment`) already rejected internal
+  notes from callers without `comment.readInternal` — the API handed over exactly what
+  the UI is told to withhold. Ticket reads (list, detail, post-update response) now
+  filter comments by the caller's visibility.
+- Presentation follows the mandated `ui-ux-pro-max` review (no direct database match —
+  stated explicitly — so the verified rules `read-only-distinction` and
+  `disabled-states` were applied): never-executable actions are **hidden**, never
+  disabled; read-only values render as **plain text or the queue's own badges**; the
+  read-only kanban keeps spacer alignment so column layout does not shift.
+
+**Implemented (backend):** OR scope + `findOne` access check on both relations;
+`includeFor(canSeeInternal)` comment filtering on `findAll`/`findOne`/`update`;
+6 new/updated service tests.
+**Implemented (frontend):** new `src/store/permissions.ts` `hasPermission` helper
+(missing grant list gates nothing — the same demo/offline semantics as the sidebar
+nav); kanban move chevrons + quick-create rows gated on `ticket.update`; queue
+checkbox column and the bulk tag/note inputs gated individually (`ticket.update` /
+`comment.readInternal`); drawer read-only mode (`InlineEditableText readOnly`, status/
+priority as the queue's pills, plain text for the remaining properties, tag and
+subtask controls hidden on `ticket.update` / `subtask.manage`, resolution notes as
+text); ConversationThread internal-note tab gated on `comment.readInternal` and the
+edit pencil on comment authorship or `comment.editAny`. **New Ticket stays ungated** —
+filing is `ticket.create`, a requester's primary function.
+**Verification:** backend 315/315, frontend 209/209 (schemaContract 5/5 against the
+live schema), and the new e2e suite `role-aware-workspace.spec.ts` 5/5 in a real
+browser — including the OR scope exercised live through the API (a temp ticket assigned
+to a temp requester; both deleted afterwards and the database re-checked empty), the
+read-only kanban and drawer, zero error toasts from any offered action, and unchanged
+admin controls.
 
 **Scope:**
 - **Kanban board scoped for REQUESTER (user decision, 2026-12-09):** a requester sees

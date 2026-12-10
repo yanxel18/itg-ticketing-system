@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.38',
+    date: '2026-12-10',
+    title: 'What you can do now matches your account',
+    items: [
+      { type: 'changed', text: 'The workspace now hides actions your account cannot perform instead of showing controls that fail: on the kanban board, moving cards and the quick-add rows disappear for sessions without ticket update rights; in the ticket drawer, fields your account may not change are shown as plain text and badges instead of dropdowns and edit buttons; and the queue only shows the bulk-select checkboxes when bulk tagging or bulk notes are available to you.' },
+      { type: 'security', text: 'Internal (agent-only) notes are no longer included in ticket data sent to accounts that may not read them, and the internal-note tab only appears for sessions with that right. The edit pencil on a comment now appears only on comments you wrote.' },
+      { type: 'changed', text: 'Tickets assigned to you now appear in your ticket views, not only tickets you filed — the kanban board and queue show everything related to your account, read-only where you cannot change it. The New Ticket button remains available to every account.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.37',
     date: '2026-12-10',
     title: 'Dark mode hover highlights fixed',

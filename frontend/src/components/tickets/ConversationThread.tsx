@@ -4,6 +4,7 @@ import { formatRelativeTime } from '../../i18n';
 import { Lock, Pencil, Search, Send, StickyNote } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useTicketStore } from '../../store/useTicketStore';
+import { hasPermission } from '../../store/permissions';
 import type { EnterpriseTicket } from '../../types/ticketing';
 
 export default function ConversationThread({ ticket }: { ticket: EnterpriseTicket }) {
@@ -12,7 +13,16 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
   const macros = useTicketStore((s) => s.macros);
   const renderMacro = useTicketStore((s) => s.renderMacro);
   const pushToast = useTicketStore((s) => s.pushToast);
+  const permissions = useTicketStore((s) => s.currentUser.permissions);
+  const currentUserId = useTicketStore((s) => s.currentUser.id);
   const { t } = useTranslation();
+
+  // V5-15: internal notes are a service-desk coordination surface — the
+  // backend rejects them (403) from callers without comment.readInternal and
+  // rejects edits from non-authors without comment.editAny, so the tab and
+  // the edit pencil are hidden rather than offered as guaranteed failures.
+  const canInternal = hasPermission(permissions, 'comment.readInternal');
+  const canEditAny = hasPermission(permissions, 'comment.editAny');
 
   const [mode, setMode] = useState<'public' | 'internal'>('public');
   const [draft, setDraft] = useState('');
@@ -89,17 +99,19 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
                   {c.editedAt && t('conversation.edited')}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingCommentId(c.id);
-                  setEditDraft(c.body);
-                }}
-                className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
-                aria-label={t('conversation.editComment')}
-              >
-                <Pencil size={12} />
-              </button>
+              {(c.authorId === currentUserId || canEditAny) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCommentId(c.id);
+                    setEditDraft(c.body);
+                  }}
+                  className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                  aria-label={t('conversation.editComment')}
+                >
+                  <Pencil size={12} />
+                </button>
+              )}
             </div>
             {editingCommentId === c.id ? (
               <div className="space-y-1.5">
@@ -152,16 +164,18 @@ export default function ConversationThread({ ticket }: { ticket: EnterpriseTicke
             >
               <Send size={12} /> {t('conversation.publicReply')}
             </button>
-            <button
-              type="button"
-              onClick={() => setMode('internal')}
-              className={clsx(
-                'flex items-center gap-1.5 rounded-t-md px-3 py-1.5 text-xs font-medium transition-colors',
-                mode === 'internal' ? 'bg-amber-50 text-amber-700 shadow-[inset_0_-2px_0_0_theme(colors.amber.500)]' : 'text-slate-500 hover:text-slate-700',
-              )}
-            >
-              <StickyNote size={12} /> {t('conversation.internalNoteTab')}
-            </button>
+            {canInternal && (
+              <button
+                type="button"
+                onClick={() => setMode('internal')}
+                className={clsx(
+                  'flex items-center gap-1.5 rounded-t-md px-3 py-1.5 text-xs font-medium transition-colors',
+                  mode === 'internal' ? 'bg-amber-50 text-amber-700 shadow-[inset_0_-2px_0_0_theme(colors.amber.500)]' : 'text-slate-500 hover:text-slate-700',
+                )}
+              >
+                <StickyNote size={12} /> {t('conversation.internalNoteTab')}
+              </button>
+            )}
           </div>
           <select
             defaultValue=""

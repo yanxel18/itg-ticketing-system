@@ -5,6 +5,26 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.42] - 2026-12-10
+
+### Added
+- **Tickets update live, without a reload** (TODO_V6 #V6-2). While a session
+  is active the app listens on the real-time event stream (#V6-1), so an
+  agent's reply, a status change, an assignment or a deletion now reaches
+  every open surface immediately: the detail drawer you are reading updates
+  its conversation and fields, queue rows, kanban cards and the KPI bar
+  refresh from the same data. Events arrive over the existing API connection
+  and are coalesced, so a burst of changes results in one refresh, not many.
+- **Targeted refresh, never stale data.** An event for a ticket you already
+  have open refetches that ticket from the server and replaces the row — the
+  app never trusts the event payload as data. New tickets and deletions
+  refresh the list so membership stays correct; a failed refetch keeps the
+  current row rather than dropping it. Live refreshes are intentionally
+  quiet: no progress line or skeletons, the content simply updates.
+- **Silent when unavailable.** If the real-time stream cannot connect (proxy,
+  backend restart), the app keeps working exactly as before — manual refresh
+  — with no error popups.
+
 ## [2.0.0-dev.41] - 2026-12-10
 
 ### Added

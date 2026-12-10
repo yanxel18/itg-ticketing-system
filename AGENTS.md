@@ -122,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 6 — in progress (1/6).** Backlog and workflow: `TODO_V6.md`
+**➡️ Phase: Version 6 — in progress (2/6).** Backlog and workflow: `TODO_V6.md`
 (2026-12-10). The system gains **real-time updates & dynamic sync** — the reported
 gap was that an agent's status change or reply never reached a requester's open
 window without a manual refresh. Owner-delegated architecture (constraint: "not
@@ -136,10 +136,17 @@ before ack; `ticket.read` via the existing guards; per-row visibility from
 effective permissions — filed-OR-assigned scope, internal comments withheld
 without `comment.readInternal`), a 10-event catalog emitted fire-and-forget
 from `TicketsService`, and one context factory serving both transports.
-Verified: backend 388/388, real-socket e2e 5/5, runtime probe against the
-live backend 12/12. **No frontend consumption yet** — V6-2 (live ticket sync,
-the reported gap), V6-3 (notifications), V6-4 (presence), V6-5 (reconnect).
-See Task Log.
+**V6-2 live ticket sync DONE (2026-12-10) — the reported gap is closed:** the
+frontend subscribes while a session is active (disposed on logout), coalesces
+events on a 250 ms debounce, and **refetches** — targeted `ticket(id)` per
+known ticket, list refresh for created/deleted/unknown — so nothing is ever
+stale and no reload appears anywhere; live refreshes are invisible (not
+busy-tracked) and degrade silently. Verified: frontend 266/266, two-browser
+acceptance e2e 2/2 (requester's open drawer updates with no reload, internal
+notes never leak, out-of-scope session gets zero events), teeth-checked.
+Remaining: V6-3 (notifications — owner detailed the bell/panel/history-page
+scope on 2026-12-10), V6-4 (presence), V6-5 (reconnect), V6-6 (multi-instance,
+deferred). See Task Log.
 
 **➡️ Phase: Version 5 — in progress (12/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
@@ -365,6 +372,73 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V6 #V6-2: live ticket sync (frontend real-time consumption) ✅
+- **What:** the originally reported gap is closed — an agent's reply or status
+  change now reaches a requester's open window **without a reload**. New
+  `frontend/src/api/realtime.ts`: a `graphql-ws` client on the GraphQL path
+  (subprotocol `graphql-transport-ws`, same path the HTTP API uses, so the
+  subpath/Traefik layout needs no change) with Bearer auth via
+  `connectionParams` (re-invoked per connect, so a refreshed token is picked
+  up), `shouldRetry` classifying 4401/4403 as non-retryable auth failures, and
+  **silent degradation** — a socket that cannot connect leaves the app exactly
+  as before (manual refresh), no toasts, no console storms. The Vite dev proxy
+  got `ws: true` on both branches. Store block in `useTicketStore.ts`: the
+  stream starts once the session is verified (alongside bootstrap), is disposed
+  as the **first** action on logout, coalesces events on a 250 ms debounce, and
+  then — the key design — **refetches rather than trusts the payload**: the
+  V6-1 event payload is deliberately minimal (`type`/`ticketId`/`ticketNumber`),
+  so an event for a known ticket refetches only that ticket (`apiFetchTicket`,
+  the new targeted `ticket(id)` API entry) and replaces the row by `serverId`;
+  `ticket.created`/`ticket.deleted`/unknown-ticket events refresh the list
+  instead (membership may have changed); a failed refetch **keeps** the row —
+  a failed fetch is not evidence the ticket vanished. Event-driven refreshes
+  are deliberately **not** busy-tracked (no progress line, no skeletons — live
+  sync is invisible); one refetched row feeds every surface at once because the
+  open drawer reads the same store. The client applies **no scoping of its
+  own** — the three server-side V6-1 gates decide what arrives and every
+  refetch goes through the normal `ticket(id)` query.
+- **Verified:** frontend `tsc -b` clean + **266/266** (25 new tests: 11
+  transport — subscription shape pinned by parsing the real document with the
+  `graphql` parser, `toWsUrl` scheme mapping, connectionParams/shouldRetry
+  classification, sink forwarding, malformed-event drops, idempotent dispose —
+  and 14 store — lifecycle start/idempotency/logout-disposal, burst
+  coalescing, targeted replace, failed-refetch keeps row, list-refresh policy
+  per event type, disconnected-flush guard); production build clean; live WS
+  transport proven **both** direct on :4000 and through the Vite :5174 proxy
+  with a throwaway probe; acceptance e2e `frontend/e2e/live-sync.spec.ts`
+  **2/2 green twice** (46.6 s / 57.5 s, serial, 120 s timeout) in two real
+  browser contexts — an agent posts a public reply, an internal note and a
+  status change while a requester holds the drawer open: the requester sees
+  the reply + 対応中 with **no reload** (a `window` marker set before the
+  agent acts and a reload would wipe proves it), the internal note never
+  reaches them, and an out-of-scope session receives **zero** events (a raw
+  `graphql-transport-ws` socket on that session's own origin gets nothing,
+  with `connection_ack` as the positive control that the socket was live) and
+  issues zero HTTP refetches (`page.on('request')` monitor). **Teeth-checked:**
+  with the transport neutered the suite fails at exactly the requester-side
+  assertion (`getByText('V6-2 live public reply …')` timeout, all agent-side
+  steps green) and passes again on restore. Fixture cleanup verified (0
+  leftover users/tickets; the pre-existing INC-4109 was identified and left
+  untouched). JA/EN: no new UI strings (the feature is invisible by design;
+  toasts reuse existing keys).
+- **Traps:** (1) graphql-ws sends `query` **verbatim** — the subscription
+  document must be a plain string; an Apollo `gql` DocumentNode serialises to
+  garbage on the wire (pinned by a parser-based test, not by review).
+  (2) The e2e's out-of-scope empty state exists in **both** the hidden mobile
+  copy and the desktop table — a bare `getByText` trips strict mode; scope to
+  the table row. (3) The out-of-scope probe must log in **after** the temp
+  account is created (beforeAll ordering — caught by reading the spec before
+  the first run). (4) A pending `page.evaluate` rejected by page-close on a
+  failing run needs a `.catch` guard or it masks the real failure.
+  (5) E2E runs against :5174, never :5173 (a different project owns it — the
+  standing rule from V5-14; `APP_URL` override).
+- **Docs:** `docs/docs/api/realtime.md` — new "Frontend consumption (#V6-2)"
+  section replacing the V6-1 "what is not here yet" list (lifecycle,
+  coalescing, targeted refetch, invisible-by-design, silent degradation,
+  no-client-scoping, e2e summary); docs changelog **1.0.5**.
+- Changelogs: FE **2.0.0-dev.42** + in-app `changelog.ts` ("Tickets update
+  themselves live"). No backend change.
 
 ### 2026-12-10 — TODO_V6 #V6-1: real-time backbone (GraphQL WS subscriptions) ✅
 - **What:** the system can push changes to signed-in clients. New

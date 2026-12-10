@@ -27,6 +27,7 @@ import type {
 import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seed';
 import * as api from '../api/modules';
 import { getToken } from '../api/client';
+import { startTicketEventsStream, type TicketEvent } from '../api/realtime';
 import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';
 import type { SearchHit } from '../api/modules';
 import { UNASSIGNED_FILTER } from './filterOptions';
@@ -326,6 +327,102 @@ async function trackBusy<T>(fn: () => Promise<T>): Promise<T> {
       });
     }
   }
+}
+
+// ---- Real-time ticket sync (TODO_V6 #V6-2) ----
+//
+// The stream (V6-1) is row-scoped server-side: every event this client
+// receives is for a ticket the caller may see, so no re-scoping happens
+// here — but a targeted refetch that comes back empty (deleted, or scope
+// changed underneath us) must not leave a phantom row, and the list refresh
+// path reconciles everything anyway.
+
+/** Dispose function of the live stream, or null when not subscribed. */
+let stopTicketEvents: (() => void) | null = null;
+/** Server IDs of tickets awaiting a targeted refetch (deduped). */
+const pendingEventTickets = new Set<string>();
+/** Set when list membership may have changed (created/deleted/unknown ticket). */
+let listRefreshQueued = false;
+let eventFlushTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * Debounce for event-driven refreshes. A burst (bulk tag, macro applied to
+ * several tickets, a queue-wide status change) collapses into one list
+ * refresh or one refetch per ticket instead of one request per event.
+ */
+const EVENT_FLUSH_DELAY_MS = 250;
+
+function flushTicketEvents(): void {
+  eventFlushTimer = null;
+  const state = useTicketStore.getState();
+  // The session may have ended between the event and the flush.
+  if (!state.apiConnected() || !state.sessionReady) return;
+
+  const refreshList = listRefreshQueued;
+  const ids = [...pendingEventTickets];
+  pendingEventTickets.clear();
+  listRefreshQueued = false;
+
+  if (refreshList) {
+    void state.refreshTickets().catch(() => undefined);
+    return;
+  }
+
+  for (const serverId of ids) {
+    if (!state.tickets.some((t) => t.serverId === serverId)) {
+      // We received an event for a ticket we do not hold — the list is
+      // stale; one refresh reconciles it.
+      void state.refreshTickets().catch(() => undefined);
+      continue;
+    }
+    // Targeted refetch, deliberately NOT tracked by `busy`: live sync must
+    // be invisible — no progress line, no skeleton, the row simply updates.
+    void api
+      .apiFetchTicket(serverId)
+      .then((fresh) => {
+        if (!useTicketStore.getState().apiConnected()) return; // session ended mid-flight
+        useTicketStore.setState((s) => {
+          const idx = s.tickets.findIndex((t) => t.serverId === serverId);
+          if (idx >= 0) s.tickets[idx] = fresh;
+        });
+      })
+      .catch(() => {
+        // Keep the current row; the next list refresh reconciles. A failed
+        // fetch is not evidence the ticket vanished.
+      });
+  }
+}
+
+function handleTicketEvent(event: TicketEvent): void {
+  if (event.type === 'ticket.created' || event.type === 'ticket.deleted') {
+    listRefreshQueued = true;
+  } else {
+    const known = useTicketStore
+      .getState()
+      .tickets.some((t) => t.serverId === event.ticketId || (event.ticketNumber != null && t.id === event.ticketNumber));
+    if (known) pendingEventTickets.add(event.ticketId);
+    else listRefreshQueued = true;
+  }
+  if (eventFlushTimer == null) {
+    eventFlushTimer = setTimeout(flushTicketEvents, EVENT_FLUSH_DELAY_MS);
+  }
+}
+
+/** Subscribes to the event stream; safe to call repeatedly (idempotent). */
+function startTicketEvents(): void {
+  if (stopTicketEvents || !useTicketStore.getState().apiConnected()) return;
+  stopTicketEvents = startTicketEventsStream(handleTicketEvent);
+}
+
+/** Ends the stream and drops anything queued — called by logout. */
+function stopTicketEventsStream(): void {
+  if (eventFlushTimer != null) {
+    clearTimeout(eventFlushTimer);
+    eventFlushTimer = null;
+  }
+  pendingEventTickets.clear();
+  listRefreshQueued = false;
+  stopTicketEvents?.();
+  stopTicketEvents = null;
 }
 
 export const useTicketStore = create<TicketState>()(
@@ -1257,6 +1354,11 @@ export const useTicketStore = create<TicketState>()(
       }
       if (me && get().apiConnected()) get().setCurrentUser(me); // guard mid-flight logout
       set((s) => { s.sessionReady = true; });
+      // Live sync starts as soon as the identity is established (V6-2): the
+      // event handler tolerates a still-loading store — an event for a ticket
+      // not loaded yet simply queues a list refresh, which the coalescer
+      // merges with phase 2's own fetches.
+      startTicketEvents();
       // Phase 2 — data. Permission-scoped fetches: skip the ones this
       // session's server-computed effective permissions (PR #38) do not
       // allow, so a requester's bootstrap cannot hard-fail on a 403
@@ -1306,6 +1408,9 @@ export const useTicketStore = create<TicketState>()(
     },
 
     logout: () => {
+      // Stop the event stream first (V6-2): no event may land against the
+      // state that the wipe below is about to clear.
+      stopTicketEventsStream();
       api.apiLogout();
       // Auth wall (v2 #12): wipe session data so nothing remains on screen
       // after signing out — the app returns to the login screen empty.

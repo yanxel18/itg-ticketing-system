@@ -8,6 +8,23 @@ _Relative links to those files are deliberately avoided: this page is served fro
 the site root (`routeBasePath: '/'`), where the repository's folder layout does
 not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
+## 1.0.5 — Live ticket sync (2026-12-10)
+
+### Changed
+
+- **`api/realtime`** — the page now documents **frontend consumption**
+  (#V6-2): the stream's lifecycle (starts after the session is verified,
+  disposed on sign-out), 250 ms event coalescing, the targeted-refetch
+  contract (the minimal event payload is a trigger, never data), list refresh
+  on created/deleted/unknown-ticket events, the invisible-by-design refresh
+  (no progress line or skeletons) and silent degradation when the socket is
+  unavailable. Also records that the client applies no scoping of its own —
+  the three server-side gates decide what arrives — and the two-browser e2e
+  verification (including the out-of-scope probe with `connection_ack` as its
+  positive control). The V6-1 page's "what is not here yet" list is updated
+  accordingly; in-app notifications (#V6-3), presence (#V6-4) and reconnect
+  reconciliation (#V6-5) remain the documented gaps.
+
 ## 1.0.4 — Real-time subscriptions (2026-12-10)
 
 ### Added

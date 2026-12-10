@@ -23,11 +23,14 @@ export default defineConfig(({ mode }) => {
   const proxyKey = apiUrl.endsWith('/graphql')
     ? apiUrl.slice(0, -'/graphql'.length)
     : apiUrl
-  const proxy: Record<string, { target: string; changeOrigin: boolean }> = {}
+  // `ws: true` (TODO_V6 #V6-2): the graphql-ws subscription rides the same
+  // path as the GraphQL endpoint (the backend binds the upgrade to it), so
+  // the proxy must forward WebSocket upgrades, not just HTTP.
+  const proxy: Record<string, { target: string; changeOrigin: boolean; ws?: boolean }> = {}
   if (proxyKey && proxyKey !== '') {
-    proxy[proxyKey] = { target: proxyTarget, changeOrigin: true }
+    proxy[proxyKey] = { target: proxyTarget, changeOrigin: true, ws: true }
   } else {
-    proxy['/graphql'] = { target: proxyTarget, changeOrigin: true }
+    proxy['/graphql'] = { target: proxyTarget, changeOrigin: true, ws: true }
   }
 
   return {

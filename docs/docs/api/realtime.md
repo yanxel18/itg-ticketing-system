@@ -8,8 +8,10 @@ sidebar_position: 5
 
 The API can push changes to signed-in clients over WebSocket, so an open
 browser updates itself when a ticket changes — no manual refresh. This is the
-**real-time backbone** (TODO_V6 #V6-1): the event bus, the subscription
-transport and the scoping rules every later real-time feature builds on.
+**real-time backbone** (TODO_V6 #V6-1); the web app consumes it since #V6-2
+(live ticket sync), which is what closes the originally reported gap: an
+agent's reply or status change never reached a requester's open window without
+a manual reload.
 
 | | |
 |---|---|
@@ -113,13 +115,56 @@ and by an end-to-end test that drives a real WebSocket server: a requester
 sees only its own tickets, an internal note never reaches it, and an agent or
 admin sees everything.
 
-## Scope of V6-1 — and what is not here yet
+## Frontend consumption (#V6-2 — live ticket sync)
 
-The backbone ships the bus, the transport, the auth gate and the first
-subscription. **The frontend does not consume it yet** — live in-app refresh
-and notifications land in TODO_V6 #V6-2 (live ticket sync) and #V6-3 (in-app
-notifications), presence in #V6-4. Until then this page documents the API
-surface, not a user-visible feature.
+The web app subscribes while a session is active and turns events into
+targeted store updates. There is **no reload anywhere in this path** — an open
+drawer, the queue rows, the kanban cards and the KPI bar all read the same
+store, so one refetched row updates every surface at once.
+
+How an event becomes an update (`frontend/src/api/realtime.ts` + the store's
+event handler):
+
+1. **Lifecycle.** The stream starts once the session is verified (after
+   `login`/`me` resolves, alongside the rest of the bootstrap) and is disposed
+   on sign-out — a signed-out browser holds no socket.
+2. **Coalescing.** Events land in a 250 ms debounce window, so a burst (bulk
+   tag, macro applied to several tickets, a queue-wide status change) collapses
+   into one refresh instead of one request per event.
+3. **Targeted refetch.** An event for a ticket the client already holds
+   refetches **that ticket only** (`ticket(id)`) and replaces the row. The
+   client never trusts the event payload as data — the same minimal-payload
+   contract the server documents above — so an update can never go stale.
+4. **List refresh.** `ticket.created`, `ticket.deleted`, or any event for a
+   ticket the client does not hold means list membership may have changed, so
+   the ticket list refreshes instead. A failed targeted refetch keeps the
+   current row — a failed fetch is not evidence the ticket vanished.
+5. **Invisible by design.** Event-driven refreshes are not tracked by the busy
+   indicator: no progress line, no skeleton — the row simply updates.
+6. **Silent degradation.** If the socket cannot connect (proxy blocks upgrades,
+   backend down), the app keeps working exactly as before — manual refresh —
+   with no error toasts and no console storms. Reconnect tuning and a
+   connection indicator are #V6-5's scope.
+
+The client applies **no scoping of its own**: the three server-side gates
+decide what arrives, and every refetch goes through the normal `ticket(id)`
+query, so the stream can never widen what a session may see. A ticket that
+leaves the caller's scope (reassigned away, deleted) disappears on the next
+list refresh, exactly as the row-scope rule requires.
+
+**Verified end-to-end** by `frontend/e2e/live-sync.spec.ts`: two real browser
+contexts — an agent posts a public reply, an internal note and a status change
+while a requester holds the same ticket's drawer open; the requester's drawer
+shows the reply and the new status **without a reload** (proven with a
+`window` marker a reload would wipe), the internal note never reaches them,
+and an out-of-scope session receives **no event at all** (a raw
+`graphql-transport-ws` socket on that session's origin gets nothing, with
+`connection_ack` as the positive control that the socket was live). Disabling
+the transport makes the test fail at exactly the requester-side assertion —
+the suite is proven to test live sync, not an incidental refresh.
+
+Still not here: in-app notifications (#V6-3), presence (#V6-4), reconnect
+reconciliation and a connection indicator (#V6-5).
 
 Two properties are worth knowing for those later tasks:
 

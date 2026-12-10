@@ -31,6 +31,24 @@ export async function apiFetchTickets(): Promise<EnterpriseTicket[]> {
   return result.data!.tickets.map(mapTicket);
 }
 
+/**
+ * Fetches one ticket by its server UUID (V6-2). The real-time event handler
+ * refetches a single ticket instead of the whole list when an event targets a
+ * ticket the client already holds; a rejected fetch (deleted, out of scope,
+ * unreachable) leaves the caller's current row untouched.
+ */
+export async function apiFetchTicket(id: string): Promise<EnterpriseTicket> {
+  const result = await apolloClient.query<{ ticket: GqlTicket }>({
+    query: gql`
+      query Ticket($id: ID!) {
+        ticket(id: $id) { ${TICKET_FIELDS} }
+      }
+    `,
+    variables: { id },
+  });
+  return mapTicket(result.data!.ticket);
+}
+
 export async function apiCreateTicket(input: {
   subject: string;
   description: string;

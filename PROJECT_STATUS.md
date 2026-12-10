@@ -27,6 +27,37 @@ withheld, public delivered, probe data cleaned up). Docs: new `api/realtime` pag
 changelog 1.0.4); BE changelog 2.0.0-dev.33. **No frontend change yet** — live in-app
 refresh is V6-2, notifications V6-3.
 
+**📡 v6 #V6-2 — Live ticket sync: DONE (2026-12-10).** The originally reported
+gap is closed: an agent's reply or status change now reaches a requester's open
+window **without a reload**. New `frontend/src/api/realtime.ts` (graphql-ws
+client — subprotocol `graphql-transport-ws`, Bearer token via per-connect
+`connectionParams`, 4401/4403 classified non-retryable, silent degradation:
+no toasts, no console storms) + store event block: the stream starts once the
+session is verified, is disposed on logout, coalesces events on a 250 ms
+debounce, then **refetches** — the minimal event payload is a trigger, never
+data, so nothing can go stale. Events for a ticket the client holds refetch
+only that ticket and replace the row by `serverId`; `ticket.created` /
+`ticket.deleted` / unknown-ticket events refresh the list instead; a failed
+refetch keeps the row (a failed fetch is not evidence the ticket vanished).
+Event-driven refreshes are deliberately **not** busy-tracked — live sync is
+invisible, the row simply updates. One refetched row feeds every surface at
+once (open drawer reads the same store), and the client applies no scoping of
+its own: the three server-side V6-1 gates decide what arrives and every
+refetch goes through the normal `ticket(id)` query. Verified: frontend
+`tsc -b` clean + **266/266** (25 new tests: 11 transport — subscription shape
+pinned by parsing the real document with the `graphql` parser — and 14 store),
+production build clean, live WS transport proven direct on :4000 **and**
+through the Vite proxy (`ws: true`), and the acceptance e2e
+`frontend/e2e/live-sync.spec.ts` **2/2** in two real browser contexts: the
+requester's open drawer shows the agent's public reply + 対応中 status with no
+reload (window-marker proof), the internal note never reaches them, and an
+out-of-scope session gets **zero** events (raw `graphql-transport-ws` socket
+with `connection_ack` as the positive control) and zero HTTP refetches.
+**Teeth-checked:** neutering the transport fails the suite at exactly the
+requester-side assertion; restored → green. FE changelog 2.0.0-dev.42 (+
+in-app entry); docs `api/realtime` consumption section (docs changelog 1.0.5).
+Next: in-app notifications V6-3.
+
 **📐 v5 #V5-18 — Org-wide SLA at-risk horizon: DONE (2026-12-10).** The horizon is no
 longer a per-browser number any user could edit inline on the KPI bar: it is now a
 server-persisted org-wide policy — a `SystemSettings` singleton (`system_settings`, fixed

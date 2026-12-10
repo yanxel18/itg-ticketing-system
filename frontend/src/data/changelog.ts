@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.42',
+    date: '2026-12-10',
+    title: 'Tickets update themselves live',
+    items: [
+      { type: 'added', text: 'While you are signed in, tickets now update on their own: when an agent replies, changes a status, reassigns a ticket, or when a ticket is deleted, the panels you have open — the ticket detail view, the queue, the kanban board and the summary cards — refresh immediately, with no reload. This is the fix for the long-standing "the requester window goes stale until I refresh" problem.' },
+      { type: 'changed', text: 'Live updates are always pulled fresh from the server rather than trusted from the event itself, so what you see is never stale, and a burst of changes at once results in a single refresh instead of many. If the live connection cannot be made, nothing changes for you — the app keeps working exactly as before with manual refresh, and no error messages appear.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.41',
     date: '2026-12-10',
     title: 'One search box, results grouped by what you can see',

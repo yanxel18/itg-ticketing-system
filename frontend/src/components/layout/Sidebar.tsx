@@ -103,6 +103,9 @@ export default function Sidebar() {
     admin: 0,
     email: 0,
     settings: 0,
+    // No sidebar nav item (the bell in the header is the entry point —
+    // V6-3); the key must exist for the Record type.
+    notifications: 0,
     changelog: 0,
   };
 

@@ -14,6 +14,7 @@ import ProfileView from './components/admin/ProfileView';
 import EmailNotificationsView from './components/admin/EmailNotificationsView';
 import SettingsView from './components/admin/SettingsView';
 import AnalyticsView from './components/analytics/AnalyticsView';
+import NotificationsView from './components/notifications/NotificationsView';
 import ChangelogView from './components/changelog/ChangelogView';
 import ToastContainer from './components/common/ToastContainer';
 import LoginScreen from './components/common/LoginScreen';
@@ -32,6 +33,7 @@ const VIEW_TITLE_KEYS: Record<string, string> = {
   admin: 'shell.admin',
   email: 'shell.email',
   settings: 'shell.settings',
+  notifications: 'notifications.title',
   changelog: 'shell.changelog',
 };
 
@@ -108,7 +110,7 @@ export default function App() {
           {/* Skeletons stand in for the real widgets on the very first load so
               the layout is already the right shape, instead of collapsing to
               empty and reflowing when the API answers. */}
-          {activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'analytics' && activeView !== 'changelog' && (
+          {activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'analytics' && activeView !== 'notifications' && activeView !== 'changelog' && (
             ticketsLoading ? <SkeletonKpiRow /> : <KpiOverviewBar />
           )}
           <div className="pt-3">
@@ -120,7 +122,8 @@ export default function App() {
             {activeView === 'email' ? <EmailNotificationsView /> : null}
             {activeView === 'settings' ? <SettingsView /> : null}
             {activeView === 'changelog' ? <ChangelogView /> : null}
-            {activeView !== 'kanban' && activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'analytics' && activeView !== 'changelog' && <TicketQueueTable />}
+            {activeView === 'notifications' ? <NotificationsView /> : null}
+            {activeView !== 'kanban' && activeView !== 'admin' && activeView !== 'users' && activeView !== 'profile' && activeView !== 'email' && activeView !== 'settings' && activeView !== 'analytics' && activeView !== 'notifications' && activeView !== 'changelog' && <TicketQueueTable />}
           </div>
         </main>
       </div>

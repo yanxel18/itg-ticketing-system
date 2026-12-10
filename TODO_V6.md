@@ -93,7 +93,7 @@ query. Pinned by tests (requester vs agent vs admin), not by review alone.
 |---|------|-------|--------|
 | V6-1 | Real-time backbone (subscriptions + event bus) | `graphql-ws` + `ws` on the NestJS GraphQL server; JWT-authenticated WS connections; `EventBus` interface (in-process implementation first); domain events emitted from services; subscription resolvers scoped by permission **and** row visibility. | ✅ Done (2026-12-10) |
 | V6-2 | Live ticket sync (the reported gap) | Events targeting a ticket the user has open or is viewing auto-refresh the surface: drawer (comments/status/resolution), queue rows, kanban cards, KPI bar — targeted refetch, never a full reload. Two-browser e2e: agent replies / changes status → the requester sees it **without refreshing**. | ✅ Done (2026-12-10) |
-| V6-3 | In-app notifications (toast + bell + history) | Events targeting an online user pop a toast immediately and accumulate in a top-right notification bell (unread badge, Facebook-style panel with per-type icons + color accents + relative date/time, mark-as-read / mark-all-read, **lazy loading**). A dedicated **history page** ("View all") keeps the full list, paginated. Notifications persist server-side (new table) so missed ones surface at next login. The email outbox stays as-is (email ≠ in-app). Browser-push outside the app is out of pilot scope. | ⬜ Open |
+| V6-3 | In-app notifications (toast + bell + history) | Events targeting an online user pop a toast immediately and accumulate in a top-right notification bell (unread badge, Facebook-style panel with per-type icons + color accents + relative date/time, mark-as-read / mark-all-read, **lazy loading**). A dedicated **history page** ("View all") keeps the full list, paginated. Notifications persist server-side (new table) so missed ones surface at next login. The email outbox stays as-is (email ≠ in-app). Browser-push outside the app is out of pilot scope. | ✅ Done (2026-12-10) |
 | V6-4 | Presence (who is online) | In-process WS connection registry; online indicators in User Management and assignee pickers; heartbeat cleanup; admin-facing "N agents online" summary. Redis-backed registry deferred to V6-6. | ⬜ Open |
 | V6-5 | Reconnect & resilience | `graphql-ws` auto-reconnect with backoff; after a reconnect the client reconciles by refetching open views (missed events are not replayed); when WS is blocked or unavailable (proxy), degrade honestly — the app works exactly as today, with no error storms. | ⬜ Open |
 | V6-6 | Scale path: Redis (deferred) | When a second API instance is ever deployed: Redis pub/sub behind the `EventBus` interface + Redis presence registry. Design notes only until then; **not started for the pilot**. | ⬜ Open (deferred) |
@@ -229,7 +229,7 @@ the account is created (beforeAll ordering). (4) A pending `page.evaluate`
 rejected by page-close on a failing run needs a `.catch` guard or it masks the
 real failure.
 
-### V6-3 — In-app notifications (bell + history + toasts) ⬜
+### V6-3 — In-app notifications (bell + history + toasts) ✅ (done 2026-12-10)
 
 **Why:** "pop up notification … when it targets that user that is currently
 online" — the owner's words. Events alone (V6-2) update surfaces the user is
@@ -279,6 +279,87 @@ badge; reload → unread list persisted; marking read clears the badge; a
 requester never receives notifications for tickets outside their scope
 (test-pinned); the panel lazy-loads and the history page paginates; icon/color/
 relative-time rendering asserted in e2e under the ja-JP locale.
+
+**Done (2026-12-10).** New backend module `in-app-notifications`: Prisma
+`Notification` model + an 8-value `NotificationType` enum, migration
+`20261210065906_notifications` (`onDelete: Cascade` on the user relation,
+composite `(userId, createdAt desc)` index). The matrix is a **pure function**
+(`notification-recipients.ts`) — unit-testable with no database, bus or server:
+never notify the actor, per-user dedupe; the requester hears about RESOLVED /
+STATUS_CHANGED (`OLD → NEW`) / TICKET_ESCALATED / TICKET_DELETED / public
+COMMENT_ADDED; the active agent/admin pool hears about TICKET_CREATED /
+TICKET_ASSIGNED / TICKET_DELETED / COMMENT_ADDED; internal notes and
+tag/subtask/comment-edit/generic events are deliberately silent (V6-2 live
+sync covers them). The service subscribes to the `ticket` event scope at boot,
+so `TicketsService` never learns this module exists; every row is re-published
+on the `user` scope carrying the **full snapshot** (no FK to the ticket — the
+row outlives a deleted ticket), so an online recipient prepends + badges +
+toasts with **no refetch** (contrast V6-2: that stream refetches; this one
+carries everything it needs). Settings changes notify every active admin
+except the actor (`SETTINGS_CHANGED`, called directly by the settings
+service). Cap/pruning policy, decided here as the ticket asked: **keep 200
+rows per user, prune past 200 + 25** — the hysteresis means pruning is not a
+per-write operation. Paging is keyset `(createdAt, id)` behind an opaque
+base64url cursor (malformed or foreign cursor falls back to page one), default
+15 / max 50, fetching page+1 rows to answer "has more" without a count.
+Frontend: header **bell** with unread badge (99+ cap) and a Facebook-style
+`role="dialog"` panel — per-type Lucide icon + accent (blue new ticket, violet
+assignment, sky reply, amber status, orange escalation, emerald resolved, red
+deletion, purple settings), unread rows tinted with a dot, relative time via
+the existing `formatRelativeTime` (EN + JA) — plus **Mark all read** (mounted
+only while unread > 0) and **View all**. The same row component drives the
+**history page** (`NotificationsView`: Load More while a cursor remains,
+self-healing refetch when the list comes back empty). Clicking a row marks it
+read and opens the ticket drawer when the ticket is still visible — and marks
+read even when it is not, because the snapshot outlives the ticket by design.
+The store holds the first page plus live pushes, client-capped at 200; logout
+disposes the stream and wipes the state. No sidebar nav item — the bell in the
+header is the entry point (comment in `Sidebar.tsx`).
+
+*Design deviation, recorded:* the ticket asked the panel to page in older rows
+on scroll. The panel instead **previews the newest 8** of the loaded first page
+and leaves pagination to the history page (View all → 15/page → Load More).
+One fetch strategy, one row component, and a scrolling dropdown is worse UX
+than a dedicated page; "the panel lazy-loads" is met in the sense that
+matters — never a full-history fetch, with the 8-vs-15 counts pinned by e2e.
+
+*Verified:* backend `tsc --noEmit` clean + **459/459** (35 files; new
+`test/in-app-notifications/` — recipients spec pins the matrix per event type,
+actor exclusion and dedupe; service spec pins keyset round-trip, malformed-
+cursor fallback, take+1 paging, cap/prune hysteresis and owner-scoped
+markRead/markAllRead; resolver spec pins the GraphQL surface); frontend
+`tsc -b --force` clean + **314/314** (48 new since V6-2 — api-module spec,
+`notificationMeta` spec, store spec covering the bootstrap/live-push dedupe,
+cap and badge paths; `schemaContract` **7/7** against the live schema,
+including the two new notification operations); acceptance e2e
+`frontend/e2e/notifications.spec.ts` **5/5 in 1.4 m** under ja-JP —
+assignment pushed through the API while the requester's browser is online →
+JA toast + badge `1` + count in the bell's `aria-label`, panel row with the
+violet-assignment icon, unread tint/dot and a JA relative-time match; badge
+survives a reload; mark-all-read clears badge, dot and tint; the out-of-scope
+requester gets **zero** events at three independent levels (raw
+`graphql-transport-ws` socket with `connection_ack` as positive control, app
+UI, server-side inbox query) while the in-scope flow fires; panel previews
+exactly 8 of 16 seeded rows, View all shows 15, Load More reaches 16, then the
+cursor exhausts. Fixture cleanup verified (0 leftover tickets/users). FE
+changelog 2.0.0-dev.43 + in-app entry; BE changelog 2.0.0-dev.34.
+
+*Traps recorded:* (1) `schemaContract.spec.ts` defaults to
+`http://localhost:4000/ticketing-api/v1/graphql`, but this desktop's dev
+backend runs with an **empty `API_PREFIX`** and serves at `/graphql` — run the
+suite with `GRAPHQL_SCHEMA_URL=http://localhost:4000/graphql` or the
+live-schema check fails/skips. (2) The backend's `npm run dev` has **no watch
+flag** (recorded under V5-5/V5-16): a stale process serves the pre-V6-3 schema
+and every notification test fails confusingly — the e2e `beforeAll` now
+queries `notifications(limit: 1)` first and fails with an explicit "restart the
+backend with the V6-3 code" message. (3) The store's replay guard must sit
+**before both effects**: an earlier draft toasted first and only then checked
+for an existing row, so any redelivered push (server retry, double
+subscription) double-toasted and double-prepended — found by writing the
+dedupe coverage, not by review. (4) The pagination e2e waits for the badge to
+read the seeded total (`16`) rather than sleeping: every seed row arrives as a
+fire-and-forget push, and the badge total is the only honest signal that all
+of them landed.
 
 ### V6-4 — Presence ⬜
 

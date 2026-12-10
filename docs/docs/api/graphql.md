@@ -119,6 +119,24 @@ client source and compares them against live schema introspection.
 | `systemSettings` | Query | — (any signed-in session) |
 | `updateSystemSettings` | Mutation | `system.settingsManage` |
 
+### Notifications
+
+| Operation | Type | Permission |
+|---|---|---|
+| `notifications` | Query | — (owner-scoped) |
+| `markNotificationRead` | Mutation | — (owner-scoped) |
+| `markAllNotificationsRead` | Mutation | — (owner-scoped) |
+| `userEvents` | Subscription | — (owner-scoped) |
+
+The in-app notification inbox (TODO_V6 #V6-3) is scoped by **ownership**, not
+by permission keys: every operation reads and writes only the caller's own
+`userId` (from the JWT), so there is no permission to grant and no way to read
+another user's inbox. `notifications(limit, cursor)` returns a keyset-paginated
+`{ items, nextCursor, unreadCount }` (default 15, max 50; the cursor is opaque
+— pass back whatever `nextCursor` returned). See the [Notifications UI
+page](../ui/notifications) for the product side and
+[Real-Time Subscriptions](./realtime) for the stream contract.
+
 ## Rate limits
 
 | Tier | Limit | Applies to |

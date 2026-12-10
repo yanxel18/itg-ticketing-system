@@ -1,4 +1,4 @@
-import { EventBus, EventScope, RealtimeEvent } from './event-bus';
+import { EventBus, EventScope, ScopeEventMap } from './event-bus';
 
 /**
  * Bridges the push-based {@link EventBus} to the pull-based `AsyncIterable`
@@ -14,17 +14,17 @@ import { EventBus, EventScope, RealtimeEvent } from './event-bus';
  * a client that leaves mid-await would hang the stream and leak the bus
  * listener. Here the wake is explicit, so teardown is always immediate.
  */
-export function createEventStream<T>(
+export function createEventStream<S extends EventScope, T>(
   bus: EventBus,
-  scope: EventScope,
-  filter: (event: RealtimeEvent) => boolean,
-  map: (event: RealtimeEvent) => T,
+  scope: S,
+  filter: (event: ScopeEventMap[S]) => boolean,
+  map: (event: ScopeEventMap[S]) => T,
 ): AsyncIterable<T> {
-  const queue: RealtimeEvent[] = [];
-  let wake: ((event: RealtimeEvent | null) => void) | undefined;
+  const queue: ScopeEventMap[S][] = [];
+  let wake: ((event: ScopeEventMap[S] | null) => void) | undefined;
   let done = false;
 
-  const handler = (event: RealtimeEvent) => {
+  const handler = (event: ScopeEventMap[S]) => {
     if (done || !filter(event)) return;
     if (wake) {
       const resolve = wake;

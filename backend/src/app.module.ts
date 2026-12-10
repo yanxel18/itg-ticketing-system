@@ -24,6 +24,7 @@ import { ReferenceModule } from './reference/reference.module';
 import { SearchModule } from './search/search.module';
 import { SettingsModule } from './settings/settings.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { InAppNotificationsModule } from './in-app-notifications/in-app-notifications.module';
 import { buildGraphqlContext, createWsOnConnect } from './realtime/ws-auth';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './permissions/guards/permissions.guard';
@@ -80,6 +81,7 @@ import { LocaleMiddleware } from './common/locale.middleware';
     SearchModule,
     SettingsModule,
     RealtimeModule,
+    InAppNotificationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

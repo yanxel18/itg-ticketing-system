@@ -27,11 +27,12 @@ import type {
 import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seed';
 import * as api from '../api/modules';
 import { getToken } from '../api/client';
-import { startTicketEventsStream, type TicketEvent } from '../api/realtime';
+import { startTicketEventsStream, startUserEventsStream, type TicketEvent } from '../api/realtime';
 import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';
-import type { SearchHit } from '../api/modules';
+import type { AppNotification, SearchHit } from '../api/modules';
 import { UNASSIGNED_FILTER } from './filterOptions';
 import { resolveTicketForHit } from './searchResults';
+import { describeNotificationDetail, TOAST_KEYS, TYPE_TITLE_KEYS } from './notificationMeta';
 
 let idCounter = 1000;
 const nextId = (prefix: string) => `${prefix}-${++idCounter}`;
@@ -240,6 +241,21 @@ interface TicketState {
   clearSearch: () => void;
   reindexSearch: () => Promise<void>;
 
+  // ---- In-app notifications (TODO_V6 #V6-3) ----
+  /** Newest first; page 1 at boot, grown by the history page's lazy loads,
+   *  and unshifted live by the `userEvents` stream. Capped client-side. */
+  notifications: AppNotification[];
+  /** Server-side unread total — the badge is never derived from the list. */
+  notificationsUnread: number;
+  /** Keyset cursor for the next (older) page; null when exhausted. */
+  notificationsCursor: string | null;
+  notificationsLoading: boolean;
+  refreshNotifications: () => Promise<void>;
+  loadMoreNotifications: () => Promise<void>;
+  markNotificationRead: (id: string) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  openNotification: (id: string) => void;
+
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
 
@@ -425,6 +441,69 @@ function stopTicketEventsStream(): void {
   stopTicketEvents = null;
 }
 
+// ---- Real-time notifications (TODO_V6 #V6-3) ----
+//
+// Unlike ticket events — which reconcile rows through a debounced refetch —
+// a notification arrives as a complete snapshot: it is prepended to the
+// list, counted against the badge, and toasted. No refetch, no debounce:
+// the stream is scoped to the caller server-side and each push is already
+// the final state of one row.
+
+/** Dispose function of the live notification stream, or null when not subscribed. */
+let stopUserEvents: (() => void) | null = null;
+/**
+ * Client-side cap on the held list, mirroring the server's per-user pool
+ * cap. The bell only previews the newest few and the history page
+ * lazy-loads, so the cap only guards against an unbounded session.
+ */
+const NOTIFICATION_LIST_CAP = 200;
+
+function notificationToastMessage(notification: AppNotification): string {
+  const ticketLabel =
+    notification.ticketNumber ??
+    notification.subject ??
+    i18n.t(TYPE_TITLE_KEYS[notification.type]);
+  return i18n.t(TOAST_KEYS[notification.type], {
+    ticket: ticketLabel,
+    subject: notification.subject ?? '',
+    detail: describeNotificationDetail(i18n.t, notification) ?? '',
+  });
+}
+
+/** Handles one pushed notification: prepend, badge, toast. */
+function handleUserNotification(notification: AppNotification): void {
+  const state = useTicketStore.getState();
+  // Same session guards as the ticket-event flush: a push that lands after
+  // logout (the socket is being disposed) must not touch the wiped state.
+  if (!state.apiConnected() || !state.sessionReady) return;
+  // Replay guard: a row already held (server retry, double subscription)
+  // is ignored entirely — no duplicate row, no double badge, no second toast.
+  if (state.notifications.some((n) => n.id === notification.id)) return;
+  useTicketStore.setState((s) => {
+    s.notifications.unshift(notification);
+    if (s.notifications.length > NOTIFICATION_LIST_CAP) {
+      s.notifications.length = NOTIFICATION_LIST_CAP;
+    }
+    if (!notification.read) s.notificationsUnread += 1;
+  });
+  state.pushToast(
+    notificationToastMessage(notification),
+    notification.type === 'RESOLVED' ? 'success' : 'info',
+  );
+}
+
+/** Subscribes to the notification stream; safe to call repeatedly (idempotent). */
+function startUserEvents(): void {
+  if (stopUserEvents || !useTicketStore.getState().apiConnected()) return;
+  stopUserEvents = startUserEventsStream(handleUserNotification);
+}
+
+/** Ends the notification stream — called by logout. */
+function stopUserEventsStream(): void {
+  stopUserEvents?.();
+  stopUserEvents = null;
+}
+
 export const useTicketStore = create<TicketState>()(
   immer((set, get) => ({
     tickets: SEED_TICKETS,
@@ -450,6 +529,10 @@ export const useTicketStore = create<TicketState>()(
     ticketsLoaded: false,
     analytics: null,
     analyticsLoading: false,
+    notifications: [],
+    notificationsUnread: 0,
+    notificationsCursor: null,
+    notificationsLoading: false,
     toasts: [],
     activeView: 'all',
     selectedTicketId: null,
@@ -1320,6 +1403,113 @@ export const useTicketStore = create<TicketState>()(
       }
     },
 
+    // ---- In-app notifications (TODO_V6 #V6-3) ----
+
+    /**
+     * Page 1 of the caller's notifications. Failures are silent by design:
+     * a failed fetch leaves the bell empty (the history page retries on
+     * mount) rather than toasting an error on every boot.
+     */
+    refreshNotifications: async () => {
+      if (!get().apiConnected()) return;
+      set((s) => { s.notificationsLoading = true; });
+      try {
+        const page = await api.apiFetchNotifications();
+        if (!get().apiConnected()) return; // session ended mid-flight
+        set((s) => {
+          s.notifications = page.items;
+          s.notificationsCursor = page.nextCursor;
+          s.notificationsUnread = page.unreadCount;
+        });
+      } catch {
+        // Silent — see above.
+      } finally {
+        if (get().apiConnected()) set((s) => { s.notificationsLoading = false; });
+      }
+    },
+
+    /** Appends the next keyset page (history page lazy loading). */
+    loadMoreNotifications: async () => {
+      const cursor = get().notificationsCursor;
+      if (!cursor || !get().apiConnected()) return;
+      set((s) => { s.notificationsLoading = true; });
+      try {
+        const page = await api.apiFetchNotifications(api.NOTIFICATIONS_PAGE_SIZE, cursor);
+        if (!get().apiConnected()) return; // session ended mid-flight
+        set((s) => {
+          // Dedupe by id: a live push may already hold a row the page
+          // contains (the cursor was computed server-side a moment ago).
+          const known = new Set(s.notifications.map((n) => n.id));
+          for (const item of page.items) {
+            if (!known.has(item.id)) s.notifications.push(item);
+          }
+          s.notificationsCursor = page.nextCursor;
+          s.notificationsUnread = page.unreadCount;
+        });
+      } catch {
+        // Keep what is loaded; the button stays for a retry.
+      } finally {
+        if (get().apiConnected()) set((s) => { s.notificationsLoading = false; });
+      }
+    },
+
+    markNotificationRead: async (id) => {
+      if (!get().apiConnected()) return;
+      const existing = get().notifications.find((n) => n.id === id);
+      if (!existing || existing.read) return;
+      try {
+        const marked = await api.apiMarkNotificationRead(id);
+        if (!get().apiConnected()) return; // session ended mid-flight
+        if (!marked) return; // not the caller's row (or gone) — nothing to change
+        set((s) => {
+          const row = s.notifications.find((n) => n.id === id);
+          if (row && !row.read) {
+            row.read = true;
+            s.notificationsUnread = Math.max(0, s.notificationsUnread - 1);
+          }
+        });
+      } catch (err) {
+        apiFail(get, 'Mark notification read')(err);
+      }
+    },
+
+    markAllNotificationsRead: async () => {
+      if (!get().apiConnected()) return;
+      if (get().notificationsUnread === 0) return;
+      try {
+        await api.apiMarkAllNotificationsRead();
+        if (!get().apiConnected()) return; // session ended mid-flight
+        set((s) => {
+          // The server marked every unread row in the caller's pool; the
+          // held list may be a lazy-loaded subset, but from the user's
+          // side nothing is unread anymore.
+          for (const n of s.notifications) n.read = true;
+          s.notificationsUnread = 0;
+        });
+      } catch (err) {
+        apiFail(get, 'Mark all notifications read')(err);
+      }
+    },
+
+    /**
+     * Marks one notification read and, when it points at a ticket the
+     * caller holds, opens it in the drawer. A notification for a ticket no
+     * longer visible (deleted, or out of scope) still marks read — the
+     * snapshot outlives the ticket by design.
+     */
+    openNotification: (id) => {
+      const state = get();
+      const notification = state.notifications.find((n) => n.id === id);
+      if (!notification) return;
+      if (!notification.read) void state.markNotificationRead(id);
+      if (notification.ticketId) {
+        const ticket = state.tickets.find(
+          (t) => t.serverId === notification.ticketId || (notification.ticketNumber != null && t.id === notification.ticketNumber),
+        );
+        if (ticket) state.selectTicket(ticket.id);
+      }
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -1359,6 +1549,9 @@ export const useTicketStore = create<TicketState>()(
       // not loaded yet simply queues a list refresh, which the coalescer
       // merges with phase 2's own fetches.
       startTicketEvents();
+      // The notification stream (V6-3) rides along: pushes are snapshots,
+      // so they land in the list even while phase 2 is still fetching.
+      startUserEvents();
       // Phase 2 — data. Permission-scoped fetches: skip the ones this
       // session's server-computed effective permissions (PR #38) do not
       // allow, so a requester's bootstrap cannot hard-fail on a 403
@@ -1380,6 +1573,7 @@ export const useTicketStore = create<TicketState>()(
           get().refreshAgents(),
           get().refreshReferenceValues().catch(() => undefined),
           get().refreshSystemSettings(),
+          get().refreshNotifications(),
         ]);
       } catch (err) {
         get().pushToast(
@@ -1409,8 +1603,10 @@ export const useTicketStore = create<TicketState>()(
 
     logout: () => {
       // Stop the event stream first (V6-2): no event may land against the
-      // state that the wipe below is about to clear.
+      // state that the wipe below is about to clear. Same for the
+      // notification stream (V6-3).
       stopTicketEventsStream();
+      stopUserEventsStream();
       api.apiLogout();
       // Auth wall (v2 #12): wipe session data so nothing remains on screen
       // after signing out — the app returns to the login screen empty.
@@ -1430,6 +1626,10 @@ export const useTicketStore = create<TicketState>()(
         s.referenceValues = [];
         s.analytics = null;
         s.analyticsLoading = false;
+        s.notifications = [];
+        s.notificationsUnread = 0;
+        s.notificationsCursor = null;
+        s.notificationsLoading = false;
         // Loading state has to clear too, or the next session opens on a
         // skeleton that never resolves (v2 #13).
         s.busy = false;

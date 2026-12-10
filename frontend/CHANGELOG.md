@@ -5,6 +5,33 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.43] - 2026-12-10
+
+### Added
+- **Notification bell + inbox** (TODO_V6 #V6-3). A bell in the header carries
+  the unread count and opens a panel with the newest notifications: every row
+  has a type icon + colour accent (blue new ticket, violet assignment, sky
+  reply, amber status change, orange escalation, emerald resolved, red
+  deletion, purple settings), a title, the ticket number, who acted, and a
+  relative time (EN + JA). Unread rows are tinted with a dot; **Mark all read**
+  clears them and **View all** opens the full history page.
+- **Notifications arrive live and survive being offline.** An assignment,
+  reply, status change, resolution, escalation or deletion pops a toast
+  immediately while you are online and lands in the bell; rows are persisted
+  server-side, so what you missed away surfaces at the next sign-in. Clicking
+  a row marks it read and opens the ticket — the row is marked read even when
+  the ticket is gone (the snapshot outlives the ticket).
+- **History page with lazy loading.** The panel previews the newest 8; the
+  history page loads 15 at a time with **Load more** (keyset cursor — never a
+  full-history fetch), and the session store caps at 200 rows.
+- **What you are told about is decided server-side** by one pure policy
+  (`notification-recipients.ts`): you are never notified about your own
+  actions; requesters hear about resolution / status change / escalation /
+  deletion / public replies on their tickets; agents and admins about new
+  tickets, assignments, deletions and public replies; internal notes and noisy
+  events (tags, subtasks, edits) never notify — live sync already covers them.
+  Admins also hear when the org-wide SLA at-risk horizon changes.
+
 ## [2.0.0-dev.42] - 2026-12-10
 
 ### Added

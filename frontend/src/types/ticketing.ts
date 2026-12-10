@@ -225,7 +225,7 @@ export interface AnalyticsSummary {
   resolution: AnalyticsResolutionStats;
 }
 
-export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'analytics' | 'users' | 'profile' | 'admin' | 'email' | 'settings' | 'changelog';
+export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'analytics' | 'users' | 'profile' | 'admin' | 'email' | 'settings' | 'notifications' | 'changelog';
 
 /**
  * Settings sub-pages. Lives in the store (not local component state) since

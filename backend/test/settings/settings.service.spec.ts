@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import { SettingsService } from '../../src/settings/settings.service';
 import { formatMessage } from '../../src/common/api-messages';
@@ -6,11 +6,16 @@ import { createPrismaMock, type PrismaMock } from '../helpers';
 
 describe('SettingsService', () => {
   let prisma: PrismaMock;
+  let notifySettingsChanged: ReturnType<typeof vi.fn>;
   let service: SettingsService;
 
   beforeEach(() => {
     prisma = createPrismaMock();
-    service = new SettingsService(prisma as any);
+    notifySettingsChanged = vi.fn();
+    service = new SettingsService(
+      prisma as any,
+      { notifySettingsChanged } as any,
+    );
   });
 
   it('creates the singleton row on first read and returns the default horizon', async () => {
@@ -93,5 +98,47 @@ describe('SettingsService', () => {
   it('does not touch the database when the horizon is invalid', async () => {
     await expect(service.updateSlaAtRiskThreshold(-1)).rejects.toThrow(BadRequestException);
     expect(prisma.systemSettings.upsert).not.toHaveBeenCalled();
+  });
+
+  // V6-3: an org-wide policy change must be visible to the other admins in
+  // real time, but only when the value actually moved.
+  describe('admin notifications (V6-3)', () => {
+    it('notifies the other admins when the horizon changes, naming the old and new value', async () => {
+      mockStoredRow(30);
+
+      await service.updateSlaAtRiskThreshold(45, 'admin-1');
+
+      expect(notifySettingsChanged).toHaveBeenCalledWith(
+        'admin-1',
+        'SLA at-risk horizon: 30 → 45 min',
+      );
+    });
+
+    it('passes a null actor when the caller id is unknown', async () => {
+      mockStoredRow(30);
+
+      await service.updateSlaAtRiskThreshold(45);
+
+      expect(notifySettingsChanged).toHaveBeenCalledWith(
+        null,
+        'SLA at-risk horizon: 30 → 45 min',
+      );
+    });
+
+    it('does not notify when the stored horizon already equals the new value', async () => {
+      mockStoredRow(45);
+
+      await service.updateSlaAtRiskThreshold(45, 'admin-1');
+
+      expect(notifySettingsChanged).not.toHaveBeenCalled();
+    });
+
+    it('does not notify when the horizon is invalid', async () => {
+      await expect(
+        service.updateSlaAtRiskThreshold(-1, 'admin-1'),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(notifySettingsChanged).not.toHaveBeenCalled();
+    });
   });
 });

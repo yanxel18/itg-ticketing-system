@@ -35,11 +35,15 @@ describe('SettingsResolver', () => {
     expect(settings.get).toHaveBeenCalledOnce();
   });
 
-  it('delegates updateSystemSettings to the service with the raw value', async () => {
-    await expect(resolver.updateSystemSettings(45)).resolves.toEqual({
+  it('delegates updateSystemSettings to the service with the raw value and the caller id', async () => {
+    // The actor id feeds the V6-3 "notify the other admins" path, so the
+    // resolver must pass it through instead of swallowing it.
+    await expect(
+      resolver.updateSystemSettings(45, { user: { sub: 'u1' } }),
+    ).resolves.toEqual({
       slaAtRiskThresholdMinutes: 45,
     });
-    expect(settings.updateSlaAtRiskThreshold).toHaveBeenCalledWith(45);
+    expect(settings.updateSlaAtRiskThreshold).toHaveBeenCalledWith(45, 'u1');
   });
 
   it('guards the mutation with system.settingsManage and leaves the query unguarded', () => {

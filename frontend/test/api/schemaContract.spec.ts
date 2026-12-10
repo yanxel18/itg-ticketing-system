@@ -42,6 +42,10 @@ const OPERATION_TARGET: Record<string, string> = {
   EmailOutbox: 'emailOutbox',
   UpdateSmtpSettings: 'updateSmtpSettings',
   UpsertRoutingRule: 'upsertRoutingRule',
+  Notifications: 'notifications',
+  MarkNotificationRead: 'markNotificationRead',
+  // MarkAllNotificationsRead takes no variables, so the parser below never
+  // matches it — nothing to register, and nothing to drift.
 };
 
 /**

@@ -122,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 6 — in progress (2/6).** Backlog and workflow: `TODO_V6.md`
+**➡️ Phase: Version 6 — in progress (3/6).** Backlog and workflow: `TODO_V6.md`
 (2026-12-10). The system gains **real-time updates & dynamic sync** — the reported
 gap was that an agent's status change or reply never reached a requester's open
 window without a manual refresh. Owner-delegated architecture (constraint: "not
@@ -144,8 +144,22 @@ stale and no reload appears anywhere; live refreshes are invisible (not
 busy-tracked) and degrade silently. Verified: frontend 266/266, two-browser
 acceptance e2e 2/2 (requester's open drawer updates with no reload, internal
 notes never leak, out-of-scope session gets zero events), teeth-checked.
-Remaining: V6-3 (notifications — owner detailed the bell/panel/history-page
-scope on 2026-12-10), V6-4 (presence), V6-5 (reconnect), V6-6 (multi-instance,
+**V6-3 in-app notifications DONE (2026-12-10):** header bell + unread badge,
+a Facebook-style panel (per-type icon/colour accents, relative time,
+mark-all-read, view-all) and a paginated history page; rows persisted
+server-side (new `Notification` table + 8-type enum, migration
+`20261210065906_notifications`) so events missed while offline surface at
+next login; the matrix is a **pure function** (never notify the actor;
+requester vs agent/admin pools; internal notes and noisy events silent);
+rows ride the new `userEvents` subscription as **full snapshots** (no FK —
+they outlive deleted tickets), so online recipients get toast + badge +
+prepend with **no refetch**; 200-rows-per-user cap with prune hysteresis;
+keyset `(createdAt, id)` cursor paging. Verified: backend 459/459, frontend
+314/314 (schemaContract 7/7 against the live schema), acceptance e2e 5/5
+under ja-JP (live assignment → toast + badge + styled row; out-of-scope
+requester gets zero events at three independent levels; 8/15/16 lazy-load +
+pagination counts). Changelogs BE 2.0.0-dev.34 / FE 2.0.0-dev.43.
+Remaining: V6-4 (presence), V6-5 (reconnect), V6-6 (multi-instance,
 deferred). See Task Log.
 
 **➡️ Phase: Version 5 — in progress (12/18).** Backlog and workflow: `TODO_V5.md`
@@ -372,6 +386,85 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V6 #V6-3: in-app notifications (bell + history + toasts) ✅
+- **What:** the owner's "notification on the upper right for all events …
+  similar to facebook" landed end to end. **Backend:** new
+  `in-app-notifications` module — Prisma `Notification` model + 8-value
+  `NotificationType` enum (migration `20261210065906_notifications`; cascade
+  on user delete, `(userId, createdAt desc)` index). The notification matrix
+  is a **pure function** (`notification-recipients.ts` — testable with no DB,
+  bus or server): never notify the actor, per-user dedupe; the requester
+  hears about RESOLVED / STATUS_CHANGED (`OLD → NEW`) / TICKET_ESCALATED /
+  TICKET_DELETED / public COMMENT_ADDED; the active agent/admin pool about
+  TICKET_CREATED / TICKET_ASSIGNED / TICKET_DELETED / COMMENT_ADDED; internal
+  notes and tag/subtask/comment-edit/generic events stay silent (V6-2 live
+  sync covers them). The service subscribes to the `ticket` event scope at
+  boot — `TicketsService` never learns the module exists — and re-publishes
+  every row on the new **`userEvents`** subscription carrying a **full
+  snapshot** (no FK to the ticket: the row outlives a deleted ticket), so an
+  online recipient prepends + badges + toasts with **no refetch** (V6-2's
+  stream refetches; this one carries everything it needs). Cap/pruning policy
+  decided here as the ticket asked: keep 200 rows per user, prune past 225
+  (hysteresis — pruning is not a per-write operation). Keyset
+  `(createdAt, id)` paging behind an opaque base64url cursor (malformed or
+  foreign → page one), default 15 / max 50, fetching page+1 rows to answer
+  "has more" without a count. Settings changes (`SETTINGS_CHANGED`) go to
+  every active admin except the actor, called directly by the settings
+  service. GraphQL surface: `notifications(limit, cursor)` →
+  `{ items, nextCursor, unreadCount }`, `markNotificationRead(id)`,
+  `markAllNotificationsRead`, subscription `userEvents` — owner-scoped by
+  design (no permission key; it is your own inbox), markRead scoped by userId
+  in the where clause so a guessed id can never touch another user's row.
+  **Frontend:** header bell with unread badge (99+ cap) + `role="dialog"`
+  panel — per-type Lucide icon + accent (blue new ticket, violet assignment,
+  sky reply, amber status, orange escalation, emerald resolved, red deletion,
+  purple settings), unread rows tinted with a dot, relative time via the
+  existing `formatRelativeTime` (EN + JA), mark-all mounted only while
+  unread > 0, View all; the shared row component also drives the **history
+  page** (`NotificationsView`: Load More while a cursor remains, self-healing
+  refetch when the list comes back empty). Row click marks read and opens the
+  ticket drawer when the ticket is still visible — and marks read even when
+  it is not (the snapshot outlives the ticket). Store slice client-capped at
+  200 with a replay guard; logout disposes the stream and wipes the state; no
+  sidebar nav item — the bell is the entry point (comment in `Sidebar.tsx`).
+  EN + JA throughout.
+- **Verified:** backend `tsc --noEmit` clean + **459/459** (35 files; new
+  recipients/service/resolver specs — matrix per event type, actor exclusion,
+  dedupe, keyset round-trip + malformed-cursor fallback, take+1 paging,
+  cap/prune hysteresis, owner-scoped markRead/markAllRead); frontend
+  `tsc -b --force` clean + **314/314** (48 new since V6-2; `schemaContract`
+  **7/7** against the live schema including the two new notification
+  operations); acceptance e2e `frontend/e2e/notifications.spec.ts` **5/5 in
+  1.4 m** under ja-JP — assignment pushed through the API while the
+  requester's browser is online → JA toast + badge `1` + count in the bell's
+  `aria-label`, panel row with the violet-assignment icon, unread tint/dot
+  and a JA relative-time match; badge survives a reload; mark-all-read clears
+  badge, dot and tint; the out-of-scope requester gets **zero** events at
+  three independent levels (raw `graphql-transport-ws` socket with
+  `connection_ack` as positive control, app UI, server-side inbox query)
+  while the in-scope flow fires; panel previews exactly 8 of 16 seeded rows,
+  View all shows 15, Load More reaches 16, then the cursor exhausts. Fixture
+  cleanup verified (0 leftover tickets/users). Changelogs BE 2.0.0-dev.34 /
+  FE 2.0.0-dev.43 + in-app entry; docs `ui/notifications` page + `api/realtime`
+  userEvents section + `data/schema` Notification model (docs changelog
+  1.0.6).
+- **Traps:** (1) `schemaContract.spec.ts` defaults to the subpath-prefixed
+  URL, but this desktop's dev backend runs with an **empty `API_PREFIX`** and
+  serves at `/graphql` — set `GRAPHQL_SCHEMA_URL=http://localhost:4000/graphql`
+  or the live-schema check fails/skips. (2) The backend `npm run dev` has no
+  watch flag (re-recorded under V5-5/V5-16): a stale process serves the
+  pre-V6-3 schema and every notification test fails confusingly — the e2e
+  `beforeAll` now queries `notifications(limit: 1)` first and fails with an
+  explicit "restart the backend with the V6-3 code" message. (3) The store's
+  replay guard must sit **before both effects** — an earlier draft toasted
+  before checking for an existing row, so any redelivered push (server retry,
+  double subscription) double-toasted and double-prepended; found by writing
+  the dedupe coverage, not by review. (4) The pagination e2e waits for the
+  badge to read the seeded total (`16`) instead of sleeping — seed rows
+  arrive as fire-and-forget pushes and the badge total is the only honest
+  "all landed" signal. (5) Inline `node -e` probes with nested JSON break in
+  cmd.exe — write the probe to a file and run it (re-confirmed).
 
 ### 2026-12-10 — TODO_V6 #V6-2: live ticket sync (frontend real-time consumption) ✅
 - **What:** the originally reported gap is closed — an agent's reply or status

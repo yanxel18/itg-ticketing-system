@@ -27,8 +27,9 @@ erDiagram
 ## Tables
 
 The `0_init` migration creates **14 tables, 9 PostgreSQL enums and 18
-non-primary indexes**; a later migration (`20261210025201_system_settings`) adds
-the singleton policy table, bringing the schema to **15 tables**. The baseline
+non-primary indexes**; two later migrations add the singleton policy table
+(`20261210025201_system_settings`) and the notification inbox
+(`20261210065906_notifications`), bringing the schema to **16 tables**. The baseline
 count was verified by applying `0_init` into an empty database and counting the
 objects PostgreSQL reported back. The four models without an
 explicit `@@map` still get a table — Prisma derives the name from the model.
@@ -50,11 +51,12 @@ explicit `@@map` still get a table — Prisma derives the name from the model.
 | `SystemSettings` | `system_settings` | Singleton org-wide policy (SLA at-risk horizon) |
 | `EmailTemplate` | `email_templates` | Editable notification templates |
 | `EmailMessage` | `email_messages` | Outbox |
+| `Notification` | `notifications` | Personal in-app notification inbox |
 
 The enums are created with the Prisma names — `Role`, `UserBase`, `TicketStatus`,
 `TicketPriority`, `Category`, `Environment`, `CommentVisibility`, `ReferenceKind`,
-`EmailDeliveryStatus` — so they appear in `pg_type` in PascalCase, unlike the
-snake_case tables.
+`EmailDeliveryStatus`, `NotificationType` — so they appear in `pg_type` in
+PascalCase, unlike the snake_case tables.
 
 ### Indexes worth knowing about
 
@@ -181,6 +183,31 @@ used only to answer "is a password set?" without decrypting.
 
 Indexed on `ticketId` and on `createdAt` descending, matching the outbox view's
 newest-first query.
+
+## Notifications
+
+The personal in-app inbox (TODO_V6 #V6-3) — one row per (recipient, event),
+created server-side at event-emission time. Two design choices worth knowing:
+
+- **The ticket reference is a snapshot, not a relation.** `ticketId`,
+  `ticketNumber`, `subject`, `actorName` and `detail` are denormalised with
+  **no foreign key to `tickets`**, so a deletion notification still renders
+  after the ticket row is gone — the row must outlive what it describes.
+  `detail` carries type-specific rendering data (`OPEN → IN_PROGRESS`, a
+  comment excerpt, a settings description) using canonical keys only.
+- **User cascade.** `userId` → `users` with `onDelete: Cascade`: deleting an
+  account removes its inbox with it.
+
+| Index | Serves |
+|---|---|
+| `(userId, createdAt DESC)` | The keyset-paginated history query (newest first) |
+| `(userId, read)` | The unread badge count |
+
+Housekeeping is application-level: the service keeps the newest **200 rows per
+user** and prunes past 225 (hysteresis so pruning is not a per-write
+operation). Paging is a `(createdAt, id)` keyset behind an opaque base64url
+cursor — see the [Notifications UI page](../ui/notifications) and
+[Real-Time Subscriptions](../api/realtime) for the rest of the contract.
 
 ## Migrations
 

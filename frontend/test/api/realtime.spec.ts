@@ -40,6 +40,8 @@ import {
   toWsUrl,
   startTicketEventsStream,
   TICKET_EVENTS_SUBSCRIPTION,
+  startUserEventsStream,
+  USER_EVENTS_SUBSCRIPTION,
 } from '../../src/api/realtime';
 
 const mockedCreateClient = vi.mocked(createClient);
@@ -202,6 +204,105 @@ describe('startTicketEventsStream', () => {
 
   it('returns an idempotent dispose that ends the subscription and the client', () => {
     const dispose = startTicketEventsStream(vi.fn());
+    dispose();
+    dispose();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(client.dispose).toHaveBeenCalledOnce();
+  });
+});
+
+// ---- Notification stream (TODO_V6 #V6-3) ----
+
+describe('USER_EVENTS_SUBSCRIPTION', () => {
+  it('declares the UserEvents subscription with exactly the V6-3 snapshot fields', () => {
+    const doc = parse(USER_EVENTS_SUBSCRIPTION);
+    expect(doc.definitions).toHaveLength(1);
+    const op = doc.definitions[0] as OperationDefinitionNode;
+    expect(op.operation).toBe('subscription');
+    expect(op.name?.value).toBe('UserEvents');
+    const root = op.selectionSet.selections[0] as FieldNode;
+    expect(root.name.value).toBe('userEvents');
+    const notification = root.selectionSet?.selections[0] as FieldNode;
+    expect(notification.name.value).toBe('notification');
+    // The full snapshot — the bell renders it directly, no refetch. Any
+    // field added to the backend type but not here renders as undefined.
+    const fields = (notification.selectionSet?.selections ?? []).map(
+      (s) => (s as FieldNode).name.value,
+    );
+    expect(fields).toEqual([
+      'id',
+      'type',
+      'ticketId',
+      'ticketNumber',
+      'subject',
+      'actorName',
+      'detail',
+      'read',
+      'createdAt',
+    ]);
+  });
+});
+
+describe('startUserEventsStream', () => {
+  it('subscribes with the UserEvents operation and forwards notification snapshots', () => {
+    const onNotification = vi.fn();
+    startUserEventsStream(onNotification);
+
+    const [payload, sink] = client.subscribe.mock.calls[0] as unknown as [
+      { query: string; operationName?: string },
+      FakeSink,
+    ];
+    expect(payload.operationName).toBe('UserEvents');
+    expect(payload.query).toBe(USER_EVENTS_SUBSCRIPTION);
+
+    const snapshot = {
+      id: 'n1',
+      type: 'TICKET_ASSIGNED',
+      ticketId: 'uuid-1',
+      ticketNumber: 'INC-1',
+      subject: 'Printer offline',
+      actorName: 'System Admin',
+      detail: null,
+      read: false,
+      createdAt: '2026-12-10T00:00:00.000Z',
+    };
+    sink.next({ data: { userEvents: { notification: snapshot } } });
+    expect(onNotification).toHaveBeenCalledWith(snapshot);
+  });
+
+  it('drops malformed payloads instead of crashing the stream', () => {
+    const onNotification = vi.fn();
+    startUserEventsStream(onNotification);
+    const [, sink] = client.subscribe.mock.calls[0] as unknown as [unknown, FakeSink];
+
+    sink.next({ data: { userEvents: null } });
+    sink.next({ data: { userEvents: {} } });
+    sink.next({ data: { userEvents: { notification: null } } });
+    sink.next(undefined);
+    sink.next({ data: { userEvents: { notification: { id: 42 } } } });
+    expect(onNotification).not.toHaveBeenCalled();
+
+    // A subscription-level error or completion must not throw into graphql-ws.
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    sink.error(new Error('stream error'));
+    sink.complete();
+    expect(onNotification).not.toHaveBeenCalled();
+    debug.mockRestore();
+  });
+
+  it('authenticates every connect and classifies auth rejections like the ticket stream', () => {
+    startUserEventsStream(vi.fn());
+    const options = mockedCreateClient.mock.calls[0][0];
+    expect(options.url).toBe(`ws://${location.host}/graphql`);
+
+    const shouldRetry = options.shouldRetry as unknown as (e: unknown) => boolean;
+    expect(shouldRetry({ code: 4401 })).toBe(false);
+    expect(shouldRetry({ code: 4403 })).toBe(false);
+    expect(shouldRetry({ code: 1006 })).toBe(true);
+  });
+
+  it('returns an idempotent dispose that ends the subscription and the client', () => {
+    const dispose = startUserEventsStream(vi.fn());
     dispose();
     dispose();
     expect(unsubscribe).toHaveBeenCalledOnce();

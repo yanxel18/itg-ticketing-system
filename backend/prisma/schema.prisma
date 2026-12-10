@@ -80,6 +80,9 @@ model User {
   auditLogs       AuditLog[]
   routingRules    RoutingRule[]
   permissions     PermissionAssignment[]
+  /// Personal in-app notification inbox (TODO_V6 #V6-3). Cascade: an inbox
+  /// is private per-user data and must never block account deletion.
+  notifications   Notification[]
 
   @@map("users")
 }
@@ -291,6 +294,60 @@ model SystemSettings {
   updatedAt                 DateTime @updatedAt
 
   @@map("system_settings")
+}
+
+/// Semantic kinds of in-app notification (TODO_V6 #V6-3). The frontend maps
+/// each kind to an icon + accent colour; the values are canonical keys, never
+/// rendered text, so every locale renders them from its own bundle.
+enum NotificationType {
+  /// A new ticket was filed (agents/admins).
+  TICKET_CREATED
+  /// The caller was assigned a ticket.
+  TICKET_ASSIGNED
+  /// A public reply was added by another participant.
+  COMMENT_ADDED
+  /// Ticket status changed (non-terminal, non-escalation).
+  STATUS_CHANGED
+  /// Ticket was escalated.
+  TICKET_ESCALATED
+  /// Ticket reached a terminal state (resolved/closed).
+  RESOLVED
+  /// Ticket was deleted.
+  TICKET_DELETED
+  /// Org-wide system settings changed (admins).
+  SETTINGS_CHANGED
+}
+
+/// Personal in-app notification inbox (TODO_V6 #V6-3). Rows are created
+/// server-side at event-emission time for every recipient the notification
+/// matrix allows, so a user who was offline at event time sees it at next
+/// login. `ticketId`/`ticketNumber` are deliberately denormalised snapshots
+/// with NO foreign key: a deletion notification must outlive the ticket it
+/// describes (the ticket row is gone by then).
+model Notification {
+  id           String           @id @default(uuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         NotificationType
+  /// Snapshot of the ticket the notification concerns (nullable: settings
+  /// notifications and deleted tickets carry no live row reference).
+  ticketId     String?
+  ticketNumber String?
+  /// Ticket subject snapshot — rendered without a refetch.
+  subject      String?
+  /// Display name of the user whose action triggered it (null for system).
+  actorName    String?
+  /// Type-specific rendering detail: "OLD_STATUS → NEW_STATUS", a comment
+  /// excerpt, or a settings change description. Canonical keys only.
+  detail       String?
+  read         Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+
+  /// History page / panel: newest-first keyset pagination per user.
+  @@index([userId, createdAt(sort: Desc)])
+  /// Unread badge count.
+  @@index([userId, read])
+  @@map("notifications")
 }
 
 /// Editable notification email templates (v2 #9).

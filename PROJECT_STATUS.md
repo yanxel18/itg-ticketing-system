@@ -58,6 +58,50 @@ requester-side assertion; restored → green. FE changelog 2.0.0-dev.42 (+
 in-app entry); docs `api/realtime` consumption section (docs changelog 1.0.5).
 Next: in-app notifications V6-3.
 
+**🔔 v6 #V6-3 — In-app notifications (bell + history + toasts): DONE (2026-12-10).** A
+header **bell** with an unread badge (99+ cap) opens a Facebook-style panel:
+per-type icon + colour accent (blue new ticket, violet assignment, sky reply,
+amber status, orange escalation, emerald resolved, red deletion, purple
+settings), unread rows tinted with a dot, relative time in EN + JA, **Mark all
+read** (mounted only while unread > 0) and **View all** into a paginated
+history page. Rows are persisted server-side — new `Notification` table +
+8-value enum, migration `20261210065906_notifications` (cascade on user
+delete, `(userId, createdAt desc)` index) — so notifications missed while
+offline surface at next login. The notification matrix is a **pure function**
+(`notification-recipients.ts`): never notify the actor, per-user dedupe;
+requesters hear about resolution / status change / escalation / deletion /
+public replies, the agent/admin pool about new tickets / assignment /
+deletion / public replies; internal notes and noisy events (tags, subtasks,
+edits, generic updates) stay silent — V6-2 live sync covers them. Rows are
+created by the event bus itself (`TicketsService` never learns the module
+exists) and re-published on the new **`userEvents`** subscription carrying a
+**full snapshot** — no FK to the ticket, so a row outlives a deleted ticket —
+which lets an online recipient prepend + badge + toast with **no refetch**.
+Cap/pruning: keep 200 rows per user, prune past 225 (hysteresis, so pruning is
+not per-write); keyset `(createdAt, id)` paging behind an opaque base64url
+cursor, default 15 / max 50; settings changes notify every active admin except
+the actor. Clicking a row marks it read and opens the ticket drawer when the
+ticket is still visible — and marks read even when it is not. Verified:
+backend `tsc --noEmit` clean + **459/459** (35 files); frontend `tsc -b --force`
+clean + **314/314** (48 new; `schemaContract` 7/7 against the live schema,
+including the two new notification operations); acceptance e2e
+`frontend/e2e/notifications.spec.ts` **5/5 in 1.4 m** under ja-JP — live
+assignment through the API → JA toast + badge `1` + styled panel row with the
+violet-assignment icon and a JA relative-time match; badge survives a reload;
+mark-all-read clears badge, dot and tint; an out-of-scope requester gets
+**zero** events at three independent levels (raw `graphql-transport-ws` socket
+with `connection_ack` positive control, app UI, server-side inbox query);
+panel previews exactly 8 of 16 seeded rows, View all shows 15, Load More
+reaches 16, then the cursor exhausts; fixture cleanup verified (0 leftovers).
+**Traps recorded in `TODO_V6.md`:** `schemaContract`'s default URL assumes the
+subpath prefix while this dev backend serves at `/graphql` (empty `API_PREFIX`
+— set `GRAPHQL_SCHEMA_URL`); the no-watch dev backend needs an explicit
+restart guard in the e2e `beforeAll`; the store's replay guard must precede
+both the prepend and the toast or redelivered pushes double-toast; the
+pagination test waits for the badge total instead of sleeping. Changelogs BE
+2.0.0-dev.34 / FE 2.0.0-dev.43 (+ in-app entry); docs `ui/notifications` page
+(docs changelog 1.0.6). Next: presence V6-4.
+
 **📐 v5 #V5-18 — Org-wide SLA at-risk horizon: DONE (2026-12-10).** The horizon is no
 longer a per-browser number any user could edit inline on the KPI bar: it is now a
 server-persisted org-wide policy — a `SystemSettings` singleton (`system_settings`, fixed

@@ -11,14 +11,15 @@ browser updates itself when a ticket changes — no manual refresh. This is the
 **real-time backbone** (TODO_V6 #V6-1); the web app consumes it since #V6-2
 (live ticket sync), which is what closes the originally reported gap: an
 agent's reply or status change never reached a requester's open window without
-a manual reload.
+a manual reload. Since #V6-3 the same socket also carries the **in-app
+notification inbox** (`userEvents`).
 
 | | |
 |---|---|
 | Transport | GraphQL subscriptions over WebSocket (`graphql-ws`, subprotocol `graphql-transport-ws`) |
 | Endpoint | **the same path as the HTTP GraphQL endpoint** (`/graphql`, or `<API_PREFIX>/graphql` in the subpath layout) |
 | Auth | The session JWT, verified at handshake |
-| Streams | `ticketEvents` (V6-1). `userEvents` (notifications, V6-3) and `presenceEvents` (V6-4) arrive in later tasks |
+| Streams | `ticketEvents` (V6-1), `userEvents` (notifications, V6-3). `presenceEvents` (V6-4) arrives later |
 
 There is no second service, no second port and no new protocol: the WebSocket
 server is started by the existing Apollo driver on the GraphQL path, so any
@@ -163,8 +164,46 @@ and an out-of-scope session receives **no event at all** (a raw
 the transport makes the test fail at exactly the requester-side assertion —
 the suite is proven to test live sync, not an incidental refresh.
 
-Still not here: in-app notifications (#V6-3), presence (#V6-4), reconnect
-reconciliation and a connection indicator (#V6-5).
+## The second stream: `userEvents` (in-app notifications, #V6-3)
+
+The notification inbox rides the same socket with its own subscription — but
+with the opposite payload philosophy. Where `ticketEvents` carries a minimal
+trigger that clients turn into refetches, `userEvents` carries the **complete
+rendering snapshot** of one notification row:
+
+```json
+{
+  "id": "…", "type": "TICKET_ASSIGNED",
+  "ticketId": "…", "ticketNumber": "INC-4104",
+  "subject": "VPN drops overnight", "actorName": "Sato Rei",
+  "detail": null, "read": false, "createdAt": "2026-12-10T05:00:00.000Z"
+}
+```
+
+so an online recipient can prepend it to the open panel — badge, toast and all
+— with **no refetch**. The snapshot is denormalised on purpose: there is no
+foreign key from a notification to its ticket, so a deletion notification
+still renders after the ticket row is gone.
+
+Scoping is **ownership, not permissions**: the subscription filters
+`userId === caller` (the JWT identity) — an equality check, not a guard
+lookup. A notification is your own inbox; no permission key widens it, and
+the inbox queries (`notifications`, `markNotificationRead`,
+`markAllNotificationsRead`) are owner-scoped the same way.
+
+Who receives a row is decided server-side by the notification matrix
+(`backend/src/in-app-notifications/notification-recipients.ts`, a pure
+function): never the actor; requesters hear about resolution, status changes,
+escalations, deletions and public replies on their tickets; the agent/admin
+pool about new tickets, assignments, deletions and public replies. Internal
+notes and noisy events (tags, subtasks, edits) never notify. Admins also hear
+about org-wide settings changes. Rows are **persisted at event time**, so a
+recipient who was offline simply finds them at next login — the database is
+the durable half, the stream the instant half. The product side (bell, panel,
+history page) is documented under [Notifications](../ui/notifications).
+
+Still not here: presence (#V6-4), reconnect reconciliation and a connection
+indicator (#V6-5).
 
 Two properties are worth knowing for those later tasks:
 

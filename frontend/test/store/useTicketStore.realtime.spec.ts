@@ -32,6 +32,10 @@ vi.mock('../../src/api/client', async () => {
 });
 vi.mock('../../src/api/realtime', () => ({
   startTicketEventsStream: vi.fn(),
+  // The store imports both streams from this module (V6-2 ticket events,
+  // V6-3 notifications); the factory must export every name it pulls in or
+  // bootstrap throws on the undefined import.
+  startUserEventsStream: vi.fn(),
 }));
 
 const mockedStartStream = vi.mocked(startTicketEventsStream);
@@ -117,6 +121,11 @@ beforeEach(async () => {
   vi.mocked(api.apiFetchReferenceValues).mockResolvedValue([]);
   vi.mocked(api.apiFetchSystemSettings).mockResolvedValue({
     slaAtRiskThresholdMinutes: 30,
+  });
+  vi.mocked(api.apiFetchNotifications).mockResolvedValue({
+    items: [],
+    nextCursor: null,
+    unreadCount: 0,
   });
   vi.mocked(api.apiFetchTicket).mockResolvedValue(ticketA());
   useTicketStore.setState({

@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.43',
+    date: '2026-12-10',
+    title: 'Notifications: a bell, a panel and a history page',
+    items: [
+      { type: 'added', text: 'A bell now sits at the top right of the header. It shows how many notifications you have not read, and clicking it opens a panel with the newest ones — each with its own icon and colour (assigned, replied, resolved, deleted and so on), who acted, the ticket number and how long ago. Unread rows are highlighted, and "Mark all read" clears them.' },
+      { type: 'added', text: 'Notifications arrive in real time: when a ticket is assigned to you, someone replies, or a status changes, a pop-up appears right away while you are signed in. Everything is also stored on the server, so notifications you missed while away are waiting the next time you sign in. Clicking a notification opens the ticket and marks it read.' },
+      { type: 'added', text: '"View all" opens the full history page, which loads older notifications in batches of fifteen with a Load more button — the whole history is never fetched at once. You are only told about things that concern you: your own actions never notify you, and internal agent notes never generate a notification.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.42',
     date: '2026-12-10',
     title: 'Tickets update themselves live',

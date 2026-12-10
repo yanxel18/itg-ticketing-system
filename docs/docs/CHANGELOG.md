@@ -8,6 +8,34 @@ _Relative links to those files are deliberately avoided: this page is served fro
 the site root (`routeBasePath: '/'`), where the repository's folder layout does
 not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
+## 1.0.6 — In-app notifications (2026-12-10)
+
+### Added
+
+- **`ui/notifications`** — new page documenting the notification inbox
+  (#V6-3): the header bell and unread badge, the Facebook-style panel (per-type
+  icon/colour accents, relative time, mark-all-read, view-all), the paginated
+  history page (15/page keyset cursor, 8-row panel preview, 200-row session
+  cap), click-to-open behaviour (rows outlive deleted tickets), the
+  notification matrix (never the actor; requester vs agent/admin pools;
+  internal notes and noisy events deliberately silent), the instant/durable
+  split (`userEvents` push + persisted rows), the 200-per-user cap with prune
+  hysteresis, and the owner-scoped API surface. Wired into the sidebar after
+  *Email notifications*.
+- **`api/graphql`** — a *Notifications* operations table (`notifications`,
+  `markNotificationRead`, `markAllNotificationsRead`, `userEvents`) with the
+  ownership-not-permission scoping note and the keyset-paging contract.
+- **`data/enums`** — the `NotificationType` enum (8 values), explicitly
+  distinguished from the email outbox's string event keys.
+- **`data/schema`** — the `notifications` table: snapshot-not-relation design
+  (no FK to `tickets`, so deletion notifications outlive the ticket), user
+  cascade, the two supporting indexes, and the application-level cap/prune
+  policy. Table count updated 15 → 16.
+- **`api/realtime`** — a *second stream* section for `userEvents`: the
+  full-snapshot payload philosophy (opposite of `ticketEvents`' minimal
+  trigger), ownership equality scoping, the matrix pointer, and the
+  durable/instant split. The "still not here" list drops #V6-3.
+
 ## 1.0.5 — Live ticket sync (2026-12-10)
 
 ### Changed

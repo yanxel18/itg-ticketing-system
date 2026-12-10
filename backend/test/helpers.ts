@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 export function createPrismaMock() {
   const model = () => ({
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
@@ -32,6 +33,7 @@ export function createPrismaMock() {
     rolePermission: model(),
     referenceValue: model(),
     systemSettings: model(),
+    notification: model(),
     // Raw-SQL entry points used by DB-side aggregation (analytics V3-7).
     $queryRaw: vi.fn().mockResolvedValue([]),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),

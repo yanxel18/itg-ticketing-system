@@ -31,6 +31,7 @@ const sidebars = {
         'ui/admin-settings',
         'ui/user-management',
         'ui/email-notifications',
+        'ui/notifications',
         'ui/profile-and-changelog',
       ],
     },

@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { InProcessEventBus, RealtimeEvent, REALTIME_EVENTS } from '../../src/realtime/event-bus';
+import {
+  InProcessEventBus,
+  RealtimeEvent,
+  UserNotificationEvent,
+  REALTIME_EVENTS,
+} from '../../src/realtime/event-bus';
 
 function event(over: Partial<RealtimeEvent> = {}): RealtimeEvent {
   return {
@@ -25,10 +30,36 @@ describe('InProcessEventBus', () => {
   });
 
   it('does not cross scopes', () => {
-    const seen: RealtimeEvent[] = [];
+    const seen: UserNotificationEvent[] = [];
     bus.subscribe('user', (e) => seen.push(e));
     bus.publish(event(), 'ticket');
     expect(seen).toHaveLength(0);
+  });
+
+  it('delivers user-scope notification events to the recipient handler (V6-3)', () => {
+    const seen: UserNotificationEvent[] = [];
+    bus.subscribe('user', (e) => seen.push(e));
+    const notificationEvent: UserNotificationEvent = {
+      type: REALTIME_EVENTS.NOTIFICATION_CREATED,
+      userId: 'u-1',
+      notification: {
+        id: 'n-1',
+        type: 'TICKET_ASSIGNED',
+        ticketId: 't-1',
+        ticketNumber: 'INC-1',
+        subject: null,
+        actorName: 'Agent',
+        detail: null,
+        read: false,
+        createdAt: new Date().toISOString(),
+      },
+    };
+    bus.publish(notificationEvent, 'user');
+    expect(seen).toEqual([notificationEvent]);
+    // The ticket-scope handler never sees it.
+    const ticketSeen: RealtimeEvent[] = [];
+    bus.subscribe('ticket', (e) => ticketSeen.push(e));
+    expect(ticketSeen).toHaveLength(0);
   });
 
   it('delivers to every subscriber of the scope', () => {

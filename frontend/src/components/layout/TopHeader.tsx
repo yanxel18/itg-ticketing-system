@@ -6,6 +6,7 @@ import { useTicketStore } from '../../store/useTicketStore';
 import { groupSearchHits } from '../../store/searchResults';
 import type { SearchHit } from '../../api/modules/search';
 import SearchResultsPanel from './SearchResultsPanel';
+import NotificationsBell from '../notifications/NotificationsBell';
 
 // The header is deliberately thin (TODO_V5 #V5-14): navigation lives in the
 // sidebar, identity in the sidebar's account menu, and ticket lookup in the
@@ -174,6 +175,8 @@ export default function TopHeader() {
           />
         )}
       </div>
+
+      <NotificationsBell />
 
       <button
         type="button"

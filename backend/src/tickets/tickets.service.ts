@@ -27,6 +27,16 @@ function sameStringSet(a?: string[] | null, b?: string[] | null): boolean {
   return sa.length === sb.length && sa.every((v, i) => v === sb[i]);
 }
 
+/**
+ * Comment bodies are truncated before they ride on a real-time event: the
+ * excerpt renders on notification rows, and events/notifications should stay
+ * small regardless of how long a comment is. (TODO_V6 #V6-3)
+ */
+const EXCERPT_MAX = 160;
+function excerptOf(body: string): string {
+  return body.length > EXCERPT_MAX ? `${body.slice(0, EXCERPT_MAX)}…` : body;
+}
+
 export const TICKET_INCLUDE = {
   requester: true,
   assignee: true,
@@ -178,6 +188,10 @@ export class TicketsService {
       ticketNumber: ticket.ticketNumber,
       requesterId: ticket.requesterId,
       assigneeId: ticket.assigneeId,
+      // V6-3 enrichment: the notification listener needs the actor (to apply
+      // the never-notify-yourself rule) and the subject (rendering snapshot).
+      actorId: requesterId,
+      subject: ticket.subject,
     });
     return ticket;
   }
@@ -250,11 +264,17 @@ export class TicketsService {
       ticketNumber: ticket.ticketNumber,
       requesterId: ticket.requesterId,
       assigneeId: ticket.assigneeId,
+      // V6-3 enrichment (see `create`); the status pair is what lets the
+      // notification listener pick RESOLVED / ESCALATED / STATUS_CHANGED.
+      actorId,
+      subject: ticket.subject,
+      oldStatus: statusChanged ? existing.status : null,
+      newStatus: statusChanged ? (data.status as string) : null,
     });
     return ticket;
   }
 
-  async remove(id: string) {
+  async remove(id: string, actorId?: string) {
     const existing = await this.prisma.ticket.findUnique({ where: { id } });
     if (!existing) localizedNotFound('TICKET_NOT_FOUND', { id });
     await this.prisma.ticket.delete({ where: { id } });
@@ -266,6 +286,10 @@ export class TicketsService {
       ticketNumber: existing.ticketNumber,
       requesterId: existing.requesterId,
       assigneeId: existing.assigneeId,
+      // V6-3 enrichment: the ticket row is already gone, so the snapshot on
+      // the event is the only source the notification listener has.
+      actorId,
+      subject: existing.subject,
     });
     return true;
   }
@@ -423,6 +447,11 @@ export class TicketsService {
       requesterId: ticket.requesterId,
       assigneeId: ticket.assigneeId,
       isInternal: visibility === 'INTERNAL',
+      // V6-3 enrichment: public replies become notification rows for the
+      // other participants; the excerpt is their body snippet.
+      actorId: authorId,
+      subject: ticket.subject,
+      excerpt: excerptOf(body),
     });
     return comment;
   }

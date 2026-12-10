@@ -192,8 +192,10 @@ export class TicketsResolver {
 
   @Mutation(() => Boolean, { name: 'deleteTicket' })
   @RequirePermissions(PERMISSIONS.TICKET_DELETE)
-  async deleteTicket(@Args('id', { type: () => ID }) id: string) {
-    return this.ticketsService.remove(id);
+  async deleteTicket(@Args('id', { type: () => ID }) id: string, @Context('req') req: any) {
+    // The actor rides along so deletion notifications can exclude the user
+    // who deleted the ticket (TODO_V6 #V6-3 own-action rule).
+    return this.ticketsService.remove(id, req.user.sub);
   }
 
   @Mutation(() => Boolean, { name: 'bulkUpdateTickets' })

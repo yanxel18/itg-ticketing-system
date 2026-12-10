@@ -1,4 +1,4 @@
-import { Args, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Context, Int, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { RequirePermissions } from '../permissions/decorators/require-permissions.decorator';
 import { PERMISSIONS } from '../permissions/permission-keys';
 import { SettingsService } from './settings.service';
@@ -23,7 +23,13 @@ export class SettingsResolver {
   updateSystemSettings(
     @Args('slaAtRiskThresholdMinutes', { type: () => Int })
     slaAtRiskThresholdMinutes: number,
+    @Context('req') req: any,
   ): Promise<GqlSystemSettings> {
-    return this.settings.updateSlaAtRiskThreshold(slaAtRiskThresholdMinutes);
+    // The actor rides along so the settings-change notification excludes the
+    // admin who made the change (TODO_V6 #V6-3 own-action rule).
+    return this.settings.updateSlaAtRiskThreshold(
+      slaAtRiskThresholdMinutes,
+      req?.user?.sub ?? req?.user?.id,
+    );
   }
 }

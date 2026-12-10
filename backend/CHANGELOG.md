@@ -6,6 +6,64 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.34] - 2026-12-10
+
+### Added
+- **In-app notification inbox** (TODO_V6 #V6-3). Personal, server-persisted
+  notifications, distinct from the email outbox (v2 #9 — email ≠ in-app):
+  - New `Notification` Prisma model + 8-value `NotificationType` enum
+    (TICKET_CREATED, TICKET_ASSIGNED, COMMENT_ADDED, STATUS_CHANGED,
+    TICKET_ESCALATED, RESOLVED, TICKET_DELETED, SETTINGS_CHANGED). Migration
+    `20261210065906_notifications`: `onDelete: Cascade` on the user relation
+    (deleting an account removes its inbox), composite
+    `(userId, createdAt desc)` index for the keyset query. Rows carry a full
+    rendering snapshot (ticketNumber, subject, actorName, detail) and **no FK
+    to the ticket** — a notification outlives a deleted ticket by design.
+  - New `src/in-app-notifications/` module. The notification matrix is a
+    **pure function** (`notification-recipients.ts`): never notify the actor,
+    per-user dedupe; the requester hears about RESOLVED / STATUS_CHANGED
+    (`OLD → NEW`) / TICKET_ESCALATED / TICKET_DELETED / public COMMENT_ADDED,
+    the active agent/admin pool about TICKET_CREATED / TICKET_ASSIGNED /
+    TICKET_DELETED / COMMENT_ADDED. Internal notes and tag/subtask/
+    comment-edit/generic events are deliberately silent (V6-2 live sync
+    covers them). The service subscribes to the `ticket` event scope at boot,
+    so `TicketsService` never learns this module exists.
+  - New **`userEvents`** subscription — the second realtime stream. Each
+    created row is re-published on the `user` scope carrying the full
+    snapshot (`notification.created`), so an online recipient renders it
+    immediately (prepend + badge + toast) with **no refetch**. Owner-scoped:
+    the subscription filters `userId === caller` — an equality check on the
+    JWT identity, not a permission lookup; a notification is never visible to
+    anyone else. `EventBus` publish/subscribe became scope-generic
+    (`ScopeEventMap`), so a publisher cannot send a user-scope event on the
+    ticket scope and handlers are typed per scope.
+  - GraphQL: `notifications(limit, cursor)` → keyset-paginated
+    `{ items, nextCursor, unreadCount }`, plus `markNotificationRead(id)` and
+    `markAllNotificationsRead`. Paging is a `(createdAt, id)` keyset behind an
+    opaque base64url cursor (malformed or foreign cursors fall back to page
+    one); default page size 15, max 50; the query fetches page+1 rows to
+    answer "has more" without a COUNT. `markRead` is scoped by `userId` in
+    the where clause, so a guessed id can never touch another user's row.
+  - Cap/pruning policy: keep the newest **200 rows per user**, pruning once
+    the count exceeds 225 (hysteresis — pruning is not a per-write operation).
+  - Org-wide settings changes notify every active admin except the actor:
+    updating the SLA at-risk horizon now also raises a `SETTINGS_CHANGED`
+    row per admin ("SLA at-risk horizon: 30 → 45 min"), fire-and-forget — a
+    notification failure never fails the settings write.
+- Tests: new `test/in-app-notifications/` — recipients spec (matrix per event
+  type, actor exclusion, dedupe), service spec (keyset round-trip,
+  malformed-cursor fallback, take+1 paging, cap/prune hysteresis,
+  owner-scoped markRead/markAllRead, snapshot push per row), resolver spec
+  (GraphQL surface + owner scoping).
+
+### Changed
+- `RealtimeEvent` gained optional V6-3 enrichment fields (`actorId`,
+  `subject`, `oldStatus`/`newStatus`, `excerpt`) so the notification listener
+  can build rows without a second round-trip to the (possibly already
+  deleted) ticket. **The `ticketEvents` wire payload is unchanged** — the
+  subscription resolver still maps only `type`/`ticketId`/`ticketNumber`, so
+  no existing client sees the extra fields.
+
 ## [2.0.0-dev.33] - 2026-12-10
 
 ### Added

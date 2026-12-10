@@ -111,9 +111,10 @@ describe('TicketsResolver', () => {
     );
   });
 
-  it('deleteTicket delegates', async () => {
+  it('deleteTicket delegates with the actor (V6-3)', async () => {
     ticketsService.remove.mockResolvedValue(true);
-    await expect(resolver.deleteTicket('t1')).resolves.toBe(true);
+    await expect(resolver.deleteTicket('t1', req)).resolves.toBe(true);
+    expect(ticketsService.remove).toHaveBeenCalledWith('t1', 'u1');
   });
 
   it('bulkUpdateTickets strips undefined fields', async () => {

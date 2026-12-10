@@ -37,6 +37,12 @@ export const REALTIME_EVENTS = {
   COMMENT_DELETED: 'comment.deleted',
   SUBTASK_CHANGED: 'subtask.changed',
   TAGS_CHANGED: 'tags.changed',
+  /**
+   * V6-3: published on the `user` scope, once per in-app notification row
+   * created, carrying the full snapshot so the recipient's open panel can
+   * prepend it without a refetch.
+   */
+  NOTIFICATION_CREATED: 'notification.created',
 } as const;
 
 export type RealtimeEventType =
@@ -47,6 +53,13 @@ export type RealtimeEventType =
  * (`requesterId` / `assigneeId`) so a subscriber can apply the filed-OR-assigned
  * visibility rule *in memory* — no per-event database hit per subscriber. For
  * comment events, `isInternal` drives the `comment.readInternal` gate.
+ *
+ * The V6-3 fields (`actorId`, `subject`, `oldStatus`/`newStatus`, `excerpt`)
+ * are an optional rendering/enrichment snapshot consumed by the in-app
+ * notification listener — they let it build notification rows without a second
+ * round-trip to the (possibly already deleted) ticket. The `ticketEvents`
+ * wire payload is unchanged: the resolver still maps only type/ticketId/
+ * ticketNumber, so no client sees the extra fields.
  */
 export interface RealtimeEvent {
   type: RealtimeEventType;
@@ -55,18 +68,78 @@ export interface RealtimeEvent {
   requesterId?: string | null;
   assigneeId?: string | null;
   isInternal?: boolean;
+  /** The user whose action triggered the event — lets subscribers exclude self-notifications. */
+  actorId?: string | null;
+  /** Ticket subject snapshot (notification rendering). */
+  subject?: string | null;
+  /** Canonical status keys for status-change events (e.g. "OPEN" → "IN_PROGRESS"). */
+  oldStatus?: string | null;
+  newStatus?: string | null;
+  /** Comment body excerpt for comment events (truncated at the emit site). */
+  excerpt?: string | null;
+}
+
+/**
+ * The full rendering snapshot of one notification row, carried on the user
+ * scope so a client can prepend it to the open panel with no refetch.
+ * `type` is the canonical `NotificationType` key (a string here to keep this
+ * module free of the Prisma import; the resolver casts to the GraphQL enum).
+ */
+export interface AppNotificationSnapshot {
+  id: string;
+  type: string;
+  ticketId?: string | null;
+  ticketNumber?: string | null;
+  subject?: string | null;
+  actorName?: string | null;
+  detail?: string | null;
+  read: boolean;
+  /** ISO timestamp. */
+  createdAt: string;
+}
+
+/**
+ * A user-scoped real-time event (V6-3): exactly one per notification row
+ * created, addressed to a single recipient. The `userEvents` subscription
+ * filters on `userId === caller` — a notification is never visible to anyone
+ * else, so the filter is an equality check, not a permission lookup.
+ */
+export interface UserNotificationEvent {
+  type: typeof REALTIME_EVENTS.NOTIFICATION_CREATED;
+  userId: string;
+  notification: AppNotificationSnapshot;
+}
+
+/** Any event on any scope — the bus's internal storage type. */
+export type AnyRealtimeEvent = RealtimeEvent | UserNotificationEvent;
+
+/**
+ * Scope → event-shape mapping. This is what makes `publish`/`subscribe`
+ * type-safe per scope: a publisher cannot accidentally send a
+ * `UserNotificationEvent` on the `ticket` scope, and a subscriber's handler is
+ * typed for the scope it chose. `presence` keeps the V6-1 placeholder shape
+ * until V6-4 defines its events.
+ */
+export interface ScopeEventMap {
+  ticket: RealtimeEvent;
+  user: UserNotificationEvent;
+  presence: RealtimeEvent;
 }
 
 /**
  * Publish/subscribe contract. `subscribe` returns an unsubscribe function so a
  * subscription resolver can tear its listener down exactly when the client's
  * stream ends (disconnect, Complete, or error) — see `ticket-events.resolver.ts`.
+ *
+ * Both methods are generic over the scope (V6-3): the event shape is tied to
+ * the scope literal via {@link ScopeEventMap}, so a publisher cannot send a
+ * user-scope event on the ticket scope and a handler is typed for its scope.
  */
 export abstract class EventBus {
-  abstract publish(event: RealtimeEvent, scope: EventScope): void;
-  abstract subscribe(
-    scope: EventScope,
-    handler: (event: RealtimeEvent) => void,
+  abstract publish<S extends EventScope>(event: ScopeEventMap[S], scope: S): void;
+  abstract subscribe<S extends EventScope>(
+    scope: S,
+    handler: (event: ScopeEventMap[S]) => void,
   ): () => void;
 }
 
@@ -75,14 +148,14 @@ export class InProcessEventBus extends EventBus {
   private readonly logger = new Logger(InProcessEventBus.name);
   private readonly listeners = new Map<EventScope, Set<Handler>>();
 
-  publish(event: RealtimeEvent, scope: EventScope): void {
+  publish<S extends EventScope>(event: ScopeEventMap[S], scope: S): void {
     const set = this.listeners.get(scope);
     if (!set || set.size === 0) return;
     // Snapshot the set: a handler that unsubscribes another during dispatch
     // must not mutate the collection being iterated.
     for (const handler of Array.from(set)) {
       try {
-        handler(event);
+        handler(event as AnyRealtimeEvent);
       } catch (err) {
         // One broken subscriber must never break the publish (or the write
         // path that triggered it).
@@ -93,18 +166,24 @@ export class InProcessEventBus extends EventBus {
     }
   }
 
-  subscribe(scope: EventScope, handler: Handler): () => void {
+  subscribe<S extends EventScope>(
+    scope: S,
+    handler: (event: ScopeEventMap[S]) => void,
+  ): () => void {
     let set = this.listeners.get(scope);
     if (!set) {
       set = new Set();
       this.listeners.set(scope, set);
     }
-    set.add(handler);
+    // Storage is the wide handler type; the scope guarantees the runtime shape
+    // each handler actually receives, which is why the cast is sound.
+    const stored = handler as Handler;
+    set.add(stored);
     return () => {
-      set!.delete(handler);
+      set!.delete(stored);
       if (set!.size === 0) this.listeners.delete(scope);
     };
   }
 }
 
-type Handler = (event: RealtimeEvent) => void;
+type Handler = (event: AnyRealtimeEvent) => void;

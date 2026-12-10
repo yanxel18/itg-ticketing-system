@@ -130,3 +130,20 @@ These are strings rather than database enums:
 | `TICKET_CREATED` | A ticket is reported |
 | `TICKET_ASSIGNED` | A ticket is assigned |
 | `TICKET_STATUS_CHANGED` | Status changes through the workflow |
+
+## Notification types (in-app inbox)
+
+The `NotificationType` Prisma enum (TODO_V6 #V6-3) — the **in-app** inbox,
+distinct from the email outbox's string event keys above (email ≠ in-app; see
+[Notifications](../ui/notifications)):
+
+| Value | Raised when |
+|---|---|
+| `TICKET_CREATED` | A new ticket is filed (agent/admin pool) |
+| `TICKET_ASSIGNED` | The caller is assigned a ticket |
+| `COMMENT_ADDED` | Another participant posts a public reply |
+| `STATUS_CHANGED` | A non-terminal status change (detail: `OLD → NEW`) |
+| `TICKET_ESCALATED` | The ticket is escalated |
+| `RESOLVED` | The ticket reaches a terminal state (resolved/closed) |
+| `TICKET_DELETED` | The ticket is deleted |
+| `SETTINGS_CHANGED` | An org-wide setting changes (admins) |

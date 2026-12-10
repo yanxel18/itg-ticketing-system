@@ -122,7 +122,7 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 5 — in progress (7/18).** Backlog and workflow: `TODO_V5.md`
+**➡️ Phase: Version 5 — in progress (8/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
 behind Traefik** (frontend `/ticket`, backend `/ticket-api`, TLS at Traefik; Tailscale
 goes dormant — docs-only). **V5-13 env-completeness audit DONE (2026-12-09):** root
@@ -177,7 +177,18 @@ pruned from both bundles. **Found while building it → V5-19 filed:** every `ho
 control paints the *light* palette under `.dark`, because the theme remap in `index.css`
 wins by source order for plain utilities but loses to Tailwind's `:hover` utilities (which
 the build emits after it) — pre-existing and app-wide, and the comment that claimed the
-opposite is corrected. See Task Log.
+opposite is corrected. **Fixed in V5-19 below.** See Task Log.
+**V5-19 dark-mode hover states DONE (2026-12-10):** the hover restatements in
+`frontend/src/index.css` move out of the unscoped remap block into a `.dark`-scoped one —
+`.dark .hover\:bg-slate-100:hover` is specificity (0,3,0) vs Tailwind's (0,2,0), so it wins
+**regardless of source order**, no `!important` and no dependence on Tailwind's emission
+sequence. The bug was worse than filed (the unscoped remap never worked in *either* theme;
+the dark account trigger hovered to `rgb(241,245,249)` on `rgb(241,245,249)` text), and
+**light mode is unchanged** — its hovers were already Tailwind's. New
+`e2e/dark-hover.spec.ts` (20 tests, 10 utilities × 2 themes, synthetic elements, no backend)
+passes; a teeth-check stripping the `.dark ` prefix reproduces the bug verbatim while both
+light assertions still pass; the built CSS shows our rule emitted *first* (28 632) beating
+Tailwind's later one (31 661) on specificity. See Task Log.
 18 tasks: deployment half (env-completeness audit, migration
 baseline, Ubuntu/Traefik deploy, data/seed strategy, backups, ops runbook, docs, bundle
 split, coverage gate, localized DTO errors) and pilot-UX half (header/account-menu
@@ -309,6 +320,93 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-10 — TODO_V5 #V5-19: dark-mode hover states ✅
+- **Filed by V5-14 against itself, then measured rather than reasoned about.** In dark mode
+  every `hover:bg-slate-*` control painted the *light* palette; on the new account trigger
+  the hover was `rgb(241,245,249)` behind `rgb(241,245,249)` text — white on white.
+- **Root cause.** `frontend/src/index.css` remaps Tailwind's neutral scale onto CSS
+  variables so components need no `dark:` variants. That remap wins by **source order**, and
+  the built stylesheet has **no `@layer` markers at all** (Tailwind 3 unwraps its layers), so
+  every specificity tie breaks on order. The plain utilities are emitted *before* the app's
+  rules (remap wins ✅); the `:hover` variants are emitted **after** them (Tailwind wins ❌).
+  The old comment claiming "unlayered rules always win over @tailwind's layered utilities
+  regardless of source order" was false and is now corrected.
+- **Worse than filed:** the unscoped remap never worked in *either* theme. Light hovers were
+  also Tailwind's raw values — they only looked right because the token values coincide in
+  light. So the fix could not regress light mode without being visible.
+- **Fix:** the hover restatements move out of the unscoped block into their own block scoped
+  to `.dark`. `.dark .hover\:bg-slate-100:hover` is **(0,3,0)** against Tailwind's
+  **(0,2,0)**, so it wins **regardless of order** — no `!important`, and nothing depends on
+  where Tailwind happens to emit the variant, which is exactly what broke it the first time.
+  Rejected alternatives: `!important` on the whole remap (turns every future override into a
+  fight) and moving the remap after Tailwind's last block (re-breaks on the next Tailwind
+  upgrade). Accent hovers are restated **only where the idle state is remapped**, so a
+  hovered control cannot drop from a light idle colour to a dark accent; hand-written
+  `.btn-*` hovers were never affected and are untouched.
+- **Verified four ways.**
+  1. **Built CSS** (`dist/assets/index-ClW1nvGD.css`, 35 388 bytes, 0 `@layer` markers): our
+     rule is emitted **first** at 28 661 and beats Tailwind's at **31 690** on specificity —
+     the decisive evidence, because order alone still favours Tailwind. Same shape for
+     `hover:text-indigo-600` (29 075 vs 32 052) and `hover:bg-red-50` (28 938 vs 31 591).
+  2. **New `frontend/e2e/dark-hover.spec.ts` — 20 tests, all passing** (10 utilities × 2
+     themes). It hovers **synthetic** `<button>` elements rather than app controls: the
+     defect is in the stylesheet, the pilot queue may legitimately be empty, and a synthetic
+     element keeps the assertion about CSS instead of about whichever record is loaded. No
+     sign-in, no backend.
+  3. **Teeth-checked.** Stripping the `.dark ` prefix (the pre-fix form) fails the dark
+     assertions with exactly the buggy values — `bg-slate-100` expected `rgb(51,65,85)` got
+     `rgb(241,245,249)`; `text-indigo-600` expected `rgb(165,180,252)` got `rgb(79,70,229)`
+     — while **both light-mode assertions still pass**, the independent proof that light was
+     never governed by these rules.
+  4. `tsc -b` + `vite build` clean; frontend unit suite **204/205**.
+- **Sweep (the task's scope bullet):** every `hover:` utility in `frontend/src` — 36 usages
+  across 15 files, 13 distinct utilities. 11 are remapped. Deliberately not: `hover:bg-indigo-700`
+  (its `bg-indigo-600` idle is not remapped either, and remapping only the hover would make a
+  primary button *lighten* on hover in dark mode) and `hover:shadow-md` (not a colour).
+- **Traps worth keeping.**
+  - **The Google Fonts `<link>` stalls the entire navigation on this desktop.** `index.html`
+    loads Poppins from the CDN and the inline no-flash `<script>` sits *after* that link — a
+    classic script blocks the HTML parser until every preceding stylesheet settles, so
+    `DOMContentLoaded` waits it out too. Narrowing `waitUntil` from `load` to
+    `domcontentloaded` changed **nothing**: ~48 s *per test*, 16 min for the file. Aborting
+    `fonts.googleapis.com` / `fonts.gstatic.com` with `page.route` cut it to **2.8 min** and
+    made the suite hermetic. (The older e2e suites still pay ~30 s/test for the same reason.)
+  - **Three ways to misread the built CSS.** `indexOf('.hover\:bg-slate-100:hover')` finds
+    *our* rule, because that string is a substring of `.dark .hover\:bg-slate-100:hover`;
+    `\:` is an escaped colon **inside a class name**, so counting `:` toward specificity
+    inflates Tailwind's selector to (0,3,0) and makes the two look tied; and **the offsets
+    are not stable** — they moved ~29 bytes when the in-app changelog prose was reworded,
+    because Tailwind's content scanner reads every source file. The first two produced a
+    confidently wrong answer each.
+  - **A build run *before* the last edit proves nothing, and it cost a false alarm here.**
+    An unescaped apostrophe in the new `changelog.ts` string (`the dark theme's`) terminated
+    the single-quoted literal; Vite's parse error replaced the whole app with its error
+    overlay, so `account-menu` test 4 and the first `japanese-layout` test failed with
+    symptoms that read as unrelated flakiness. `tsc -b` would have caught it — the build had
+    simply already run. **Re-run the build after the final edit**, and when several e2e
+    suites fail at once with *different* symptoms, suspect one broken module in the graph
+    before suspecting the change under test.
+  - **`schemaContract.spec.ts` fails environmentally here, not from this change.** It reports
+    "no GraphQL schema reachable"; the process on `:4000` answers **403 through the corporate
+    proxy** and **404 direct**, so whatever is bound there is not the expected endpoint —
+    while the browser reaches the same backend fine (the e2e suites sign in). A CSS-only
+    change cannot affect GraphQL variable types.
+  - **The cached `japanese-layout` session is never refreshed, and it cost two red runs.**
+    `ensureSession()` returns early when `e2e/.auth/ja-admin.json` exists, so a dead JWT is
+    replayed forever and every signed-in test bounces back to the login screen ("login
+    screen not visible"). Delete `frontend/e2e/.auth/*.json` to force a re-sign-in.
+  - **The analytics screen's blind 1500 ms settle wait is a race, and its guard was
+    hardened.** Under serial-suite load the analytics data query can outlast the wait, so the
+    one-shot `main *` count caught the ~10-element loading placeholder and reported a false
+    "nothing rendered" — while the error-context snapshot, taken moments later, showed the
+    loaded dashboard, and the test passes in isolation. The one-shot count is now a bounded
+    `expect.poll` (15 s) that still fails on a genuinely blank screen. Pre-existing flake,
+    **not** a V5-19 regression: the hover fix is dark-only CSS and this test runs in light
+    mode, so it cannot affect element counts.
+- **Docs:** `TODO_V5.md` (row ✅ + a Done block), `PROJECT_STATUS.md`, this file;
+  `frontend/CHANGELOG.md` **2.0.0-dev.37** + the in-app `changelog.ts` entry (user-facing:
+  dark-mode hovers were white-on-white).
 
 ### 2026-12-10 — TODO_V5 #V5-14: header & account-menu overhaul ✅
 - **What:** the pilot UI's demo-era chrome is gone and account actions have a home.

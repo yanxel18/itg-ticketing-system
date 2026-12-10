@@ -50,7 +50,7 @@ _Created: 2026-12-09. This file is the authoritative v5 backlog. Track status he
 | V5-16 | Queue filter overhaul (dropdowns) | Enumerated filter fields (priority, category, environment, department, assignee, team…) become dropdowns fed by reference data; free text only where it belongs. | ⬜ Open |
 | V5-17 | Universal access-scoped search ⚠️ | One top search bar over everything (tickets, users, teams, permissions, macros, routing rules…); **server-side filtering of hits by the caller's effective permissions** — today's ES index leaks user/macro/audit docs to any `ticket.read` holder. Also a security fix, not just UX. | 🟡 Backend ✅ (2026-12-09) / frontend ⬜ |
 | V5-18 | SLA at-risk horizon → Settings | Move the inline KPI-bar threshold editor to Settings → General (admin-only), persisted server-side so every user shares one value. | ⬜ Open |
-| V5-19 | Dark-mode `hover:` utilities defeat the theme remap ⚠️ | Every `hover:bg-slate-*` control paints the **light** palette under `.dark` (near-white background under slate-200 text). Pre-existing and app-wide; found while building the V5-14 account menu. | ⬜ Open |
+| V5-19 | Dark-mode `hover:` utilities defeat the theme remap ⚠️ | Every `hover:bg-slate-*` control paints the **light** palette under `.dark` (near-white background under slate-200 text). Pre-existing and app-wide; found while building the V5-14 account menu. | ✅ Done (2026-12-10) |
 
 ## Task details
 
@@ -823,7 +823,7 @@ Settings); remove the inline editor.
 **Acceptance:** admin changes the horizon in Settings → all users' at-risk highlighting and
 counts update after refresh; the value survives server restart; non-admins cannot edit it.
 
-### V5-19 — Dark-mode `hover:` utilities defeat the theme remap ⚠️
+### V5-19 — Dark-mode `hover:` utilities defeat the theme remap ⚠️ ✅
 
 **Found 2026-12-10 while building V5-14.** Pre-existing and app-wide; the new account menu
 simply inherited it.
@@ -869,6 +869,134 @@ button paints a *dark* surface with readable text; verified in a real browser in
 themes; the built CSS shows the winning rule; `japanese-layout` e2e (which already runs
 both themes) still green.
 
+#### Done (2026-12-10)
+
+**The fix: scope the hover restatement to `.dark`.** The hover rules were lifted out of the
+unscoped remap block in `frontend/src/index.css` into their own block after the text remap,
+each selector prefixed with `.dark`:
+
+```css
+.dark .hover\:bg-slate-100:hover,
+.dark .hover\:bg-slate-200:hover { background-color: rgb(var(--c-sunken-strong)); }
+```
+
+`.dark .hover\:bg-slate-100:hover` is specificity **(0,3,0)** against Tailwind's
+`.hover\:bg-slate-100:hover` at **(0,2,0)**, so it wins **regardless of source order** — no
+`!important`, and no dependence on where Tailwind happens to emit the variant. The two
+alternatives considered were rejected: `!important` on the whole remap would also make every
+future override a fight, and moving the remap after Tailwind's last block re-breaks the
+moment Tailwind changes its emission order (which is what broke it the first time).
+
+**The defect was worse than filed.** The unscoped remap never worked in *either* theme:
+light-mode hovers were also Tailwind's raw values rather than the token values, they merely
+*looked* right because the two happen to coincide in light. Measured before the fix:
+
+| | idle `color` | hover `background` |
+|---|---|---|
+| light · sidebar nav | `rgb(71,85,105)` | `rgb(241,245,249)` (raw slate-100) |
+| dark · sidebar nav | `rgb(148,163,184)` | `rgb(241,245,249)` ❌ |
+| dark · account trigger | `rgb(241,245,249)` | `rgb(241,245,249)` ❌ **white on white** |
+
+After: dark hovers paint `rgb(51,65,85)` (`--c-sunken-strong`) and **light mode is
+byte-identical to the baseline** — the property that matters most, since a dark fix that
+regressed light would be worse than the bug.
+
+**Accent hovers are restated only where the *idle* state is remapped** (`hover:text-red-500`
+on a `text-slate-400` control, `hover:text-indigo-600`), so a hovered control cannot drop
+from a light idle colour to a dark accent.
+
+**Sweep of every `hover:` utility in `frontend/src`** (the scope bullet above). 36 usages
+across 15 files resolve to 13 distinct utilities; **11 are now remapped and 2 are
+deliberately not** (the e2e suite carries a dedicated case for 10 of the 11 —
+`hover:text-red-600` shares its rule with `hover:text-red-500`):
+
+| covered | where |
+|---|---|
+| `hover:bg-slate-50`, `hover:bg-slate-50/60`, `hover:bg-slate-100`, `hover:bg-slate-200` | sidebar nav + theme/language radios, queue rows, kanban/drawer/thread/modal icon buttons, settings + email tabs, analytics range pills, account menu, user rows |
+| `hover:border-slate-300` | queue filter pills, sidebar sub-items, `InlineEditableText` |
+| `hover:text-slate-600`, `hover:text-slate-700` | every icon button paired with a `text-slate-400`/`-500` idle, the conversation public/internal toggle |
+| `hover:bg-red-50`, `hover:text-red-500`, `hover:text-red-600` | destructive actions (delete user, delete subtask, archive reference row, sign out) |
+| `hover:text-indigo-600` | the subtask "add" action in the drawer |
+
+| deliberately not remapped | why |
+|---|---|
+| `hover:bg-indigo-700` (`SettingsView` ×2, `.btn-primary`) | the *idle* `bg-indigo-600` is not remapped either — white on saturated indigo reads correctly in both themes, and this task's own first measurement recorded it as "fine". Remapping only the hover would make a primary button *lighten* on hover in dark mode. |
+| `hover:shadow-md` (kanban card) | not a colour; unaffected by the token remap. |
+
+**Verified four ways.**
+1. **Built CSS, `dist/assets/index-ClW1nvGD.css` (35 388 bytes, 0 `@layer` markers).** The
+   decisive evidence is that our rule is *still emitted first* and wins anyway:
+
+   | rule | offset | |
+   |---|---|---|
+   | `.dark .hover\:bg-slate-100:hover,…` (ours) | 28 661 | **wins on specificity** |
+   | `.hover\:bg-slate-100:hover{--tw-bg-opacity:1;…}` (Tailwind) | 31 690 | loses despite coming later |
+
+   Same shape for `hover:text-indigo-600` (29 075 vs 32 052) and `hover:bg-red-50`
+   (28 938 vs 31 591). Three traps in measuring this:
+   - a plain `indexOf` for `.hover\:bg-slate-100:hover` finds *our* rule, because it is a
+     substring of `.dark .hover\:bg-slate-100:hover`;
+   - `\:` is an escaped colon **inside a class name**, so counting `:` toward specificity
+     inflates Tailwind's selector to (0,3,0) and makes the two look tied;
+   - **the offsets are not stable** — they shifted ~29 bytes when the in-app changelog prose
+     was reworded, because Tailwind's content scanner reads every source file and emits a
+     utility for anything that looks like a class name. The invariant to check is
+     *"ours precedes Tailwind's and still wins"*, not the exact numbers.
+2. **New e2e suite `frontend/e2e/dark-hover.spec.ts` — 20 tests, all passing** (10 utilities
+   × 2 themes). It drives the cascade with synthetic `<button>` elements rather than through
+   the app: the defect lives in the stylesheet, the pilot queue may legitimately be empty,
+   and a synthetic button keeps the assertion about CSS instead of about whichever record
+   happens to be loaded. No sign-in and no backend needed.
+3. **Teeth-checked.** With the `.dark ` prefix stripped (the pre-fix form), the dark
+   assertions fail with exactly the buggy values — `bg-slate-100` expected `rgb(51,65,85)`
+   got `rgb(241,245,249)`; `text-indigo-600` expected `rgb(165,180,252)` got `rgb(79,70,229)`
+   — while **both light-mode assertions still pass**, which is the independent proof that
+   light mode was never governed by these rules.
+4. **`tsc -b` + `vite build` clean; frontend unit suite 204/205** (the one failure is the
+   pre-existing environmental `schemaContract`, see below).
+
+**Traps recorded so they are not re-hit:**
+- **The Google Fonts `<link>` stalls the whole navigation on this desktop.** `index.html`
+  loads Poppins from the CDN and the inline no-flash `<script>` sits *after* that stylesheet
+  link — a classic script blocks the HTML parser until every preceding stylesheet settles,
+  so `DOMContentLoaded` waits out the stalled request too. Narrowing `waitUntil` from `load`
+  to `domcontentloaded` changed **nothing**; the suite ran at ~48 s *per test* (16 min for
+  the file). Aborting `fonts.googleapis.com` / `fonts.gstatic.com` with `page.route` cut it
+  to 2.8 min and made the suite hermetic. The webfont is irrelevant to a cascade assertion.
+- **The `schemaContract` failure is environmental, not a regression.** The spec reports "no
+  GraphQL schema reachable"; the process on `:4000` answers **403 through the corporate
+  proxy** and **404 direct**, so whatever is bound there is not the expected endpoint. A
+  CSS-only change cannot affect GraphQL variable types.
+- **A build run *before* the last edit proves nothing — and this one cost a false alarm.**
+  An unescaped apostrophe in the new in-app changelog string (`the dark theme's`) terminated
+  the single-quoted literal; Vite's parse error replaced the entire app with its error
+  overlay, so `account-menu` test 4 and the first `japanese-layout` test both failed with
+  symptoms that read as unrelated flakiness ("waiting for
+  `[data-account-menu] button`", "login screen not visible"). `tsc -b` would have caught it,
+  but the build had already run. **Re-run the build after the final edit, not before** — and
+  when several e2e suites fail at once with *different* symptoms, suspect one broken module
+  in the graph before suspecting the change under test.
+- **`japanese-layout`'s cached e2e session is never refreshed.** `ensureSession()` begins
+  with `if (existsSync(authFile)) return;`, so `e2e/.auth/ja-admin.json` is replayed forever.
+  After a backend restart or any token-policy change the cached JWT is dead and the app
+  bounces every signed-in test back to the login screen — the first such test fails with
+  "login screen not visible" (or a password field that should be gone but is still present).
+  The cache is gitignored; delete `frontend/e2e/.auth/*.json` and the next run re-signs in.
+  This cost two red `japanese-layout` runs before the real cause was read off the spec.
+- **The analytics screen's fixed settle wait is a race, and it was hardened.** The screen
+  loop waits a blind `waitForTimeout(1500)` and then reads `main *` once. The analytics
+  dashboard's data query can outlast that on a cold cache, so the one-shot count lands on
+  the ~10-element loading placeholder (`RangeBar` + the loading box in `AnalyticsView`) and
+  the "something rendered" guard reports a false "nothing rendered" — while the
+  error-context snapshot, captured a moment later, shows the fully loaded dashboard. It
+  passed in isolation and only failed under serial-suite load. The one-shot count is now a
+  bounded `expect.poll` (15 s), which still fails on a genuinely blank screen. This is a
+  pre-existing flake in the acceptance test, **not** a V5-19 regression: the hover fix is
+  dark-mode-only CSS and this test runs in light mode, so it cannot affect element counts.
+
+Changelog: frontend `2.0.0-dev.37` + in-app entry (user-facing — dark-mode hovers were
+white-on-white).
+
 ## Open decisions to settle with the user (before/while executing)
 
 1. ~~TLS~~ **Resolved (2026-12-09): Traefik terminates TLS on a local domain.** Remaining
@@ -896,6 +1024,8 @@ both themes) still green.
 7. **V5-5** accounts + **V5-6** SMTP (the "make it real" pair).
 8. **V5-14** header/account menu + **V5-15** role-aware controls (the "first login looks
    right" pair — do these before the group sees the app).
+   ✅ V5-14 done (2026-12-10); **V5-19** (dark-mode hovers, filed out of V5-14) done the
+   same day — it blocked nothing but made every dark hover unreadable.
 9. **V5-16** filter dropdowns + **V5-18** SLA horizon → Settings + **V5-17 (frontend half)**
    grouped results (pilot UX batch).
 10. **V5-7** localized validation errors + **V5-8** search-mode decision.

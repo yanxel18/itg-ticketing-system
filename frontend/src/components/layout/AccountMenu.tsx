@@ -15,7 +15,7 @@ const ROLE_LABEL_KEYS: Record<UserRole, string> = {
 
 // No hover background here: each item supplies its own, because two
 // `hover:bg-*` classes on one element resolve by stylesheet order rather than
-// by intent (see TODO_V5 #V5-19 for the related dark-mode problem).
+// by intent.
 const ITEM_CLASS =
   'flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500/40';
 

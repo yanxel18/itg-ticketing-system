@@ -55,13 +55,10 @@
 /* --- Neutral surface / border / text remap (theme-aware) -------------------
    Only the neutral slate scale is remapped; accent colors stay as-is.
 
-   These overrides beat Tailwind's utilities by *source order*, which holds
-   for the plain utilities (emitted before this block) but NOT for the
-   `:hover` variants further down: the production build emits those after this
-   file's own rules, so `hover:bg-slate-100` still paints the light palette
-   under `.dark`. Tailwind 3 unwraps its `@layer`s, so "unlayered beats
-   layered" is not what is doing the work here. Tracked as TODO_V5 #V5-19 —
-   do not treat these overrides as authoritative. */
+   The plain utilities below beat Tailwind's by *source order*: Tailwind emits
+   them before this file's own rules. That is the whole trick, and it is why
+   dark mode works without `dark:` variants in components — and why the same
+   trick does NOT extend to `:hover` (see the block after the text remap). */
 .bg-slate-50 { background-color: rgb(var(--c-page)); }
 .bg-slate-50\/60 { background-color: rgb(var(--c-page) / 0.6); }
 .bg-white { background-color: rgb(var(--c-card)); }
@@ -72,11 +69,6 @@
 .bg-slate-400 { background-color: rgb(var(--c-fainter)); }
 .bg-slate-900\/30 { background-color: rgb(2 6 23 / 0.3); }
 .bg-slate-900\/40 { background-color: rgb(2 6 23 / 0.45); }
-.hover\:bg-slate-50:hover,
-.hover\:bg-slate-50\/60:hover { background-color: rgb(var(--c-sunken)); }
-.hover\:bg-slate-100:hover { background-color: rgb(var(--c-sunken-strong)); }
-.hover\:bg-slate-200:hover { background-color: rgb(var(--c-sunken-strong)); }
-.hover\:border-slate-300:hover { border-color: rgb(var(--c-ghost)); }
 
 .border-slate-50 { border-color: rgb(var(--c-line-soft)); }
 .border-slate-100 { border-color: rgb(var(--c-line-soft)); }
@@ -90,6 +82,30 @@
 .text-slate-700 { color: rgb(var(--c-ink-3)); }
 .text-slate-800 { color: rgb(var(--c-ink-2)); }
 .text-slate-900 { color: rgb(var(--c-ink)); }
+
+/* --- Hover states (TODO_V5 #V5-19) -----------------------------------------
+   These CANNOT live in the block above. Tailwind emits its `:hover` utilities
+   *after* this file's own rules, so an unscoped restatement loses on source
+   order and every hover painted the light palette in dark mode — measured:
+   the account trigger hovered to rgb(241,245,249) on rgb(241,245,249) text.
+   The `.dark` prefix raises specificity above Tailwind's (0-3-0 vs 0-2-0) so
+   the winner no longer depends on order, and in light mode none of these
+   selectors match at all — which is the behaviour the unscoped version never
+   actually had, since Tailwind's raw values were winning there too.
+
+   Accent hovers are listed only where the *idle* state is remapped, so a
+   hovered control does not drop from a light idle colour to a dark accent. */
+.dark .hover\:bg-slate-50:hover,
+.dark .hover\:bg-slate-50\/60:hover { background-color: rgb(var(--c-sunken)); }
+.dark .hover\:bg-slate-100:hover,
+.dark .hover\:bg-slate-200:hover { background-color: rgb(var(--c-sunken-strong)); }
+.dark .hover\:border-slate-300:hover { border-color: rgb(var(--c-ghost)); }
+.dark .hover\:text-slate-600:hover,
+.dark .hover\:text-slate-700:hover { color: rgb(var(--c-ink-2)); }
+.dark .hover\:bg-red-50:hover { background-color: rgb(239 68 68 / 0.18); }
+.dark .hover\:text-red-500:hover,
+.dark .hover\:text-red-600:hover { color: #fca5a5; }
+.dark .hover\:text-indigo-600:hover { color: #a5b4fc; }
 
 /* --- Pastel accent tints (dark-mode legibility) ---------------------------
    The *-50/-100 pastel pills with dark text become translucent tint

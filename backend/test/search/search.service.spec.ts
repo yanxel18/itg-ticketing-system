@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { SearchService } from '../../src/search/search.service';
+import { SearchService, SEARCH_INDEX } from '../../src/search/search.service';
 import { SearchIndexerService } from '../../src/search/search-indexer.service';
 import { createPrismaMock } from '../helpers';
 
@@ -16,12 +16,17 @@ const esMock = {
   indices: {
     exists: vi.fn().mockResolvedValue(true),
     create: vi.fn().mockResolvedValue(undefined),
+    delete: vi.fn().mockResolvedValue(undefined),
   },
 };
 
+/** The `node` option the service last handed to the ES Client constructor. */
+let mockClientNode: string | undefined;
+
 vi.mock('@elastic/elasticsearch', () => ({
   Client: class {
-    constructor() {
+    constructor(opts: { node?: string }) {
+      mockClientNode = opts?.node;
       return esMock;
     }
   },
@@ -39,6 +44,15 @@ describe('SearchService (Elasticsearch integration)', () => {
     vi.clearAllMocks();
     esMock.ping.mockResolvedValue(true);
     esMock.indices.exists.mockResolvedValue(true);
+  });
+
+  it('falls back to the default node when ELASTICSEARCH_NODE is empty', async () => {
+    // An empty value reaches the process via an injected root .env (and
+    // compose's ${ELASTICSEARCH_NODE:-}); "" must not become the client URL.
+    mockClientNode = undefined;
+    const svc = makeService({ ELASTICSEARCH_NODE: '' });
+    await svc.onModuleInit();
+    expect(mockClientNode).toBe('http://localhost:9200');
   });
 
   it('is disabled entirely when ELASTICSEARCH_ENABLED=false', async () => {
@@ -154,6 +168,32 @@ describe('SearchService (Elasticsearch integration)', () => {
     expect(count).toBe(2);
     expect(esMock.bulk).toHaveBeenCalledWith(
       expect.objectContaining({ refresh: true, operations: expect.any(Array) }),
+    );
+  });
+
+  it('reindexAll drops the index first so stale docs cannot survive', async () => {
+    // A bulk upsert only writes what the loaders produced; without the drop,
+    // docs for entities deleted since the last rebuild (users have no
+    // unindex hook) would outlive the rows they point at.
+    const svc = makeService({});
+    await svc.onModuleInit();
+    await svc.reindexAll([
+      async () => [{ id: 't1', type: 'ticket' as const, title: 'a', body: '', tags: [], ref: '', createdAt: '' }],
+    ]);
+    expect(esMock.indices.delete).toHaveBeenCalledWith({ index: SEARCH_INDEX });
+    expect(esMock.indices.delete.mock.invocationCallOrder[0]).toBeLessThan(
+      esMock.bulk.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('reindexAll skips the drop and (re)creates the index when it does not exist', async () => {
+    esMock.indices.exists.mockResolvedValue(false);
+    const svc = makeService({});
+    await svc.onModuleInit();
+    await svc.reindexAll([]);
+    expect(esMock.indices.delete).not.toHaveBeenCalled();
+    expect(esMock.indices.create).toHaveBeenCalledWith(
+      expect.objectContaining({ index: SEARCH_INDEX }),
     );
   });
 });

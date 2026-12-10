@@ -227,6 +227,20 @@ export interface AnalyticsSummary {
 
 export type ViewKey = 'all' | 'my_queue' | 'sla_risk' | 'kanban' | 'analytics' | 'users' | 'profile' | 'admin' | 'email' | 'settings' | 'changelog';
 
+/**
+ * Settings sub-pages. Lives in the store (not local component state) since
+ * V5-17: search results deep-link into specific sub-pages (macros, routing,
+ * reference data), so the selection outlives a view switch.
+ */
+export type SettingsSubPage =
+  | 'general'
+  | 'users'
+  | 'permissions'
+  | 'reference'
+  | 'routing'
+  | 'macros'
+  | 'email';
+
 export interface Toast {
   id: string;
   message: string;

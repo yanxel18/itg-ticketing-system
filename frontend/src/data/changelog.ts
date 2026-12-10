@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.41',
+    date: '2026-12-10',
+    title: 'One search box, results grouped by what you can see',
+    items: [
+      { type: 'added', text: 'The search box at the top now shows a results panel as you type, with matches grouped by type: Tickets, People, Teams, and (for accounts that manage them) macros, routing rules and reference data. Each group only appears if your account is allowed to see it — the server decides what you may access, so a person without user-management rights simply never sees people or activity results.' },
+      { type: 'added', text: 'Opening a result takes you straight there: a ticket opens its detail panel, a person opens their user row highlighted, a team opens the ticket queue filtered to that team, and an administrative entry opens the matching settings page. Arrow keys move through the list, Enter opens, Escape closes.' },
+      { type: 'changed', text: "When the full-text search engine is unreachable, the panel stays out of the way and the queue's own filtering takes over — searching degrades instead of showing errors or claiming nothing matched." },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.40',
     date: '2026-12-10',
     title: 'The SLA at-risk horizon is one number for the whole team',

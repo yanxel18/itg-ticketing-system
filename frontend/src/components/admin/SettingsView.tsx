@@ -14,19 +14,11 @@ import { useTicketStore } from '../../store/useTicketStore';
 import { hasPermission } from '../../store/permissions';
 import { useTranslation } from 'react-i18next';
 import type { GqlReferenceValue, ReferenceKind } from '../../api/mappers';
+import type { SettingsSubPage } from '../../types/ticketing';
 import { APP_TITLE, APP_SUBTITLE, API_URL } from '../../config/env';
 import EmailNotificationsView from './EmailNotificationsView';
 
-type SubPage =
-  | 'general'
-  | 'users'
-  | 'permissions'
-  | 'reference'
-  | 'routing'
-  | 'macros'
-  | 'email';
-
-const SUB_PAGES: { key: SubPage; labelKey: string; icon: typeof Info }[] = [
+const SUB_PAGES: { key: SettingsSubPage; labelKey: string; icon: typeof Info }[] = [
   { key: 'general', labelKey: 'settings.general', icon: Info },
   { key: 'users', labelKey: 'settings.usersRoles', icon: Users },
   { key: 'permissions', labelKey: 'settings.permissions', icon: ShieldCheck },
@@ -37,7 +29,10 @@ const SUB_PAGES: { key: SubPage; labelKey: string; icon: typeof Info }[] = [
 ];
 
 export default function SettingsView() {
-  const [sub, setSub] = useState<SubPage>('general');
+  // The active sub-page lives in the store (V5-17) so global search results
+  // can deep-link into it (macros / routing / reference data).
+  const sub = useTicketStore((s) => s.settingsSubPage);
+  const setSub = useTicketStore((s) => s.setSettingsSubPage);
   const currentUser = useTicketStore((s) => s.currentUser);
   const isAdmin = currentUser.role === 'admin';
   const { t } = useTranslation();

@@ -217,9 +217,32 @@ one query, `"Ops"`, returned doc types `audit,routing,team,ticket,user` as admin
 and `team,ticket` as a temporary REQUESTER — zero user hits; reindex reported 29
 docs across all seven types. Verified the 8.15.x bundled client works against a
 9.x server. BE 308/308, `tsc --noEmit` clean; search-module coverage 91.25%
-(`search-permissions.ts` 100% on every metric). The **frontend half stays open**
-(grouped-results UI) — the queue already filters hits by `type === 'ticket'`, so
-this needed no UI change. Changelogs BE 2.0.0-dev.27 / FE 2.0.0-dev.34 + in-app.
+(`search-permissions.ts` 100% on every metric). Changelogs BE 2.0.0-dev.27 / FE 2.0.0-dev.34 + in-app.
+
+**🔍 v5 #V5-17 — Universal search, grouped results UI (frontend half): DONE (2026-12-10).**
+The header search box became the application's single search surface: a grouped
+results panel (Tickets / People / Teams / Macros / Routing rules / Reference
+data / Activity) where **empty groups never render** and a row-scoping layer
+intersects ticket/audit hits with the tickets the caller can actually open (the
+ES allow-list is type-scoped, not row-scoped). Combobox/listbox semantics —
+input keeps focus, arrows move, Enter opens, Escape closes, outside click
+dismisses — and every result kind navigates: ticket → detail drawer, activity →
+its ticket, person → User Management with the row highlighted, team → queue
+filtered to that team, admin entries → the matching Settings sub-page. EN + JA
+throughout. **Two backend fixes landed with it:** (1) `search` now throws
+`ServiceUnavailableException` when ES is unreachable — an empty list is also the
+honest "no matches" answer and the two must not be conflated (frontend: panel
+stays closed, queue DB filtering takes over); (2) a live probe found **phantom
+docs** — accounts deleted days earlier still returned search hits, because
+`reindexAll` is a bulk upsert and un-index hooks exist for tickets only; the
+rebuild now drops the index first (probe: create → reindex → findable → delete
+→ reindex → 0 hits, old phantoms 0). Also fixed: an empty `ELASTICSEARCH_NODE`
+(compose `${VAR:-}` interpolation) silently disabled ES via an invalid client
+URL. Verified: BE **332/332**, FE 240/241 (one pre-existing parallel-load
+flake, passes alone), new `e2e/search-results.spec.ts` **6/6** in a real
+browser (grouping, keyboard, requester scoping, team/user navigation, English
+locale). Changelogs BE 2.0.0-dev.32 / FE 2.0.0-dev.41 + in-app; docs
+`ui/ticket-queue`, `data/search-index`, `ui/overview` + site changelog 1.0.3.
 
 **👥 v5 #V5-5 — Pilot onboarding & accounts: DONE, PROVISIONING IS THE OWNER'S (2026-12-09).**
 The provisioning flow and the user guide are written: `docs/operations/pilot-onboarding.md`

@@ -6,6 +6,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.32] - 2026-12-10
+
+### Changed
+- **`search` distinguishes "unavailable" from "no matches"** (TODO_V5
+  #V5-17, frontend half). When Elasticsearch is enabled but unreachable, the
+  resolver now throws `ServiceUnavailableException` instead of returning `[]`
+  — an empty list is also the honest answer for "nothing matched", and the
+  two must not be conflated. Clients treat the error as "fall back to
+  database `contains` filtering"; the message is an internal degraded-state
+  signal and no UI renders it. A caller whose permission allow-list unlocks
+  no doc type still gets `[]` without probing Elasticsearch.
+
+### Fixed
+- **An empty `ELASTICSEARCH_NODE` no longer disables search silently.**
+  Docker Compose interpolates `${ELASTICSEARCH_NODE:-}` to `""` when the
+  variable is absent, and `""` reached the ES Client constructor as an
+  invalid URL. The value is now trimmed and an empty string counts as unset,
+  so the documented default (`http://localhost:9200`) applies.
+- **`reindexAll` drops the index before rebuilding** (TODO_V5 #V5-17
+  follow-up, found by live probe). A bulk upsert only writes the documents
+  its loaders produced, and per-delete un-index hooks exist for tickets
+  alone — a user, macro, routing rule or reference value deleted since the
+  last rebuild kept its document forever, and the new grouped results panel
+  would have offered hits pointing at nothing. The rebuild is now truly
+  full; the drop-and-recreate window lasts seconds and is admin-triggered
+  only.
+
 ## [2.0.0-dev.31] - 2026-12-10
 
 ### Added

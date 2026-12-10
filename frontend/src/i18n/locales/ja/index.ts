@@ -25,6 +25,7 @@ import conversation from './conversation';
 import ticket from './ticket';
 import createTicket from './createTicket';
 import apiErrors from './apiErrors';
+import search from './search';
 
 const bundle = {
   common,
@@ -48,6 +49,7 @@ const bundle = {
   ticket,
   createTicket,
   apiErrors,
+  search,
 } as const;
 
 /**

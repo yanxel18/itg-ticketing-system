@@ -11,6 +11,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { useTicketStore } from '../../store/useTicketStore';
+import { hasPermission } from '../../store/permissions';
 import { useTranslation } from 'react-i18next';
 import type { GqlReferenceValue, ReferenceKind } from '../../api/mappers';
 import { APP_TITLE, APP_SUBTITLE, API_URL } from '../../config/env';
@@ -113,8 +114,72 @@ function GeneralSubPage() {
           <li>{t('settings.managePermissions')} <strong>Permissions</strong> {t('settings.managePermissionsDetail')}</li>
         </ul>
       </Card>
+      <SlaHorizonCard />
       <SearchIndexCard />
     </div>
+  );
+}
+
+/**
+ * Admin-only SLA at-risk horizon control (V5-18). The value is org-wide
+ * policy stored server-side, so every session's highlighting and counts move
+ * together; the KPI bar only displays it.
+ */
+function SlaHorizonCard() {
+  const { t } = useTranslation();
+  const slaThreshold = useTicketStore((s) => s.slaAtRiskThresholdMinutes);
+  const permissions = useTicketStore((s) => s.currentUser.permissions);
+  const saveSlaHorizon = useTicketStore((s) => s.saveSlaHorizon);
+  const [draft, setDraft] = useState(String(slaThreshold));
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setDraft(String(slaThreshold));
+  }, [slaThreshold]);
+  if (!hasPermission(permissions, 'system.settingsManage')) return null;
+  const parsed = Number(draft);
+  const dirty = draft.trim() !== '' && Number.isFinite(parsed) && parsed !== slaThreshold;
+  return (
+    <Card
+      title={t('settings.slaHorizonTitle')}
+      description={t('settings.slaHorizonDesc')}
+    >
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="sla-horizon" className="text-xs font-medium text-slate-600">
+            {t('settings.slaHorizonLabel')}
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="sla-horizon"
+              type="number"
+              min={0}
+              max={10080}
+              step={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className="input-base w-28 font-mono tabular-nums"
+            />
+            <span className="text-xs text-slate-500">{t('common.minutes')}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={busy || !dirty}
+          onClick={() => {
+            setBusy(true);
+            void saveSlaHorizon(Number(draft))
+              .catch(() => undefined)
+              .finally(() => setBusy(false));
+          }}
+          className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-40"
+        >
+          {busy ? t('common.loading') : t('settings.slaHorizonSave')}
+        </button>
+      </div>
+      <p className="mt-2 text-[11px] leading-snug text-slate-400">
+        {t('settings.slaHorizonHint')}
+      </p>
+    </Card>
   );
 }
 

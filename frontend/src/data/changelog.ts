@@ -17,6 +17,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.40',
+    date: '2026-12-10',
+    title: 'The SLA at-risk horizon is one number for the whole team',
+    items: [
+      { type: 'changed', text: 'The at-risk minutes shown on the ticket queue are no longer a control you change in your own browser: the value is stored on the server and shared by every session, so the queue, the kanban board and the KPI bar always agree. The KPI card now shows it read-only, with a link that takes administrators to the editor.' },
+      { type: 'changed', text: 'Administrators change the horizon under Settings → General. The card is only visible to accounts with the new system settings permission, and the saved value applies to everyone immediately — no reload needed on your side.' },
+      { type: 'changed', text: 'Without a signed-in session (demo mode) the horizon still works locally, with the same sanity limits as before.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.39',
     date: '2026-12-10',
     title: 'The queue filters are dropdowns now',

@@ -31,6 +31,7 @@ export function createPrismaMock() {
     emailMessage: model(),
     rolePermission: model(),
     referenceValue: model(),
+    systemSettings: model(),
     // Raw-SQL entry points used by DB-side aggregation (analytics V3-7).
     $queryRaw: vi.fn().mockResolvedValue([]),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),

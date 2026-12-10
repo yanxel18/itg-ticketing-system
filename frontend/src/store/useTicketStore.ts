@@ -113,7 +113,10 @@ interface TicketState {
   bulkApplyTag: (tag: string) => void;
   bulkAddNote: (note: string) => void;
 
-  setSlaThreshold: (minutes: number) => void;
+  /** Loads the org-wide SLA horizon from the API (bootstrap, every session). */
+  refreshSystemSettings: () => Promise<void>;
+  /** Persists the org-wide SLA horizon (admin-only server-side). */
+  saveSlaHorizon: (minutes: number) => Promise<void>;
   tickSla: () => void;
 
   createTicket: (input: {
@@ -479,10 +482,36 @@ export const useTicketStore = create<TicketState>()(
       });
     },
 
-    setSlaThreshold: (minutes) =>
+    refreshSystemSettings: async () => {
+      try {
+        const settings = await api.apiFetchSystemSettings();
+        set((s) => {
+          s.slaAtRiskThresholdMinutes = settings.slaAtRiskThresholdMinutes;
+        });
+      } catch {
+        // The horizon is policy chrome: a failed fetch keeps the current
+        // value instead of breaking bootstrap for everyone.
+      }
+    },
+    saveSlaHorizon: async (minutes) => {
+      if (get().apiConnected()) {
+        try {
+          const settings = await api.apiUpdateSystemSettings(minutes);
+          set((s) => {
+            s.slaAtRiskThresholdMinutes = settings.slaAtRiskThresholdMinutes;
+          });
+          get().pushToast(i18n.t('store.slaHorizonSaved'), 'success');
+        } catch (err) {
+          apiFail(get, 'Save SLA horizon')(err);
+        }
+        return;
+      }
+      // Offline demo mode: keep the old sanitization so the KPI bar and the
+      // breach-risk view stay usable without a session.
       set((s) => {
         s.slaAtRiskThresholdMinutes = Number.isFinite(minutes) ? Math.max(0, Math.round(minutes)) : 30;
-      }),
+      });
+    },
     tickSla: () =>
       set((s) => {
         s.tickets.forEach((t) => {
@@ -1176,6 +1205,7 @@ export const useTicketStore = create<TicketState>()(
             : Promise.resolve(),
           get().refreshAgents(),
           get().refreshReferenceValues().catch(() => undefined),
+          get().refreshSystemSettings(),
         ]);
       } catch (err) {
         get().pushToast(
@@ -1233,6 +1263,10 @@ export const useTicketStore = create<TicketState>()(
         s.createModalOpen = false;
         s.bulkSelection = [];
         s.activeView = 'all';
+        // The horizon is server policy: bootstrap re-fetches it on the next
+        // sign-in, so fall back to the default rather than keeping the
+        // previous session's value in the signed-out demo state.
+        s.slaAtRiskThresholdMinutes = 30;
       });
       get().pushToast(i18n.t('store.signedOut'), 'info');
     },

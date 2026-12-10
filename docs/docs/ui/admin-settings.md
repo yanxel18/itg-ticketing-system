@@ -23,12 +23,20 @@ permission management.
 
 | Tab | Purpose | Permission |
 |---|---|---|
-| General | System information | — |
+| General | System information and the org-wide SLA at-risk horizon | — |
 | Users & roles | User accounts and role assignment | `user.manage` |
 | Permissions | Grant and revoke permissions | `permission.manage` |
 | Reference data | Dropdown values used across the app | `reference.manage` |
 | Routing | Automatic assignment rules | `routing.manage` |
 | Macros | Reusable action bundles | `macro.manage` |
+
+## Org-wide policy on the General tab
+
+The General tab carries the **SLA at-risk horizon**: the number of minutes of
+remaining SLA below which a ticket is highlighted as at risk in the queue,
+kanban and KPI bar. The value is stored on the server and shared by every
+session; only administrators can change it, and the queue's KPI bar shows the
+current value read-only.
 
 ## Macros
 

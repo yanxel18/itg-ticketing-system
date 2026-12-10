@@ -868,3 +868,54 @@ describe('analytics dashboard (v2 #15b)', () => {
     expect(useTicketStore.getState().analytics?.total).toBe(90);
   });
 });
+
+describe('system settings (V5-18)', () => {
+  it('saveSlaHorizon persists via the API, updates state and toasts', async () => {
+    await setConnected(true);
+    vi.mocked(api.apiUpdateSystemSettings).mockResolvedValue({ slaAtRiskThresholdMinutes: 45 });
+    useTicketStore.setState({ toasts: [] });
+    await useTicketStore.getState().saveSlaHorizon(45);
+    expect(api.apiUpdateSystemSettings).toHaveBeenCalledWith(45);
+    expect(useTicketStore.getState().slaAtRiskThresholdMinutes).toBe(45);
+    expect(useTicketStore.getState().toasts.map((t) => t.message)).toContain(
+      'SLA at-risk horizon saved',
+    );
+  });
+
+  it('saveSlaHorizon surfaces API errors as error toasts', async () => {
+    await setConnected(true);
+    useTicketStore.setState({ toasts: [] });
+    vi.mocked(api.apiUpdateSystemSettings).mockRejectedValue(new Error('forbidden'));
+    await useTicketStore.getState().saveSlaHorizon(45);
+    expect(useTicketStore.getState().toasts.map((t) => t.message)).toContain(
+      'Save SLA horizon failed: forbidden',
+    );
+  });
+
+  it('saveSlaHorizon does not call the API when disconnected', async () => {
+    await setConnected(false);
+    await useTicketStore.getState().saveSlaHorizon(60);
+    expect(api.apiUpdateSystemSettings).not.toHaveBeenCalled();
+    expect(useTicketStore.getState().slaAtRiskThresholdMinutes).toBe(60);
+  });
+
+  it('refreshSystemSettings adopts the server value', async () => {
+    vi.mocked(api.apiFetchSystemSettings).mockResolvedValue({ slaAtRiskThresholdMinutes: 15 });
+    await useTicketStore.getState().refreshSystemSettings();
+    expect(useTicketStore.getState().slaAtRiskThresholdMinutes).toBe(15);
+  });
+
+  it('refreshSystemSettings keeps the current value when the fetch fails', async () => {
+    useTicketStore.setState({ slaAtRiskThresholdMinutes: 20, toasts: [] });
+    vi.mocked(api.apiFetchSystemSettings).mockRejectedValue(new Error('down'));
+    await useTicketStore.getState().refreshSystemSettings();
+    expect(useTicketStore.getState().slaAtRiskThresholdMinutes).toBe(20);
+    expect(useTicketStore.getState().toasts).toHaveLength(0);
+  });
+
+  it('logout resets the horizon to the default', async () => {
+    useTicketStore.setState({ slaAtRiskThresholdMinutes: 45 });
+    useTicketStore.getState().logout();
+    expect(useTicketStore.getState().slaAtRiskThresholdMinutes).toBe(30);
+  });
+});

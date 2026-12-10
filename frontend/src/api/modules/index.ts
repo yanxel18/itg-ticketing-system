@@ -21,3 +21,4 @@ export * from './permissions';
 export * from './analytics';
 export * from './reference';
 export * from './search';
+export * from './settings';

@@ -95,12 +95,12 @@ describe('UI state actions', () => {
     expect(useTicketStore.getState().bulkSelection).toEqual([]);
   });
 
-  it('sets SLA threshold with sanitization', () => {
-    useTicketStore.getState().setSlaThreshold(45.7);
+  it('saves the SLA horizon offline with sanitization', async () => {
+    await useTicketStore.getState().saveSlaHorizon(45.7);
     expect(useTicketStore.getState().slaAtRiskThresholdMinutes).toBe(46);
-    useTicketStore.getState().setSlaThreshold(-5);
+    await useTicketStore.getState().saveSlaHorizon(-5);
     expect(useTicketStore.getState().slaAtRiskThresholdMinutes).toBe(0);
-    useTicketStore.getState().setSlaThreshold(NaN);
+    await useTicketStore.getState().saveSlaHorizon(NaN);
     expect(useTicketStore.getState().slaAtRiskThresholdMinutes).toBe(30);
   });
 });
@@ -378,9 +378,9 @@ describe('selectFilteredTickets', () => {
     expect(result.every((t) => t.assigneeId === me)).toBe(true);
   });
 
-  it('filters sla_risk by threshold', () => {
+  it('filters sla_risk by threshold', async () => {
     useTicketStore.getState().setActiveView('sla_risk');
-    useTicketStore.getState().setSlaThreshold(0);
+    await useTicketStore.getState().saveSlaHorizon(0);
     const result = selectFilteredTickets(useTicketStore.getState());
     expect(
       result.every(

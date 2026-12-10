@@ -41,6 +41,7 @@ export type ApiErrorCode =
   | 'RATE_LIMITED'
   | 'RATE_LIMITED_REQUESTS'
   | 'SMTP_ENC_KEY_REQUIRED'
+  | 'SLA_HORIZON_INVALID'
   | 'GENERIC_ERROR';
 
 export type ApiLocale = 'en' | 'ja';
@@ -100,6 +101,10 @@ export const API_ERROR_MESSAGES: Record<ApiErrorCode, CatalogEntry> = {
     ja: 'リクエストが多すぎます。{seconds}秒後に再試行してください。',
   },
   SMTP_ENC_KEY_REQUIRED: { en: 'SMTP_ENC_KEY must be set before storing an SMTP password in production', ja: '本番環境でSMTPパスワードを保存する前にSMTP_ENC_KEYを設定してください' },
+  SLA_HORIZON_INVALID: {
+    en: 'SLA at-risk horizon must be a whole number of minutes between 0 and 10080',
+    ja: 'SLAリスクhorizonは0〜10080の整数分である必要があります',
+  },
   GENERIC_ERROR: { en: 'Request failed', ja: 'リクエストが失敗しました' },
 };
 

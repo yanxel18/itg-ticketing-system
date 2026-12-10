@@ -74,6 +74,7 @@ below their role baseline, change their role.
 | Analytics read | `analytics.read` | View the dashboard |
 | Reference read | `reference.read` | View reference data |
 | Reference manage | `reference.manage` | Manage reference data |
+| System settings | `system.settingsManage` | Change org-wide policy (SLA at-risk horizon) |
 
 ## Role baselines
 

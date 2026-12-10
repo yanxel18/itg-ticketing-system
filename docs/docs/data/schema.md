@@ -26,9 +26,11 @@ erDiagram
 
 ## Tables
 
-The `0_init` migration creates **all 14 tables, 9 PostgreSQL enums and 18
-non-primary indexes**. Verified by applying the baseline into an empty database
-and counting the objects PostgreSQL reported back. The four models without an
+The `0_init` migration creates **14 tables, 9 PostgreSQL enums and 18
+non-primary indexes**; a later migration (`20261210025201_system_settings`) adds
+the singleton policy table, bringing the schema to **15 tables**. The baseline
+count was verified by applying `0_init` into an empty database and counting the
+objects PostgreSQL reported back. The four models without an
 explicit `@@map` still get a table — Prisma derives the name from the model.
 
 | Model | Table | Purpose |
@@ -45,6 +47,7 @@ explicit `@@map` still get a table — Prisma derives the name from the model.
 | `ReferenceValue` | `reference_values` | Dropdown and reference data |
 | `RoutingRule` | `routing_rules` | Automatic assignment |
 | `SmtpSettings` | `smtp_settings` | Singleton mail configuration |
+| `SystemSettings` | `system_settings` | Singleton org-wide policy (SLA at-risk horizon) |
 | `EmailTemplate` | `email_templates` | Editable notification templates |
 | `EmailMessage` | `email_messages` | Outbox |
 

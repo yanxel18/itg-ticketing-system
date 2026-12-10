@@ -20,6 +20,7 @@ const bundle = {
   refRestoreFailed: 'Restore reference value failed: {{error}}',
   searchReindexed: 'Search index rebuilt ({{count}} documents)',
   searchReindexFailed: 'Search reindex failed: {{error}}',
+  slaHorizonSaved: 'SLA at-risk horizon saved',
 };
 
 export default bundle;

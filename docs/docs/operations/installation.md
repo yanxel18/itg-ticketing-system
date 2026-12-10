@@ -77,7 +77,7 @@ The schema is managed by the `prisma/migrations/` baseline (`0_init`, created
 
 ```bash
 cd ../backend
-npx prisma migrate deploy   # creates all 14 tables + the _prisma_migrations bookkeeping
+npx prisma migrate deploy   # creates all 15 tables + the _prisma_migrations bookkeeping
 npm run prisma:seed         # seed profile per SEED_DEMO_DATA — see below
 ```
 

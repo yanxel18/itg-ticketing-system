@@ -20,6 +20,7 @@ const bundle = {
   refRestoreFailed: '参照値の復元に失敗しました: {{error}}',
   searchReindexed: '検索インデックスを再構築しました（{{count}}件）',
   searchReindexFailed: '検索インデックスの再構築に失敗しました: {{error}}',
+  slaHorizonSaved: 'SLAリスクしきい値を保存しました',
 };
 
 export default bundle;

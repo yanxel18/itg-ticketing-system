@@ -6,6 +6,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.31] - 2026-12-10
+
+### Added
+- **Org-wide SLA at-risk horizon as server-persisted policy** (TODO_V5
+  #V5-18). New `SystemSettings` singleton (`system_settings`, migration
+  `20261210025201_system_settings`) behind a new `settings` module: the
+  `systemSettings` query is open to any signed-in session (the KPI bar and
+  the queue's at-risk highlighting need the value), while
+  `updateSystemSettings` requires the new `system.settingsManage`
+  permission (ADMIN baseline, seeded). The horizon is validated with zod —
+  an integer between 0 and 10080 minutes, rejected with the localized
+  `SLA_HORIZON_INVALID` message — and replaces the old per-browser inline
+  control that let every session diverge from every other.
+
 ## [2.0.0-dev.30] - 2026-12-10
 
 ### Added

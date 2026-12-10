@@ -6,6 +6,53 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.33] - 2026-12-10
+
+### Added
+- **Real-time backbone: GraphQL subscriptions over WebSocket** (TODO_V6
+  #V6-1). The Apollo driver now also serves a `graphql-ws` server on the
+  GraphQL path (subprotocol `graphql-transport-ws`), so subscriptions ride
+  the existing endpoint — no second port, and the subpath/Traefik routing
+  needs no change. New `src/realtime/` module:
+  - `EventBus` — abstract publish/subscribe contract used as the DI token;
+    the in-process implementation is deliberately trivial (the pilot runs a
+    single `api` container) and sits behind the interface so a Redis pub/sub
+    adapter can replace it at multi-instance scale (#V6-6) without touching
+    a publisher or subscriber.
+  - Event catalog — `ticket.created/updated/status_changed/assigned/deleted`,
+    `comment.added/edited/deleted`, `subtask.changed`, `tags.changed`.
+    Emitted fire-and-forget from `TicketsService`: a bus failure never fails
+    the write that triggered it (same rule as ES indexing).
+    `macro.applied` is intentionally absent — macros are CRUD-only here, so
+    applying one flows through the update/comment events.
+  - `ticketEvents` subscription — requires `ticket.read` via the standard
+    guards, and filters every event through a pure visibility function:
+    `ticket.assign` holders see all ticket events; everyone else only events
+    for tickets they filed **or** are assigned to (the V5-15 row scope);
+    internal-comment events are withheld from callers without
+    `comment.readInternal`. Permissions are resolved from the caller's
+    effective grants at subscribe time, so a grant change takes effect on
+    the next event. Payload is minimal (`type`, `ticketId`, `ticketNumber`) —
+    clients refetch rather than trust deltas.
+  - WS handshake authentication — `onConnect` verifies the session JWT from
+    `connectionParams.authorization` (bare token or `Bearer ` prefix); an
+    unauthenticated or invalid socket is closed with **4403** before it is
+    acknowledged. The same JWT also feeds a shared GraphQL `context` factory
+    that re-exposes the WS connection's token in the shape the global
+    `JwtAuthGuard`/`PermissionsGuard` already read, so subscription operations
+    pass the existing auth stack unchanged.
+- Tests: `src/realtime/` is covered at 100% statements/functions/lines
+  (98% branches); a real-socket e2e suite
+  (`test/realtime/ticket-events.e2e.spec.ts`, 5 tests) pins handshake
+  rejection, ack, requester isolation (own tickets only, internal notes
+  withheld) and agent visibility; `TicketsService` gained event-emission
+  tests including the bus-failure isolation rule.
+
+### Changed
+- `GraphQLModule` context factory is now transport-aware
+  (`buildGraphqlContext`): one factory serves both the HTTP and WebSocket
+  paths by branching on the first argument. Behaviour for HTTP is unchanged.
+
 ## [2.0.0-dev.32] - 2026-12-10
 
 ### Changed

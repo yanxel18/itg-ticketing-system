@@ -6,6 +6,60 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ## [Unreleased]
 
+## [2.0.0-dev.35] - 2026-12-11
+
+### Added
+- **Presence — who is online** (TODO_V6 #V6-4). New `src/presence/` module:
+  - `PresenceRegistry` — a pure in-process map (connection → user + lastSeen,
+    user → connection ids) that **reference-counts**: a user is online while
+    they hold at least one connection, so two tabs produce one transition per
+    direction and never a duplicate. Deliberately free of bus/database/
+    timers and every method takes an injectable `now` — it is the Redis swap
+    seam for multi-instance deployments (V6-6).
+  - `PresenceService` — turns registry transitions into `presence.online` /
+    `presence.offline` events on the existing `EventBus` (new `presence`
+    scope shape `PresenceEvent { type, userId, at }` in `ScopeEventMap`);
+    publishes are best-effort (a bus failure is logged, never propagates into
+    the handshake). Runs a stale-entry sweep every 30 s over a 45 s window
+    (`STALE_AFTER_MS`) as a backstop for missed closes — a healthy connection
+    cannot go that long without answering the 12 s protocol-level keep-alive
+    ping; the timer is `unref`'d so it never holds the process open.
+  - `presence.ws-hooks.ts` — `createPresenceWsHooks(service)` returns
+    `onAuthorized` / `onDisconnected`: the connection id is generated once
+    and stashed on `ctx.extra` (graphql-ws hands the *same* context object to
+    both hooks), the connection registers after JWT verification, releases on
+    disconnect, and a `pong` listener on the raw socket refreshes liveness.
+  - GraphQL surface: **`usersOnline`** query (`[ID!]`, the sorted current
+    set — the client's initial snapshot) and **`presenceEvents`**
+    subscription (`GqlPresenceEvent { userId, online, at }` — one event per
+    user-level transition). No `@RequirePermissions` anywhere: presence is
+    visible to **every signed-in session** (the documented privacy decision,
+    same reasoning as `systemSettings` / the notification inbox); the global
+    JWT guard is the gate and an unauthenticated socket is closed 4403
+    before the ack, so nothing leaks.
+- `ws-auth.ts`: `createWsOnConnect` accepts an optional `onAuthorized` hook
+  (runs after successful verification with the context + `sub`; a throwing
+  hook is logged and the connection still accepted — a presence failure must
+  never lock anyone out); new `createWsOnDisconnect`; shared `WsHookContext`
+  type documenting why `extra` is typed loosely.
+- `app.module.ts`: the GraphQL `forRootAsync` factory now imports
+  `PresenceModule` and injects `PresenceService` — a non-global provider is
+  **not** visible in a dynamic module's factory DI context (only `global:
+  true` providers resolve there); the subscription config wires both hooks.
+
+### Changed
+- No database change (presence is ephemeral state; the registry is the only
+  storage). No new permission keys.
+
+### Tests
+- New `test/presence/` — 45 tests: registry (15 — ref-counting, sweep with a
+  controlled clock, no-op paths), service (9 — transitions, publish-failure
+  isolation, sweep announcements), ws-hooks (9 — id stashing, idempotency,
+  unknown-id disconnect, pong refresh), resolver (7 — query/subscription
+  shapes, transition mapping) and a real-socket e2e (5 — 4403 unauth with no
+  ack and no leak, ack + delivery, abrupt dead-tab release). `ws-auth.spec`
+  and `event-bus.spec` extended for the new hook/scope shapes.
+
 ## [2.0.0-dev.34] - 2026-12-10
 
 ### Added

@@ -113,6 +113,7 @@ export default function TicketDetailDrawer() {
   const ticket = useTicketStore((s) => s.tickets.find((t) => t.id === s.selectedTicketId));
   const selectTicket = useTicketStore((s) => s.selectTicket);
   const agents = useTicketStore((s) => s.agents);
+  const onlineUserIds = useTicketStore((s) => s.onlineUserIds);
   const pushToast = useTicketStore((s) => s.pushToast);
   const updateTicketField = useTicketStore((s) => s.updateTicketField);
 
@@ -294,13 +295,31 @@ export default function TicketDetailDrawer() {
                       <option value="">{t('common.unassigned')}</option>
                       {agents.map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.name}
+                          {/* V6-4: native <option> cannot hold HTML, so the
+                              online dot is a text prefix. */}
+                          {onlineUserIds.includes(a.id) ? `● ${a.name}` : a.name}
                         </option>
                       ))}
                     </select>
                   ) : (
                     <div className="px-1.5 py-0.5 text-xs text-slate-700">
-                      {agents.find((a) => a.id === ticket.assigneeId)?.name ?? t('common.unassigned')}
+                      {(() => {
+                        const assignee = agents.find((a) => a.id === ticket.assigneeId);
+                        if (!assignee) return t('common.unassigned');
+                        return (
+                          <span className="inline-flex items-center gap-1.5">
+                            {onlineUserIds.includes(assignee.id) && (
+                              <span
+                                className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"
+                                role="img"
+                                aria-label={t('users.online')}
+                                title={t('users.online')}
+                              />
+                            )}
+                            {assignee.name}
+                          </span>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

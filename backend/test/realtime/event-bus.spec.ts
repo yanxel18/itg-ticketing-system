@@ -3,6 +3,7 @@ import {
   InProcessEventBus,
   RealtimeEvent,
   UserNotificationEvent,
+  PresenceEvent,
   REALTIME_EVENTS,
 } from '../../src/realtime/event-bus';
 
@@ -60,6 +61,25 @@ describe('InProcessEventBus', () => {
     const ticketSeen: RealtimeEvent[] = [];
     bus.subscribe('ticket', (e) => ticketSeen.push(e));
     expect(ticketSeen).toHaveLength(0);
+  });
+
+  it('delivers presence-scope events without crossing scopes (V6-4)', () => {
+    const seen: PresenceEvent[] = [];
+    bus.subscribe('presence', (e) => seen.push(e));
+    const presenceEvent: PresenceEvent = {
+      type: REALTIME_EVENTS.PRESENCE_ONLINE,
+      userId: 'u-1',
+      at: new Date().toISOString(),
+    };
+    bus.publish(presenceEvent, 'presence');
+    expect(seen).toEqual([presenceEvent]);
+    // The other scopes never see it.
+    const ticketSeen: RealtimeEvent[] = [];
+    const userSeen: UserNotificationEvent[] = [];
+    bus.subscribe('ticket', (e) => ticketSeen.push(e));
+    bus.subscribe('user', (e) => userSeen.push(e));
+    expect(ticketSeen).toHaveLength(0);
+    expect(userSeen).toHaveLength(0);
   });
 
   it('delivers to every subscriber of the scope', () => {

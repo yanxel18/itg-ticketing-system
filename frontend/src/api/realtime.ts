@@ -8,8 +8,9 @@ import type { AppNotification } from './modules/notifications';
  * of V6-3).
  *
  * Subscribes to the backend's `ticketEvents` stream (V6-1) and — since
- * V6-3 — its `userEvents` notification stream over graphql-ws, handing each
- * payload to the caller. This module is transport only — it knows nothing
+ * V6-3 — its `userEvents` notification stream, and since V6-4 its
+ * `presenceEvents` stream, over graphql-ws, handing each payload to the
+ * caller. This module is transport only — it knows nothing
  * about the store; the store decides what an event means (targeted refetch
  * vs list refresh vs toast) and owns the subscription lifecycle (start on
  * session-ready, dispose on logout).
@@ -186,6 +187,73 @@ export function startUserEventsStream(
       },
       error: (error) => {
         console.debug('[realtime] userEvents subscription error:', error);
+      },
+      complete: () => {
+        // The server ended the stream; nothing to clean up beyond what the
+        // client already does.
+      },
+    },
+  );
+
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    unsubscribe();
+    client.dispose();
+  };
+}
+
+// ---- Presence stream (TODO_V6 #V6-4) ----
+
+/** One payload from the `presenceEvents` stream; mirrors `GqlPresenceEvent`. */
+export interface PresenceEvent {
+  /** Server-side user UUID — matches `ManagedUser.id` / agent ids. */
+  userId: string;
+  /** True when the user's FIRST connection opened, false on their LAST close. */
+  online: boolean;
+  /** ISO timestamp of the transition (string on the wire). */
+  at: string;
+}
+
+/**
+ * The subscription document. Same plain-string rule as the two above:
+ * graphql-ws sends `query` verbatim. The server reference-counts a user's
+ * connections, so a transition is emitted only when the user's first
+ * connection opens or their last one closes — the client never has to
+ * deduplicate tabs.
+ */
+export const PRESENCE_EVENTS_SUBSCRIPTION = `
+  subscription PresenceEvents {
+    presenceEvents {
+      userId
+      online
+      at
+    }
+  }
+`;
+
+/**
+ * Opens the `presenceEvents` subscription and calls `onEvent` for every
+ * online/offline transition. Same dispose contract as the other two
+ * streams; the store owns the lifecycle.
+ */
+export function startPresenceEventsStream(
+  onEvent: (event: PresenceEvent) => void,
+): () => void {
+  const client: Client = createRealtimeClient('presenceEvents');
+
+  const unsubscribe = client.subscribe<{ presenceEvents: PresenceEvent }>(
+    { query: PRESENCE_EVENTS_SUBSCRIPTION, operationName: 'PresenceEvents' },
+    {
+      next: (result) => {
+        const event = result?.data?.presenceEvents;
+        if (event && typeof event.userId === 'string' && typeof event.online === 'boolean') {
+          onEvent(event);
+        }
+      },
+      error: (error) => {
+        console.debug('[realtime] presenceEvents subscription error:', error);
       },
       complete: () => {
         // The server ended the stream; nothing to clean up beyond what the

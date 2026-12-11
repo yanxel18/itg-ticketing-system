@@ -14,7 +14,11 @@ describe('api client token helpers', () => {
     const { getToken } = await import('../../src/api/client');
     expect(getToken()).toBe('abc');
     expect(store.getItem).toHaveBeenCalledWith('itsm.token');
-  });
+    // Generous timeout: this is the first test in the file, so it pays the
+    // cold transform of the whole @apollo/client import chain — 4-5.5 s on
+    // this desktop depending on load (documented borderline flake since the
+    // Poppins task; the later tests re-import from a warm cache in ~10 ms).
+  }, 20_000);
 
   it('setToken stores and removes', async () => {
     const { setToken } = await import('../../src/api/client');

@@ -102,6 +102,49 @@ pagination test waits for the badge total instead of sleeping. Changelogs BE
 2.0.0-dev.34 / FE 2.0.0-dev.43 (+ in-app entry); docs `ui/notifications` page
 (docs changelog 1.0.6). Next: presence V6-4.
 
+**🟢 v6 #V6-4 — Presence (who is online): DONE (2026-12-11).** New
+`backend/src/presence/` module: a **reference-counted** in-process registry
+(a user is online while they hold at least one WebSocket connection — two
+tabs produce one transition per direction, never a duplicate; pure maps with
+an injectable clock, the Redis swap seam for V6-6), fed by WS hooks that
+register the connection **after** JWT verification and release it on
+disconnect (the connection id rides `ctx.extra`, which graphql-ws shares
+between both hooks), with protocol-level keep-alive (12 s ping, pong hook)
+as liveness and a 30 s sweep over a 45 s stale window strictly as a backstop
+for missed closes. GraphQL surface: **`usersOnline`** (the sorted current
+set — the client's snapshot) and **`presenceEvents`** (one `{ userId,
+online, at }` event per user-level transition). No permission keys: presence
+is visible to **every signed-in session** (the documented privacy decision —
+the only fact exposed is "this account has an open session"); the JWT
+handshake is the gate and an unauthenticated socket is closed 4403 before
+the ack, so nothing leaks. No database change, no new dependency. Frontend:
+membership-only `onlineUserIds` — a `usersOnline` snapshot in bootstrap plus
+live transitions on the same socket, disposed on logout, with a mid-flight
+guard that drops a snapshot landing after logout; best-effort and silent by
+design (a failed fetch never toasts — presence is decoration, not a
+workflow). Surfaces: the User Management summary badge ("Online now: N" /
+「オンライン中: N人」) + per-row online dot, and a `● ` text prefix on online
+agents in the drawer's assignee picker. **Deviations recorded:** liveness is
+graphql-ws's protocol keep-alive rather than a custom ping loop, and the
+summary counts **every** online user, not just agents (User Management lists
+all accounts). Verified: backend `tsc --noEmit` clean + **512/512** (45 new
+presence tests incl. a real-socket e2e — 4403 unauth with no leak, abrupt
+dead-tab release); frontend `tsc -b --force` clean + **330/330** (11 new
+presence store tests); acceptance e2e `frontend/e2e/presence.spec.ts`
+**3/3 in 2.0 m** under ja-JP — two browsers see each other online within
+seconds (badge +1, row dot), the closed tab goes offline (badge falls, dot
+gone), the assignee select marks `● V6-4 E2E Agent` and drops the mark, and
+the unauthenticated raw socket is closed 4403 with an authenticated positive
+control; fixture cleanup verified. **Traps recorded in `TODO_V6.md`:** a
+`forRootAsync` factory's DI context is the dynamic module — non-global
+providers must be in its `imports` (the boot failure that wired this task);
+per-view e2e assertions must stay in their own view (the badge unmounts on
+navigation, the drawer overlay covers the sidebar); concurrent frontend +
+backend suites starve the bcrypt-heavy specs; the `client.spec` first-test
+cold import now carries an explicit 20 s cap. Changelogs BE 2.0.0-dev.35 /
+FE 2.0.0-dev.44 (+ in-app entry); docs `api/realtime` third-stream section
+(docs changelog 1.0.7). Next: reconnect & resilience V6-5.
+
 **📐 v5 #V5-18 — Org-wide SLA at-risk horizon: DONE (2026-12-10).** The horizon is no
 longer a per-browser number any user could edit inline on the KPI bar: it is now a
 server-persisted org-wide policy — a `SystemSettings` singleton (`system_settings`, fixed

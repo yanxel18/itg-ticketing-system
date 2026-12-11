@@ -94,7 +94,7 @@ query. Pinned by tests (requester vs agent vs admin), not by review alone.
 | V6-1 | Real-time backbone (subscriptions + event bus) | `graphql-ws` + `ws` on the NestJS GraphQL server; JWT-authenticated WS connections; `EventBus` interface (in-process implementation first); domain events emitted from services; subscription resolvers scoped by permission **and** row visibility. | ✅ Done (2026-12-10) |
 | V6-2 | Live ticket sync (the reported gap) | Events targeting a ticket the user has open or is viewing auto-refresh the surface: drawer (comments/status/resolution), queue rows, kanban cards, KPI bar — targeted refetch, never a full reload. Two-browser e2e: agent replies / changes status → the requester sees it **without refreshing**. | ✅ Done (2026-12-10) |
 | V6-3 | In-app notifications (toast + bell + history) | Events targeting an online user pop a toast immediately and accumulate in a top-right notification bell (unread badge, Facebook-style panel with per-type icons + color accents + relative date/time, mark-as-read / mark-all-read, **lazy loading**). A dedicated **history page** ("View all") keeps the full list, paginated. Notifications persist server-side (new table) so missed ones surface at next login. The email outbox stays as-is (email ≠ in-app). Browser-push outside the app is out of pilot scope. | ✅ Done (2026-12-10) |
-| V6-4 | Presence (who is online) | In-process WS connection registry; online indicators in User Management and assignee pickers; heartbeat cleanup; admin-facing "N agents online" summary. Redis-backed registry deferred to V6-6. | ⬜ Open |
+| V6-4 | Presence (who is online) | In-process WS connection registry; online indicators in User Management and assignee pickers; heartbeat cleanup; admin-facing "N agents online" summary. Redis-backed registry deferred to V6-6. | ✅ Done (2026-12-11) |
 | V6-5 | Reconnect & resilience | `graphql-ws` auto-reconnect with backoff; after a reconnect the client reconciles by refetching open views (missed events are not replayed); when WS is blocked or unavailable (proxy), degrade honestly — the app works exactly as today, with no error storms. | ⬜ Open |
 | V6-6 | Scale path: Redis (deferred) | When a second API instance is ever deployed: Redis pub/sub behind the `EventBus` interface + Redis presence registry. Design notes only until then; **not started for the pilot**. | ⬜ Open (deferred) |
 
@@ -361,7 +361,7 @@ read the seeded total (`16`) rather than sleeping: every seed row arrives as a
 fire-and-forget push, and the badge total is the only honest signal that all
 of them landed.
 
-### V6-4 — Presence ⬜
+### V6-4 — Presence ✅ (done 2026-12-11)
 
 **Why:** the owner asked to know who is online ("redis for users that are
 online to check?" — answered with the in-process registry; Redis only at
@@ -378,6 +378,92 @@ multi-instance, V6-6).
 **Acceptance:** two signed-in browsers see each other online within seconds;
 a closed tab goes offline within the heartbeat window; presence is not
 leaked to unauthenticated sockets (test-pinned).
+
+**Done (2026-12-11).** New backend module `backend/src/presence/`:
+`PresenceRegistry` (pure in-process maps — connection → user + lastSeen,
+user → connection ids — **reference-counted**: a user is online while they
+hold at least one connection, so two tabs produce one transition per
+direction and never a duplicate; every method takes an injectable `now` so
+tests control the clock; the Redis swap seam for V6-6), `PresenceService`
+(transitions → `presence.online` / `presence.offline` on the existing
+`EventBus`'s new `presence` scope shape; best-effort publishing — a bus
+failure is logged, never propagates into the handshake; a sweep every 30 s
+over a 45 s stale window, `unref`'d so it never holds the process open),
+`presence.ws-hooks.ts` (the connection id is generated once and stashed on
+`ctx.extra` — graphql-ws hands the *same* context object to both hooks —
+registers after JWT verification, releases on disconnect, and a `pong`
+listener on the raw socket refreshes liveness), and `PresenceResolver`
+(**`usersOnline`** → `[ID!]` sorted; **`presenceEvents`** →
+`GqlPresenceEvent { userId, online, at }`). `ws-auth.ts` grew the hook
+seams: `createWsOnConnect` takes an optional `onAuthorized` (runs after
+successful verification with `sub`; a throwing hook is logged and the
+connection still accepted — a presence failure must never lock anyone out),
+plus a new `createWsOnDisconnect` and the shared `WsHookContext` type.
+`app.module.ts` wires both hooks into the subscription config. No database
+change (presence is ephemeral state), no new permission keys. Frontend:
+membership-only `onlineUserIds` state — a `usersOnline` snapshot in
+bootstrap phase-2 plus live transitions from the third stream
+(`startPresenceEventsStream` on the same socket), disposed on logout and
+wiped with the rest of the session state; a mid-flight guard drops a
+snapshot that lands after logout. Best-effort and silent by design: a
+failed fetch leaves the dots as they are and never toasts. Surfaces: the
+User Management summary badge ("Online now: N" / 「オンライン中: N人」) +
+per-row online dot, and a `● ` text prefix on online agents in the drawer's
+assignee picker (a native `<option>` cannot hold HTML).
+
+*Design deviations, recorded:* (1) the ticket says "heartbeat cleanup" —
+implemented as graphql-ws's **protocol-level** keep-alive (12 s ping, pong
+hook refresh) instead of a custom ping loop; the 30 s/45 s sweep is strictly
+a backstop for missed closes, and a graceful close releases the connection
+immediately via `onDisconnect` (the backend e2e pins the abrupt dead-tab
+path too). (2) the ticket says "N **agents** online" — the summary counts
+**every online user** (`onlineUserIds.length`): User Management lists all
+accounts, and filtering the count to agents would hide online admins and
+requesters from the one screen an admin watches.
+
+*Verified:* backend `tsc --noEmit` clean + **512/512** (40 files; 45 new
+presence tests — registry 15 (ref-counting, sweep with a controlled clock,
+no-op paths), service 9 (transitions, publish-failure isolation, sweep
+announcements), ws-hooks 9 (id stashing, idempotency, unknown-id disconnect,
+pong refresh), resolver 7 (surface shapes, transition mapping), real-socket
+e2e 5 (4403 unauth with no ack and **no presence leak**, ack + delivery,
+abrupt dead-tab release); `ws-auth`/`event-bus` specs extended for the hook
+and scope shapes); frontend `tsc -b --force` clean + **330/330** (new
+`useTicketStore.presence.spec.ts` — 11 tests: snapshot application, the
+post-logout mid-flight guard, transition add/remove, lifecycle
+start/idempotency/disposal); acceptance e2e `frontend/e2e/presence.spec.ts`
+**3/3 in 2.0 m** under ja-JP in two real browser contexts — the admin's
+User Management badge rises the moment the agent's session connects (+1) and
+the agent's row gains the online dot; closing the agent's tab drops both
+within the poll window; the drawer's assignee select marks
+`● V6-4 E2E Agent` and drops the mark on close; and a raw
+`graphql-transport-ws` handshake **without** a token is closed 4403 before
+any ack while the same probe **with** the admin token is acknowledged
+(positive control). Fixture cleanup verified (throwaway ticket + agent
+account deleted). Docs: `api/realtime` third-stream section incl. the
+privacy note, docs changelog 1.0.7; BE changelog 2.0.0-dev.35; FE
+changelog 2.0.0-dev.44 + in-app entry.
+
+*Traps recorded:* (1) **NestJS dynamic-module DI** — a `forRootAsync`
+`useFactory`'s DI context is the dynamic GraphQL module itself: only
+`global: true` providers (`ConfigService`, `JwtService`) resolve there; a
+non-global provider (`PresenceService`) must be listed in the module
+options' `imports` or the app fails to boot with an argument-resolution
+error. Verified acyclic before wiring. (2) graphql-ws passes the **same**
+context object to `onConnect` and `onDisconnect`, and `ctx.extra` is a
+mutable per-connection record — that is what makes ref-counting possible
+without the registry ever seeing a socket. (3) E2E **view anchoring**: the
+User Management badge unmounts on navigation, and the drawer's
+`.fixed.inset-0` overlay covers the sidebar — per-view assertions must stay
+in their own view (the first draft navigated to the queue mid-test and then
+asserted the unmounted badge; the drawer check became its own test).
+(4) Running the frontend and backend suites **concurrently** starves the
+bcrypt-heavy specs past their 5 s timeout and the aborted tests cascade into
+their neighbours' assertions (re-hit of the V5-17 trap) — run suites
+sequentially on this desktop. (5) The `client.spec` first-test cold import
+of the Apollo chain now takes up to ~7 s on an idle machine — the 5 s
+default timeout was the recurring flake; that one test carries an explicit
+20 s cap (test-only change, disclosed in the PR).
 
 ### V6-5 — Reconnect & resilience ⬜
 

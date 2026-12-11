@@ -27,7 +27,13 @@ import type {
 import { AGENTS, CURRENT_USER, SEED_MACROS, SEED_ROUTING_RULES, SEED_TICKETS } from '../data/seed';
 import * as api from '../api/modules';
 import { getToken } from '../api/client';
-import { startTicketEventsStream, startUserEventsStream, type TicketEvent } from '../api/realtime';
+import {
+  startPresenceEventsStream,
+  startTicketEventsStream,
+  startUserEventsStream,
+  type PresenceEvent,
+  type TicketEvent,
+} from '../api/realtime';
 import type { GqlReferenceValue, ReferenceKind } from '../api/mappers';
 import type { AppNotification, SearchHit } from '../api/modules';
 import { UNASSIGNED_FILTER } from './filterOptions';
@@ -255,6 +261,15 @@ interface TicketState {
   markNotificationRead: (id: string) => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
   openNotification: (id: string) => void;
+
+  // ---- Presence (TODO_V6 #V6-4) ----
+  /** User IDs with at least one live connection. Seeded from the
+   *  `usersOnline` query at bootstrap, then kept current by the
+   *  `presenceEvents` stream. Membership only — the server reference-counts
+   *  connections, so a transition arrives once per user (first connection /
+   *  last close), never once per tab. */
+  onlineUserIds: string[];
+  refreshPresence: () => Promise<void>;
 
   pushToast: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: string) => void;
@@ -504,6 +519,46 @@ function stopUserEventsStream(): void {
   stopUserEvents = null;
 }
 
+// ---- Presence (TODO_V6 #V6-4) ----
+//
+// Presence is membership-only state: a user is online while at least one of
+// their sessions holds a live socket. The initial set comes from the
+// `usersOnline` query at bootstrap; from then on the `presenceEvents` stream
+// applies single-user transitions. The server reference-counts connections,
+// so an event only ever arrives when a user's *first* connection opens or
+// their *last* one closes — the client never has to dedupe tabs.
+
+/** Dispose function of the live presence stream, or null when not subscribed. */
+let stopPresenceEvents: (() => void) | null = null;
+
+/** Applies one presence transition: add on `online`, remove on `offline`. */
+function handlePresenceEvent(event: PresenceEvent): void {
+  const state = useTicketStore.getState();
+  // Same session guards as the other two handlers: a transition that lands
+  // after logout (the socket is being disposed) must not touch wiped state.
+  if (!state.apiConnected() || !state.sessionReady) return;
+  useTicketStore.setState((s) => {
+    const idx = s.onlineUserIds.indexOf(event.userId);
+    if (event.online) {
+      if (idx < 0) s.onlineUserIds.push(event.userId);
+    } else if (idx >= 0) {
+      s.onlineUserIds.splice(idx, 1);
+    }
+  });
+}
+
+/** Subscribes to the presence stream; safe to call repeatedly (idempotent). */
+function startPresenceEvents(): void {
+  if (stopPresenceEvents || !useTicketStore.getState().apiConnected()) return;
+  stopPresenceEvents = startPresenceEventsStream(handlePresenceEvent);
+}
+
+/** Ends the presence stream — called by logout. */
+function stopPresenceEventsStream(): void {
+  stopPresenceEvents?.();
+  stopPresenceEvents = null;
+}
+
 export const useTicketStore = create<TicketState>()(
   immer((set, get) => ({
     tickets: SEED_TICKETS,
@@ -533,6 +588,7 @@ export const useTicketStore = create<TicketState>()(
     notificationsUnread: 0,
     notificationsCursor: null,
     notificationsLoading: false,
+    onlineUserIds: [],
     toasts: [],
     activeView: 'all',
     selectedTicketId: null,
@@ -1510,6 +1566,27 @@ export const useTicketStore = create<TicketState>()(
       }
     },
 
+    refreshPresence: async () => {
+      if (!get().apiConnected()) return;
+      try {
+        const ids = await api.apiFetchUsersOnline();
+        // Session ended mid-flight: logout clears both the token and
+        // `sessionReady` — check the latter too, so a stale snapshot can
+        // never re-populate the wiped set.
+        if (!get().apiConnected() || !get().sessionReady) return;
+        // Replace, not merge: the query is the server's authoritative
+        // snapshot at bootstrap. Transitions that land after it are applied
+        // on top by the stream handler.
+        set((s) => {
+          s.onlineUserIds = ids;
+        });
+      } catch {
+        // Presence is best-effort: a failed fetch simply leaves the online
+        // dots off until the next bootstrap or stream transition. Never
+        // toasts — presence is decoration, not a workflow.
+      }
+    },
+
     pushToast: (message, tone = 'info') =>
       set((s) => {
         s.toasts.push({ id: nextId('toast'), message, tone });
@@ -1552,6 +1629,9 @@ export const useTicketStore = create<TicketState>()(
       // The notification stream (V6-3) rides along: pushes are snapshots,
       // so they land in the list even while phase 2 is still fetching.
       startUserEvents();
+      // Presence (V6-4): the stream applies single-user transitions as they
+      // happen; the initial set is fetched with phase 2 (best-effort).
+      startPresenceEvents();
       // Phase 2 — data. Permission-scoped fetches: skip the ones this
       // session's server-computed effective permissions (PR #38) do not
       // allow, so a requester's bootstrap cannot hard-fail on a 403
@@ -1574,6 +1654,7 @@ export const useTicketStore = create<TicketState>()(
           get().refreshReferenceValues().catch(() => undefined),
           get().refreshSystemSettings(),
           get().refreshNotifications(),
+          get().refreshPresence(),
         ]);
       } catch (err) {
         get().pushToast(
@@ -1604,9 +1685,10 @@ export const useTicketStore = create<TicketState>()(
     logout: () => {
       // Stop the event stream first (V6-2): no event may land against the
       // state that the wipe below is about to clear. Same for the
-      // notification stream (V6-3).
+      // notification stream (V6-3) and the presence stream (V6-4).
       stopTicketEventsStream();
       stopUserEventsStream();
+      stopPresenceEventsStream();
       api.apiLogout();
       // Auth wall (v2 #12): wipe session data so nothing remains on screen
       // after signing out — the app returns to the login screen empty.
@@ -1630,6 +1712,7 @@ export const useTicketStore = create<TicketState>()(
         s.notificationsUnread = 0;
         s.notificationsCursor = null;
         s.notificationsLoading = false;
+        s.onlineUserIds = [];
         // Loading state has to clear too, or the next session opens on a
         // skeleton that never resolves (v2 #13).
         s.busy = false;

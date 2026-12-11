@@ -5,6 +5,25 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.44] - 2026-12-11
+
+### Added
+- **Online presence indicators** (TODO_V6 #V6-4). User Management now shows
+  who is online right now: a summary badge ("Online now: N" /
+  「オンライン中: N人」) in the page header and a green dot next to every
+  online user's name. The ticket drawer's assignee picker marks online
+  agents with a `● ` prefix (a native `<option>` cannot hold HTML, so the
+  marker is text).
+- **Presence updates live.** The app subscribes to the `presenceEvents`
+  stream on the existing real-time socket: when a colleague opens or closes
+  the app, the dots and the count change within seconds — no reload. The
+  initial state comes from a `usersOnline` snapshot during sign-in; the
+  server reference-counts connections, so multiple tabs of one person never
+  double-count.
+- **Best-effort by design.** If the real-time connection is unavailable,
+  presence simply stays as it is — no error toasts, no broken workflow;
+  every other real-time feature is unaffected.
+
 ## [2.0.0-dev.43] - 2026-12-10
 
 ### Added

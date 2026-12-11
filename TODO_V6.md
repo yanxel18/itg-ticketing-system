@@ -465,7 +465,7 @@ of the Apollo chain now takes up to ~7 s on an idle machine — the 5 s
 default timeout was the recurring flake; that one test carries an explicit
 20 s cap (test-only change, disclosed in the PR).
 
-### V6-5 — Reconnect & resilience ⬜
+### V6-5 — Reconnect & resilience ✅ (2026-12-11)
 
 **Why:** a real-time layer that breaks the app when the network blips is
 worse than no real-time layer.
@@ -483,6 +483,85 @@ worse than no real-time layer.
 **Acceptance:** kill and restart the backend → connected clients recover
 automatically and show current data; with WS blocked at the proxy the app is
 fully usable with zero error noise (e2e-pinned where feasible).
+
+**Done (2026-12-11) — frontend-only; no backend or schema change.**
+- **Reconnect policy** (`frontend/src/api/realtime.ts`): one shared
+  `createRealtimeClient` now backs all three streams (ticketEvents /
+  userEvents / presenceEvents). `retryAttempts: Infinity` (the graphql-ws
+  default stops at 5, so an ~80 s outage would kill the stream for the rest of
+  the session) and `retryWait` keeps the library's randomized-exponential shape
+  but **caps at 30 s** (`MAX_RETRY_BACKOFF_SECONDS`) — a long outage settles
+  into a steady ~31.5 s probe and a restarted backend is noticed within ~33 s.
+  4401/4403 stay non-retryable (a retry cannot change the token the app
+  holds). Each stream gains an `onReconnected` hook that fires once per
+  reconnection **episode**, driven by graphql-ws's own `wasRetry` flag — never
+  on the first connect. Console discipline: at most one debug line per stream
+  per failure episode (`episodeLogged`, re-armed on `connected`); a clean close
+  (1000) logs nothing.
+- **Reconciliation** (`useTicketStore.ts`): the hook feeds a debounced
+  (750 ms, `RECONCILE_DELAY_MS`) `scheduleReconcile` that refetches
+  tickets + notifications + presence in one pass — the three streams reconnect
+  independently, so the debounce collapses a single flap into one pass.
+  Session-guarded at both schedule and fire (`apiConnected() && sessionReady`)
+  so a stale pass can never repopulate state wiped by logout; each refetch is
+  fire-and-forget (`.catch(() => undefined)`) so current rows stay on screen.
+  **Analytics deliberately excluded** — its range selector is component-local
+  state and a blind refetch would reset the user's chosen range. Logout clears
+  any pending reconcile timer (`clearReconcileTimer`).
+- **No visible connection indicator (deliberate):** the degraded app is
+  functionally identical to the connected one, so a banner would be noise
+  rather than signal; the degraded state is discoverable in docs and in the
+  single console episode line.
+- **Deviations from the ticket:** none material — the scope bullets (tuned
+  backoff, refetch-on-reconnect, silent WS-blocked degradation, Traefik docs)
+  are all delivered. The e2e "kill the backend" half is simulated with
+  `page.routeWebSocket` (a refused-upgrade route stands in for a dead socket)
+  because the dev servers are shared and a real restart would disrupt other
+  work; the policy itself is unit-pinned, so the two together cover the
+  acceptance bar.
+
+**Verified:** frontend `tsc -b --force` clean; unit suite **338/339** with
+**9 new V6-5 tests green** (5 reconnect-policy in `test/api/realtime.spec.ts`
+— infinite attempts + capped backoff, episode throttle re-armed, clean-close
+silence, hook fired per `wasRetry` not on first connect, hook passed through
+all three streams; 4 reconciliation in
+`test/store/useTicketStore.realtime.spec.ts` — hook wiring on all three
+starters, +1 fetch per surface, three rapid calls → ONE pass, no-op after
+logout). The single plain-run failure is the **environmental**
+`schemaContract` spec (its default subpath URL does not match this desktop's
+root-path dev backend), which is **7/7** with
+`GRAPHQL_SCHEMA_URL=http://localhost:4000/graphql` — effectively 339/339.
+Acceptance e2e `frontend/e2e/reconnect.spec.ts` **2/2 green on consecutive
+full runs** (ja-JP, serial, real backend): (1) an outage is silent and
+recovery reconciles a ticket created during it with **no reload** (a
+`window` marker survives), zero error toasts — the route bridge detects the
+`ticketEvents` subscribe frame before the positive control fires, closing the
+first-connect registration race; (2) a never-connected session stays fully
+usable while the retry loop churns silently (bounded console, zero toasts,
+zero pageerrors) and a reload still works. Regression: the three realtime
+suites (live-sync V6-2, notifications V6-3, presence V6-4) all pass — two
+timing-sensitive assertions (a live-sync local reply toast, a presence
+fixture row) flaked once under a sustained 7.1-minute serial run against
+hours-old dev servers and **pass in isolation** (58 s / 16 s vs their timeouts),
+confirmed not a V6-5 regression (a fresh session makes its first connect only,
+so the reconcile path never fires).
+
+**Traps:** (1) `ws.connectToServer()` is **synchronous** — chaining
+`.catch()` on it throws `connectToServer(...).catch is not a function`; call
+it plainly and attach error handlers to the returned WebSocket. (2) A
+reconnect e2e must gate on the **subscribe frame** (`"type":"subscribe"` +
+`ticketEvents`) before firing the event under test — a ticket created before
+the server registers the subscription emits to nobody and is lost (no replay
+on first connect), which reads as a broken reconcile. (3) The regression
+flake is real but **load-dependent**, not a code defect: two assertions that
+depend on a second browser context settling time out only when the whole
+serial suite runs back-to-back for minutes; isolate before believing a
+regression.
+
+Docs: `api/realtime` gains a "Reconnect & resilience (#V6-5)" section (policy,
+reconciliation, degraded contract, indicator decision, e2e summary) plus a
+Traefik WebSocket-upgrade deployment note (docs changelog 1.0.8). Changelogs FE
+2.0.0-dev.46 + in-app entry.
 
 ### V6-6 — Scale path: Redis ⬜ (deferred — design notes only)
 

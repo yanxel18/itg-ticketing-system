@@ -441,7 +441,8 @@ function handleTicketEvent(event: TicketEvent): void {
 /** Subscribes to the event stream; safe to call repeatedly (idempotent). */
 function startTicketEvents(): void {
   if (stopTicketEvents || !useTicketStore.getState().apiConnected()) return;
-  stopTicketEvents = startTicketEventsStream(handleTicketEvent);
+  // The reconnect hook (V6-5) reconciles whatever the outage missed.
+  stopTicketEvents = startTicketEventsStream(handleTicketEvent, scheduleReconcile);
 }
 
 /** Ends the stream and drops anything queued — called by logout. */
@@ -510,7 +511,7 @@ function handleUserNotification(notification: AppNotification): void {
 /** Subscribes to the notification stream; safe to call repeatedly (idempotent). */
 function startUserEvents(): void {
   if (stopUserEvents || !useTicketStore.getState().apiConnected()) return;
-  stopUserEvents = startUserEventsStream(handleUserNotification);
+  stopUserEvents = startUserEventsStream(handleUserNotification, scheduleReconcile);
 }
 
 /** Ends the notification stream — called by logout. */
@@ -550,13 +551,67 @@ function handlePresenceEvent(event: PresenceEvent): void {
 /** Subscribes to the presence stream; safe to call repeatedly (idempotent). */
 function startPresenceEvents(): void {
   if (stopPresenceEvents || !useTicketStore.getState().apiConnected()) return;
-  stopPresenceEvents = startPresenceEventsStream(handlePresenceEvent);
+  stopPresenceEvents = startPresenceEventsStream(handlePresenceEvent, scheduleReconcile);
 }
 
 /** Ends the presence stream — called by logout. */
 function stopPresenceEventsStream(): void {
   stopPresenceEvents?.();
   stopPresenceEvents = null;
+}
+
+// ---- Reconnect reconciliation (TODO_V6 #V6-5) ----
+//
+// graphql-ws reconnects on its own (policy tuned in `src/api/realtime.ts`)
+// and re-subscribes automatically, but events emitted while the socket was
+// down are not replayed. The transport reports each reconnection episode
+// through the `onReconnected` hook; this turns those into one catch-up
+// refetch of the surfaces the events touch. The three streams reconnect
+// independently, so the call is debounced — one flap costs one pass.
+//
+// Analytics is deliberately not refetched: its range selector lives in
+// component-local state and a blind `refreshAnalytics()` would reset the
+// user's chosen range. The dashboard catches up on the next range switch,
+// view change or manual refresh.
+
+/** Pending reconcile timer, or null when none is scheduled. */
+let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * Debounce for reconnect catch-up. Long enough to collapse the three
+ * streams' independent reconnects into one pass, short enough that the
+ * refetch feels immediate.
+ */
+const RECONCILE_DELAY_MS = 750;
+
+/**
+ * Schedules one reconciliation pass after a reconnection. Silent by design,
+ * the same policy as the event-driven refreshes: no toasts, and the list
+ * refresh keeps the current rows on screen while it runs (the open drawer
+ * reads the same store, so it is reconciled by the list refetch too).
+ */
+function scheduleReconcile(): void {
+  const state = useTicketStore.getState();
+  // The session may have ended between the reconnect and the call — and a
+  // stale pass must never repopulate wiped state.
+  if (!state.apiConnected() || !state.sessionReady) return;
+  if (reconcileTimer != null) return; // one pass already pending
+  reconcileTimer = setTimeout(() => {
+    reconcileTimer = null;
+    const s = useTicketStore.getState();
+    // The session may have ended while the debounce was pending.
+    if (!s.apiConnected() || !s.sessionReady) return;
+    void s.refreshTickets().catch(() => undefined);
+    void s.refreshNotifications().catch(() => undefined);
+    void s.refreshPresence().catch(() => undefined);
+  }, RECONCILE_DELAY_MS);
+}
+
+/** Drops a pending reconcile — called by logout. */
+function clearReconcileTimer(): void {
+  if (reconcileTimer != null) {
+    clearTimeout(reconcileTimer);
+    reconcileTimer = null;
+  }
 }
 
 export const useTicketStore = create<TicketState>()(
@@ -1685,10 +1740,12 @@ export const useTicketStore = create<TicketState>()(
     logout: () => {
       // Stop the event stream first (V6-2): no event may land against the
       // state that the wipe below is about to clear. Same for the
-      // notification stream (V6-3) and the presence stream (V6-4).
+      // notification stream (V6-3), the presence stream (V6-4), and any
+      // pending reconnect reconcile (V6-5).
       stopTicketEventsStream();
       stopUserEventsStream();
       stopPresenceEventsStream();
+      clearReconcileTimer();
       api.apiLogout();
       // Auth wall (v2 #12): wipe session data so nothing remains on screen
       // after signing out — the app returns to the login screen empty.

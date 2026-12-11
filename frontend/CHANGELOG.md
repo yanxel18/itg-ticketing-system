@@ -5,6 +5,30 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.46] - 2026-12-11
+
+### Added
+- **Real-time survives network blips and backend restarts** (TODO_V6 #V6-5).
+  The live connection now reconnects on its own with a tuned backoff: it keeps
+  probing for the life of the session and, after a long outage, settles into a
+  steady ~31.5 s probe — a restarted backend is noticed within ~33 s with no
+  reload and no operator action.
+- **Missed changes catch up quietly.** Events emitted while the socket was down
+  are not replayed, so on reconnect the app refetches the ticket list, the
+  notification inbox and the presence snapshot in one debounced pass. The
+  queue, the bell and the online indicators heal themselves with no reload and
+  no error noise.
+
+### Changed
+- **The degraded state is quieter and better bounded.** When the WebSocket is
+  unavailable (a proxy that blocks upgrades, a backend that is down) the app is
+  fully usable exactly as before — sign-in, manual refresh and every mutation
+  work — with zero error toasts and zero uncaught errors. The retry loop no
+  longer floods the console: at most one debug line per stream per failure
+  episode (re-armed on each successful reconnect), and 4401/4403 are treated as
+  non-retryable. No visible connection indicator is shown — the degraded app is
+  functionally identical, so a banner would be noise rather than signal.
+
 ## [2.0.0-dev.45] - 2026-12-11
 
 ### Changed

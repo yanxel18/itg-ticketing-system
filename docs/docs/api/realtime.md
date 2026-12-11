@@ -144,8 +144,9 @@ event handler):
    indicator: no progress line, no skeleton — the row simply updates.
 6. **Silent degradation.** If the socket cannot connect (proxy blocks upgrades,
    backend down), the app keeps working exactly as before — manual refresh —
-   with no error toasts and no console storms. Reconnect tuning and a
-   connection indicator are #V6-5's scope.
+   with no error toasts and no console storms. The reconnect policy, the
+   post-reconnect catch-up and the degraded-state contract are #V6-5's scope,
+   documented under *Reconnect & resilience* below.
 
 The client applies **no scoping of its own**: the three server-side gates
 decide what arrives, and every refetch goes through the normal `ticket(id)`
@@ -252,17 +253,80 @@ presence is decoration, not a workflow. Surfaces: the online dot and the
 online agents in the assignee pickers (a native `<option>` cannot hold HTML,
 so the dot is part of the option text).
 
-Still not here: reconnect reconciliation and a connection indicator (#V6-5).
-
-Two properties are worth knowing for the remaining work:
+Two properties are worth knowing:
 
 - **No replay.** Events are delivered to sockets connected at emission time.
   A client that reconnects does not get a backlog; it refetches what it has
-  open. That is the documented reconciliation strategy (#V6-5).
+  open. That is the documented reconciliation strategy (#V6-5, below).
 - **Single instance.** The event bus is in-process, which matches the pilot's
   single `api` container. The bus sits behind an interface
   (`EventBus`), so a second instance would swap it for a Redis pub/sub
   adapter without touching a resolver or a client (#V6-6, deferred).
+
+## Reconnect & resilience (#V6-5)
+
+A real-time layer that breaks the app when the network blips is worse than no
+real-time layer, so the client is built to disappear: when the socket drops the
+app keeps working exactly as it did before real-time existed, and when the
+socket comes back it quietly catches up on whatever it missed.
+
+**Reconnect policy** (`frontend/src/api/realtime.ts`). graphql-ws reconnects on
+its own; the policy is the library default, tuned, not reinvented:
+
+- `retryAttempts: Infinity` — the loop probes for the life of the subscription
+  and only ends when the client is disposed (sign-out). The library default
+  caps at 5 attempts, so an ~80-second outage would kill the stream for the
+  rest of the session.
+- Backoff keeps the library's randomized-exponential shape
+  (2^retries seconds + 300–3300 ms jitter) but **caps at 30 s**, so a long
+  outage settles into a steady ~31.5 s probe and a restarted backend is noticed
+  within ~33 s. Uncapped, the wait grows to minutes past ~10 attempts.
+- **4401 / 4403 stay non-retryable** — a retry cannot change the token the app
+  holds, and the server closes an unauthenticated handshake 4403 before the
+  ack.
+
+**Reconciliation.** Events emitted while the socket was down are **not
+replayed** (see *No replay* above), so the client catches up by refetching. The
+transport reports each reconnection episode through an `onReconnected` hook, and
+the store turns those into one debounced (750 ms) catch-up pass — a refetch of
+the ticket list, the notification inbox and the presence snapshot. The three
+streams reconnect independently, so the debounce collapses a single flap into
+one pass. The pass is silent and session-guarded: no toasts, current rows stay
+on screen while it runs, and a pass that was scheduled but has not fired is
+dropped if the session ended (logout) in the meantime. Analytics is deliberately
+excluded — its range selector is component-local state, and a blind refetch
+would reset the user's chosen range; the dashboard catches up on the next range
+switch or manual refresh.
+
+**Degraded state — silent by design.** With the WebSocket unavailable from the
+start (a proxy that blocks upgrades, a backend that is down), the app is fully
+usable: sign-in, the HTTP bootstrap, manual refresh and every mutation work
+exactly as they do with a live socket. There are **no error toasts, no uncaught
+errors, and no per-attempt console spam** — at most one debug line per stream
+per failure episode (the first error or abnormal close), re-armed on each
+successful (re)connect, so the failure stays discoverable in the console without
+flooding it during backoff. A clean close (code 1000 — the dispose path or a
+graceful server shutdown) logs nothing.
+
+**No visible connection indicator — a deliberate choice.** The degraded app is
+functionally identical to the connected one (every surface works; the only
+difference is that updates arrive on refresh instead of instantly), so a banner
+or dot would be noise rather than signal. The degraded state is discoverable in
+these docs and in the console's single episode line, which is the intended
+surface. (If a visible indicator is ever wanted, the `connected` / `closed`
+hooks in `createRealtimeClient` are the seam.)
+
+**Verified end-to-end** by `frontend/e2e/reconnect.spec.ts` (two real browser
+sessions; the socket boundary is simulated with Playwright's `routeWebSocket`,
+because a real backend kill is not reproducible inside a browser test): a live
+ticket delivered before the outage (positive control, gated on the subscription
+being registered first), the sockets killed mid-session, a ticket filed during
+the outage staying hidden, the gate reopening and the client reconnecting and
+reconciling the missed ticket **with no reload** (a `window` marker a reload
+would wipe survives) and zero error toasts; and a second session that never has
+a socket at all staying fully usable — sign-in, bootstrap, manual refresh —
+while the retry loop churns silently (bounded console, zero error toasts, zero
+uncaught errors).
 
 ## Deployment notes
 
@@ -271,6 +335,13 @@ Two properties are worth knowing for the remaining work:
   (`/ticket-api`) needs no extra rule. Verify from outside with the
   `connection_init` snippet above: an invalid token must close with 4403, and
   a valid one must receive `connection_ack`.
+- **WebSocket upgrades through Traefik.** The subscription rides the existing
+  API route and Traefik forwards the `Upgrade` handshake transparently — no
+  extra router rule. If upgrades are ever blocked (a misconfigured proxy, or a
+  buffer that does not pass `Upgrade`), the app degrades silently as documented
+  under *Reconnect & resilience*: it keeps working on manual refresh and retries
+  on a capped backoff, so a proxy fix or a backend restart is picked up
+  automatically within ~33 s — no client reload and no operator action.
 - **Rate limiting.** The GraphQL throttler applies to subscriptions like any
   other operation; `login`-style tight caps do not apply here.
 - **Resource profile.** A few MB per running server plus a few KB per

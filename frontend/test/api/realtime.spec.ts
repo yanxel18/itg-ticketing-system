@@ -391,3 +391,111 @@ describe('startPresenceEventsStream', () => {
     expect(client.dispose).toHaveBeenCalledOnce();
   });
 });
+
+// ---- Reconnect policy (TODO_V6 #V6-5) ----
+
+describe('reconnect policy (V6-5)', () => {
+  /** The `on` handler map captured from a `createClient` call. */
+  function clientHandlers(callIndex = 0) {
+    const options = mockedCreateClient.mock.calls[callIndex][0];
+    return options.on as {
+      error: (err: unknown) => void;
+      closed: (event: unknown) => void;
+      connected: (socket: unknown, payload: unknown, wasRetry: boolean) => void;
+    };
+  }
+
+  function debugLinesContaining(spy: ReturnType<typeof vi.spyOn>, text: string): unknown[][] {
+    return spy.mock.calls.filter((call) => String(call[0]).includes(text));
+  }
+
+  it('tunes the library defaults: infinite attempts, backoff capped at 30 s', async () => {
+    vi.useFakeTimers();
+    try {
+      startTicketEventsStream(vi.fn());
+      const options = mockedCreateClient.mock.calls[0][0];
+      // The library default (5 attempts) ends the stream for good after an
+      // ~80 s outage; an all-day tab must survive rolling deploys instead.
+      expect(options.retryAttempts).toBe(Number.POSITIVE_INFINITY);
+
+      const retryWait = options.retryWait as (retries: number) => Promise<void>;
+      // The library's shape (2^retries seconds + 300–3300 ms jitter), capped:
+      // a deep retry sequence must wait ~30 s, NOT 2^50 seconds — the cap is
+      // what keeps a long outage at a steady ~31.5 s probe. Without it this
+      // assertion cannot settle within the advanced window.
+      let settled = false;
+      void retryWait(50).then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(33_500);
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('logs one line per failure episode, re-armed on each successful connect', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    startTicketEventsStream(vi.fn());
+    const handlers = clientHandlers();
+    // Every backoff attempt fires the error (and the abnormal close) — only
+    // the first may print: no reconnect spam in the console during an outage.
+    handlers.error(new Error('boom'));
+    handlers.error(new Error('boom'));
+    handlers.closed({ wasClean: false, code: 1006 });
+    expect(debugLinesContaining(debug, 'stream error')).toHaveLength(1);
+    expect(debugLinesContaining(debug, 'connection lost')).toHaveLength(0);
+    // A successful (re)connect re-arms the episode.
+    handlers.connected({}, {}, false);
+    handlers.error(new Error('boom again'));
+    handlers.closed({ wasClean: false, code: 1006 });
+    expect(debugLinesContaining(debug, 'stream error')).toHaveLength(2);
+    expect(debugLinesContaining(debug, 'connection lost')).toHaveLength(0);
+    debug.mockRestore();
+  });
+
+  it('never logs a clean close — that is the dispose path', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    startTicketEventsStream(vi.fn());
+    const handlers = clientHandlers();
+    handlers.closed({ wasClean: true, code: 1000 });
+    handlers.closed({ wasClean: true });
+    expect(debug).not.toHaveBeenCalled();
+    debug.mockRestore();
+  });
+
+  it('signals reconnections to the hook, but never the first connect', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const onReconnected = vi.fn();
+    startTicketEventsStream(vi.fn(), onReconnected);
+    const handlers = clientHandlers();
+    // First connect: no signal, no "reconnected" line.
+    handlers.connected({}, {}, false);
+    expect(onReconnected).not.toHaveBeenCalled();
+    expect(debugLinesContaining(debug, 'reconnected')).toHaveLength(0);
+    // One failure episode: an abnormal close plus the retry connect.
+    handlers.closed({ wasClean: false, code: 1006 });
+    handlers.connected({}, {}, true);
+    expect(onReconnected).toHaveBeenCalledOnce();
+    expect(debugLinesContaining(debug, 'reconnected')).toHaveLength(1);
+    // The next episode signals again — every reconnect reconciles once.
+    handlers.closed({ wasClean: false, code: 1006 });
+    handlers.connected({}, {}, true);
+    expect(onReconnected).toHaveBeenCalledTimes(2);
+    debug.mockRestore();
+  });
+
+  it('passes the reconnect hook through all three streams', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    const onReconnected = vi.fn();
+    startUserEventsStream(vi.fn(), onReconnected);
+    clientHandlers(0).connected({}, {}, true);
+    expect(onReconnected).toHaveBeenCalledTimes(1);
+
+    startPresenceEventsStream(vi.fn(), onReconnected);
+    clientHandlers(1).connected({}, {}, true);
+    expect(onReconnected).toHaveBeenCalledTimes(2);
+    debug.mockRestore();
+  });
+});

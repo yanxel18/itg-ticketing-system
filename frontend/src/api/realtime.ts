@@ -17,8 +17,10 @@ import type { AppNotification } from './modules/notifications';
  *
  * Degradation is deliberate and silent: if the socket cannot connect (proxy
  * blocks upgrades, backend down), the app keeps working exactly as before —
- * manual refresh — with no error toasts. Reconnect tuning and the connection
- * indicator are V6-5's scope.
+ * manual refresh — with no error toasts and no per-attempt console noise
+ * (V6-5). The reconnect policy lives in `createRealtimeClient` below; the
+ * degraded state and its recovery are documented in
+ * `docs/docs/api/realtime.md`.
  */
 
 /** One event from the `ticketEvents` stream; mirrors the backend's `GqlTicketEvent`. */
@@ -70,18 +72,58 @@ export function toWsUrl(apiUrl: string): string {
 }
 
 /**
- * Builds a graphql-ws client with the policy both streams share: the WS URL
- * derived from the API URL, per-connect authentication (graphql-ws
- * re-invokes `connectionParams` on every retry, so a token refresh is
- * picked up), and the retry classification below. `label` only names the
- * stream in debug logs.
+ * V6-5 reconnect policy — the library default, tuned, not reinvented.
+ *
+ * graphql-ws defaults cap out at 5 attempts with an *uncapped* exponential
+ * backoff (2^retries seconds + 300–3300 ms jitter): an ~80-second outage
+ * kills the stream for the rest of the session, and past ~10 attempts the
+ * wait grows to minutes. Both are wrong for a tab that stays open through a
+ * working day with rolling deploys. So:
+ *
+ *  - `retryAttempts: Infinity` — keep probing for the life of the
+ *    subscription; the loop only ends when the client is disposed;
+ *  - `retryWait` keeps the library's randomized-exponential shape but caps
+ *    at 30 s, so a long outage settles into a steady ~31.5 s probe and a
+ *    restarted backend is noticed within ~33 s.
+ *
+ * 4401/4403 stay non-retryable (a retry cannot change the token the app
+ * holds); the library already treats them as fatal and the classifier
+ * mirrors that.
  */
-function createRealtimeClient(label: string): Client {
+const MAX_RETRY_BACKOFF_SECONDS = 30;
+
+/**
+ * Builds a graphql-ws client with the policy all three streams share: the
+ * WS URL derived from the API URL, per-connect authentication (graphql-ws
+ * re-invokes `connectionParams` on every retry, so a token refresh is
+ * picked up), the retry policy above, and the reconnect hook — `label` only
+ * names the stream in debug logs; `onReconnected`, when supplied, fires once
+ * per reconnection episode (never on the first connect) so the store can
+ * reconcile the events missed while the socket was down.
+ */
+function createRealtimeClient(label: string, onReconnected?: () => void): Client {
+  // Episode throttle: exactly one log line per failure episode (the first
+  // error or abnormal close), re-armed on every successful (re)connect.
+  // Without it every backoff attempt emits another line — three streams ×
+  // N attempts of console noise during an outage, which V6-5 rules out.
+  let episodeLogged = false;
   return createClient({
     url: toWsUrl(API_URL),
     connectionParams: () => {
       const token = getToken();
       return token ? { authorization: `Bearer ${token}` } : {};
+    },
+    retryAttempts: Number.POSITIVE_INFINITY,
+    retryWait: async (retries) => {
+      // The library's shape (2^retries seconds + 300–3300 ms jitter), capped
+      // so the probe interval stays bounded during a long outage.
+      const delaySeconds = Math.min(2 ** retries, MAX_RETRY_BACKOFF_SECONDS);
+      await new Promise((resolve) =>
+        setTimeout(
+          resolve,
+          delaySeconds * 1000 + Math.floor(Math.random() * (3000 - 300) + 300),
+        ),
+      );
     },
     shouldRetry: (errOrCloseEvent) => {
       const code = (errOrCloseEvent as { code?: number } | null)?.code;
@@ -89,9 +131,30 @@ function createRealtimeClient(label: string): Client {
     },
     on: {
       error: (error) => {
-        // Silent by design (see the module header). One debug line keeps the
-        // failure discoverable without console spam during retry backoff.
+        // Silent by design (see the module header). One debug line per
+        // episode keeps the failure discoverable without console spam
+        // during retry backoff.
+        if (episodeLogged) return;
+        episodeLogged = true;
         console.debug(`[realtime] ${label} stream error:`, error);
+      },
+      closed: (event) => {
+        // A clean close (code 1000) is the dispose path or a graceful
+        // server shutdown — not worth a line. Abnormal closures are: they
+        // cover a killed backend, which fires `closed` without a separate
+        // `error`.
+        if ((event as { wasClean?: boolean } | null)?.wasClean === true) return;
+        if (episodeLogged) return;
+        episodeLogged = true;
+        console.debug(`[realtime] ${label} stream connection lost`);
+      },
+      connected: (_socket, _payload, wasRetry) => {
+        episodeLogged = false;
+        if (!wasRetry) return;
+        // `wasRetry` is graphql-ws's own per-episode flag: true when this
+        // connection was established after at least one retry attempt.
+        console.debug(`[realtime] ${label} stream reconnected`);
+        onReconnected?.();
       },
     },
   });
@@ -105,9 +168,16 @@ function createRealtimeClient(label: string): Client {
  * The backend rejects unauthenticated handshakes with 4403 before the ack;
  * that (and 4401) is classified non-retryable in `createRealtimeClient`
  * because retrying cannot change the token the app holds.
+ *
+ * `onReconnected` (optional, V6-5) fires once per reconnection episode —
+ * events emitted while the socket was down are not replayed, so the caller
+ * reconciles with its own refetch.
  */
-export function startTicketEventsStream(onEvent: (event: TicketEvent) => void): () => void {
-  const client: Client = createRealtimeClient('ticketEvents');
+export function startTicketEventsStream(
+  onEvent: (event: TicketEvent) => void,
+  onReconnected?: () => void,
+): () => void {
+  const client: Client = createRealtimeClient('ticketEvents', onReconnected);
 
   const unsubscribe = client.subscribe<{ ticketEvents: TicketEvent }>(
     { query: TICKET_EVENTS_SUBSCRIPTION, operationName: 'TicketEvents' },
@@ -169,12 +239,15 @@ export const USER_EVENTS_SUBSCRIPTION = `
 /**
  * Opens the `userEvents` subscription and calls `onNotification` for every
  * notification the server pushes to this caller. Same dispose contract as
- * `startTicketEventsStream`; the store owns the lifecycle.
+ * `startTicketEventsStream`; the store owns the lifecycle. `onReconnected`
+ * fires once per reconnection episode (V6-5) — notification rows persisted
+ * while the socket was down surface through the caller's reconcile refetch.
  */
 export function startUserEventsStream(
   onNotification: (notification: AppNotification) => void,
+  onReconnected?: () => void,
 ): () => void {
-  const client: Client = createRealtimeClient('userEvents');
+  const client: Client = createRealtimeClient('userEvents', onReconnected);
 
   const unsubscribe = client.subscribe<{ userEvents: UserNotificationEvent }>(
     { query: USER_EVENTS_SUBSCRIPTION, operationName: 'UserEvents' },
@@ -236,12 +309,15 @@ export const PRESENCE_EVENTS_SUBSCRIPTION = `
 /**
  * Opens the `presenceEvents` subscription and calls `onEvent` for every
  * online/offline transition. Same dispose contract as the other two
- * streams; the store owns the lifecycle.
+ * streams; the store owns the lifecycle. `onReconnected` fires once per
+ * reconnection episode (V6-5) — transitions missed while the socket was
+ * down are caught up by the caller's refetch of the online snapshot.
  */
 export function startPresenceEventsStream(
   onEvent: (event: PresenceEvent) => void,
+  onReconnected?: () => void,
 ): () => void {
-  const client: Client = createRealtimeClient('presenceEvents');
+  const client: Client = createRealtimeClient('presenceEvents', onReconnected);
 
   const unsubscribe = client.subscribe<{ presenceEvents: PresenceEvent }>(
     { query: PRESENCE_EVENTS_SUBSCRIPTION, operationName: 'PresenceEvents' },

@@ -15,7 +15,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useTicketStore } from '../../src/store/useTicketStore';
 import * as api from '../../src/api/modules';
-import { startTicketEventsStream, type TicketEvent } from '../../src/api/realtime';
+import {
+  startTicketEventsStream,
+  startUserEventsStream,
+  startPresenceEventsStream,
+  type TicketEvent,
+} from '../../src/api/realtime';
 import type { EnterpriseTicket } from '../../src/types/ticketing';
 
 vi.mock('../../src/api/modules');
@@ -316,5 +321,72 @@ describe('event policy', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(api.apiFetchTicket).not.toHaveBeenCalled();
     expect(api.apiFetchTickets).toHaveBeenCalledOnce();
+  });
+});
+
+// ---- Reconnect reconciliation (TODO_V6 #V6-5) ----
+
+describe('reconnect reconciliation (V6-5)', () => {
+  /** The reconcile hook the store handed the ticket stream starter. */
+  function reconcileHook(): () => void {
+    return mockedStartStream.mock.calls[0][1] as () => void;
+  }
+
+  async function bootstrapAdmin(): Promise<void> {
+    await setConnected(true);
+    vi.mocked(api.apiFetchTickets).mockResolvedValue([ticketA()]);
+    await useTicketStore.getState().bootstrap();
+  }
+
+  it('passes a reconcile hook to all three stream starters', async () => {
+    await setConnected(true);
+    await useTicketStore.getState().bootstrap();
+    expect(mockedStartStream.mock.calls[0][1]).toBeTypeOf('function');
+    expect(vi.mocked(startUserEventsStream).mock.calls[0][1]).toBeTypeOf('function');
+    expect(vi.mocked(startPresenceEventsStream).mock.calls[0][1]).toBeTypeOf('function');
+  });
+
+  it('refetches the event-touched surfaces once after a reconnection', async () => {
+    await bootstrapAdmin();
+    reconcileHook()();
+    await vi.advanceTimersByTimeAsync(800);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    // Bootstrap fetched each once; the reconcile pass fetches each once more
+    // — tickets (which also reconciles the open drawer, same store), the
+    // notification inbox and the presence snapshot.
+    expect(api.apiFetchTickets).toHaveBeenCalledTimes(2);
+    expect(api.apiFetchNotifications).toHaveBeenCalledTimes(2);
+    expect(api.apiFetchUsersOnline).toHaveBeenCalledTimes(2);
+    expect(useTicketStore.getState().toasts).toHaveLength(0);
+  });
+
+  it('collapses the three streams reconnecting into a single pass', async () => {
+    await bootstrapAdmin();
+    const hook = reconcileHook();
+    // Each stream reconnects independently — one flap fires the hook up to
+    // three times inside the debounce window.
+    hook();
+    hook();
+    hook();
+    await vi.advanceTimersByTimeAsync(800);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(api.apiFetchTickets).toHaveBeenCalledTimes(2);
+    expect(api.apiFetchNotifications).toHaveBeenCalledTimes(2);
+    expect(api.apiFetchUsersOnline).toHaveBeenCalledTimes(2);
+  });
+
+  it('is a no-op once the session is gone', async () => {
+    await bootstrapAdmin();
+    const hook = reconcileHook();
+    useTicketStore.getState().logout();
+    await setConnected(false);
+    // A reconnect hook that lands after logout (the real socket is being
+    // disposed) must never schedule a pass against the wiped state.
+    hook();
+    await vi.advanceTimersByTimeAsync(800);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(api.apiFetchTickets).toHaveBeenCalledOnce(); // bootstrap only
+    expect(api.apiFetchNotifications).toHaveBeenCalledOnce();
+    expect(api.apiFetchUsersOnline).toHaveBeenCalledOnce();
   });
 });

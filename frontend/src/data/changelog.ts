@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.46',
+    date: '2026-12-11',
+    title: 'Real-time now survives connection drops',
+    items: [
+      { type: 'added', text: 'If the live connection drops — a network blip, or the server being briefly restarted while you have the app open — it now reconnects on its own and quietly catches up on anything you missed: the ticket list, the notification bell and the online indicators refresh themselves within a few seconds of reconnecting, with no reload needed.' },
+      { type: 'changed', text: 'When real-time is unavailable (for example a proxy that blocks the connection, or the server being down), the app stays fully usable exactly as before — sign in, refresh and every action work — with no error messages and no console noise. The retry loop stays silent while it probes, so a server restart is picked up automatically without you doing anything.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.45',
     date: '2026-12-11',
     title: 'The notification bell sits at the far top right',

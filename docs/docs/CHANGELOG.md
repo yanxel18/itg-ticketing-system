@@ -8,6 +8,23 @@ _Relative links to those files are deliberately avoided: this page is served fro
 the site root (`routeBasePath: '/'`), where the repository's folder layout does
 not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
+## 1.0.8 — Reconnect & resilience (2026-12-11)
+
+### Added
+
+- **`api/realtime`** — a *Reconnect & resilience* section (#V6-5): the tuned
+  graphql-ws reconnect policy (`retryAttempts: Infinity`, backoff capped at
+  30 s so a long outage settles into a ~31.5 s probe, 4401/4403 non-retryable),
+  the debounced post-reconnect reconciliation (a silent, session-guarded refetch
+  of tickets + notifications + presence; analytics deliberately excluded because
+  its range selector is component-local state), the silent degraded-state
+  contract (no error toasts, no per-attempt console spam — one episode line per
+  stream, re-armed on each successful reconnect), and the deliberate decision
+  **not** to add a visible connection indicator (the degraded app is
+  functionally identical). The deployment notes gained a Traefik
+  WebSocket-upgrade bullet; the "still not here" list and the V6-2
+  silent-degradation item now point at this section.
+
 ## 1.0.7 — Presence (2026-12-11)
 
 ### Added

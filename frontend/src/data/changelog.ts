@@ -17,6 +17,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.45',
+    date: '2026-12-11',
+    title: 'The notification bell sits at the far top right',
+    items: [
+      { type: 'changed', text: 'The bell is now the last item in the header, at the far right corner next to the "New Ticket" button, and the header actions sit flush against the right edge — on wide screens they used to float mid-bar because of the search box width cap. The notifications panel still opens right-aligned under the bell.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.44',
     date: '2026-12-11',
     title: 'See who is online',

@@ -5,6 +5,19 @@ This changelog is also displayed in-app: **Sidebar → Changelog** (data: `src/d
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow Semantic Versioning.
 
+## [2.0.0-dev.45] - 2026-12-11
+
+### Changed
+- **The notification bell moved to the furthest top-right of the header**
+  (owner request). It now sits right of the "New Ticket" button, at the
+  header's right corner; the notifications panel still opens flush to the
+  right edge under the bell.
+- **The header's action group is pinned to the right edge.** The search box
+  is capped at `max-w-2xl`, so on wide screens the leftover flex space used
+  to strand the bell and the New Ticket button mid-header (~150 px short of
+  the edge at 1280 px wide). The group now carries `ml-auto` and sits at
+  the right padding; the search keeps its intended cap.
+
 ## [2.0.0-dev.44] - 2026-12-11
 
 ### Added

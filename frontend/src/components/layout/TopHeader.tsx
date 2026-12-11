@@ -176,17 +176,24 @@ export default function TopHeader() {
         )}
       </div>
 
-      <NotificationsBell />
-
+      {/* ml-auto: the search box is capped at max-w-2xl, so without this the
+          leftover flex space would strand the action group mid-header
+          instead of at the corner (measured: ~150 px at 1280 px wide). */}
       <button
         type="button"
-        className="btn-primary shrink-0"
+        className="btn-primary ml-auto shrink-0"
         onClick={() => setCreateModalOpen(true)}
         aria-label={t('shell.newTicket')}
         title={t('shell.newTicket')}
       >
         <Plus size={16} /> <span className="hidden sm:inline">{t('shell.newTicket')}</span>
       </button>
+
+      {/* Furthest right in the header (owner request, 2026-12-11): the bell
+          reads as the corner notification anchor, not a toolbar item next
+          to the primary action. Its dropdown is anchored right-0 on this
+          wrapper, so it keeps opening flush to the header's right edge. */}
+      <NotificationsBell />
     </header>
   );
 }

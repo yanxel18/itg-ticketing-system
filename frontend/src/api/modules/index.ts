@@ -23,3 +23,4 @@ export * from './reference';
 export * from './search';
 export * from './settings';
 export * from './notifications';
+export * from './presence';

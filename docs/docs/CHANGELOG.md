@@ -8,6 +8,21 @@ _Relative links to those files are deliberately avoided: this page is served fro
 the site root (`routeBasePath: '/'`), where the repository's folder layout does
 not exist as URLs. `onBrokenLinks: 'throw'` catches it if one is added._
 
+## 1.0.7 — Presence (2026-12-11)
+
+### Added
+
+- **`api/realtime`** — a *third stream* section for `presenceEvents`
+  (#V6-4): the transition-payload model (`usersOnline` snapshot + one event
+  per user-level transition), the reference-counted in-process registry and
+  its Redis swap seam (#V6-6), the liveness policy (protocol-level keep-alive
+  + pong refresh, 30 s sweep over a 45 s stale window as a backstop only),
+  the **privacy decision** (presence is visible to every signed-in session,
+  no permission key — the JWT handshake is the gate), the membership-only
+  best-effort client model, and the UI surfaces (User Management badge +
+  dots, `● ` assignee option prefix). The stream table and the "still not
+  here" list updated accordingly.
+
 ## 1.0.6 — In-app notifications (2026-12-10)
 
 ### Added

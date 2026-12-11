@@ -32,6 +32,8 @@ vi.mock('../../src/api/client', async () => {
 vi.mock('../../src/api/realtime', () => ({
   startTicketEventsStream: vi.fn(),
   startUserEventsStream: vi.fn(),
+  // V6-4: the store pulls the presence stream from the same module.
+  startPresenceEventsStream: vi.fn(),
 }));
 
 const mockedStartUserEvents = vi.mocked(startUserEventsStream);
@@ -130,6 +132,7 @@ async function bootstrapAdmin() {
     slaAtRiskThresholdMinutes: 30,
   });
   vi.mocked(api.apiFetchNotifications).mockResolvedValue(page({ items: [], unreadCount: 0 }));
+  vi.mocked(api.apiFetchUsersOnline).mockResolvedValue([]);
   await useTicketStore.getState().bootstrap();
 }
 

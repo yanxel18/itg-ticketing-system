@@ -17,6 +17,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    release: 'v2.0.0-dev.44',
+    date: '2026-12-11',
+    title: 'See who is online',
+    items: [
+      { type: 'added', text: 'User Management now shows who is online: a count of users online right now at the top of the page, and a green dot next to each online user. The assignee picker in the ticket view marks online agents with a dot too, so you can see at a glance who is around to pick up a ticket.' },
+      { type: 'added', text: 'Presence updates on its own: when a colleague opens or closes the app, the dots and the count change within seconds — no reload needed. Several tabs of the same person count once, and if the live connection is unavailable nothing breaks: the indicators simply stay as they are, with no error messages.' },
+    ],
+  },
+  {
     release: 'v2.0.0-dev.43',
     date: '2026-12-10',
     title: 'Notifications: a bell, a panel and a history page',

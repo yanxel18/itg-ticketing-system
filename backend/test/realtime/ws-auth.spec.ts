@@ -3,6 +3,7 @@ import {
   extractBearerToken,
   extractBearerHeader,
   createWsOnConnect,
+  createWsOnDisconnect,
   buildGraphqlContext,
 } from '../../src/realtime/ws-auth';
 import { JwtService } from '@nestjs/jwt';
@@ -72,6 +73,72 @@ describe('createWsOnConnect', () => {
   it('accepts a bare token (no Bearer prefix)', async () => {
     const onConnect = createWsOnConnect(fakeJwt(async () => ({ sub: 'u1' })));
     await expect(onConnect({ connectionParams: { authorization: 'good' } })).resolves.toBe(true);
+  });
+});
+
+describe('createWsOnConnect — presence hooks (V6-4)', () => {
+  it('calls onAuthorized with the connection context and the verified sub', async () => {
+    const onAuthorized = vi.fn();
+    const onConnect = createWsOnConnect(fakeJwt(async () => ({ sub: 'u1' })), onAuthorized);
+    const ctx = { connectionParams: { authorization: 'Bearer good' } };
+    await expect(onConnect(ctx)).resolves.toBe(true);
+    expect(onAuthorized).toHaveBeenCalledWith(ctx, 'u1');
+  });
+
+  it('does not call the hook when the connection is rejected', async () => {
+    const onAuthorized = vi.fn();
+    const noToken = createWsOnConnect(fakeJwt(async () => ({ sub: 'u1' })), onAuthorized);
+    await noToken({ connectionParams: {} });
+    const badToken = createWsOnConnect(
+      fakeJwt(async () => {
+        throw new Error('expired');
+      }),
+      onAuthorized,
+    );
+    await badToken({ connectionParams: { authorization: 'Bearer bad' } });
+    expect(onAuthorized).not.toHaveBeenCalled();
+  });
+
+  it('accepts the connection but skips the hook when the payload carries no usable sub', async () => {
+    for (const payload of [{}, { sub: 42 }, { sub: '' }, null]) {
+      const onAuthorized = vi.fn();
+      const onConnect = createWsOnConnect(fakeJwt(async () => payload), onAuthorized);
+      await expect(
+        onConnect({ connectionParams: { authorization: 'Bearer good' } }),
+      ).resolves.toBe(true);
+      expect(onAuthorized).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a throwing hook never locks the caller out — the connection is still accepted', async () => {
+    const onAuthorized = vi.fn(() => {
+      throw new Error('registry exploded');
+    });
+    const onConnect = createWsOnConnect(fakeJwt(async () => ({ sub: 'u1' })), onAuthorized);
+    await expect(
+      onConnect({ connectionParams: { authorization: 'Bearer good' } }),
+    ).resolves.toBe(true);
+  });
+});
+
+describe('createWsOnDisconnect', () => {
+  it('invokes the handler with the connection context', () => {
+    const onDisconnected = vi.fn();
+    const onDisconnect = createWsOnDisconnect(onDisconnected);
+    const ctx = { extra: { presenceConnId: 'c1' } };
+    onDisconnect(ctx);
+    expect(onDisconnected).toHaveBeenCalledWith(ctx);
+  });
+
+  it('swallows a throwing handler (best-effort teardown)', () => {
+    const onDisconnect = createWsOnDisconnect(() => {
+      throw new Error('boom');
+    });
+    expect(() => onDisconnect({})).not.toThrow();
+  });
+
+  it('is a no-op without a handler', () => {
+    expect(() => createWsOnDisconnect()({})).not.toThrow();
   });
 });
 

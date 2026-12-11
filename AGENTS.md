@@ -122,13 +122,14 @@ the workspace now stays behind a "Restoring your session…" screen until
 login screen instead of falling through to demo data. FE 2.0.0-dev.30.
 See Task Log.
 
-**➡️ Phase: Version 6 — in progress (3/6).** Backlog and workflow: `TODO_V6.md`
+**➡️ Phase: Version 6 — in progress (4/6).** Backlog and workflow: `TODO_V6.md`
 (2026-12-10). The system gains **real-time updates & dynamic sync** — the reported
 gap was that an agent's status change or reply never reached a requester's open
 window without a manual refresh. Owner-delegated architecture (constraint: "not
 heavy"): GraphQL subscriptions over WebSocket (`graphql-ws`) on the existing
 NestJS Apollo server, an in-process `EventBus` behind an interface (Redis swap
-seam for multi-instance, deferred V6-6), connection-registry presence later.
+seam for multi-instance, deferred V6-6), connection-registry presence (V6-4,
+done).
 **Kafka and Redis rejected** for the single-container pilot — rationale recorded
 in `TODO_V6.md`. **V6-1 real-time backbone DONE (2026-12-10):** `ticketEvents`
 subscription with three scoping gates (JWT-verified WS handshake → close 4403
@@ -159,8 +160,28 @@ keyset `(createdAt, id)` cursor paging. Verified: backend 459/459, frontend
 under ja-JP (live assignment → toast + badge + styled row; out-of-scope
 requester gets zero events at three independent levels; 8/15/16 lazy-load +
 pagination counts). Changelogs BE 2.0.0-dev.34 / FE 2.0.0-dev.43.
-Remaining: V6-4 (presence), V6-5 (reconnect), V6-6 (multi-instance,
-deferred). See Task Log.
+**V6-4 presence DONE (2026-12-11):** a reference-counted in-process registry
+(a user is online while they hold ≥1 WS connection — two tabs = one
+transition per direction), fed by WS hooks that register after JWT
+verification and release on disconnect (connection id rides `ctx.extra`,
+shared by both hooks), protocol-level keep-alive (pong hook) as liveness and
+a 30 s/45 s sweep strictly as a missed-close backstop; `usersOnline` query +
+`presenceEvents` subscription (one `{ userId, online, at }` per user-level
+transition); **no permission keys** — visible to every signed-in session
+(documented privacy decision), the JWT handshake is the gate (unauth socket →
+4403 before ack, e2e-pinned with a positive control). Frontend:
+membership-only `onlineUserIds` (bootstrap snapshot + live transitions,
+disposed on logout, mid-flight guard), best-effort and silent (never toasts);
+User Management summary badge + per-row dot, `● ` prefix on online agents in
+the assignee picker. No DB change. Deviations recorded: protocol keep-alive
+instead of a custom ping loop; the summary counts every online user, not just
+agents. Verified: backend 512/512 (45 new presence tests incl. real-socket
+e2e — 4403 unauth with no leak, dead-tab release), frontend 330/330 (11 new
+store tests), acceptance e2e 3/3 under ja-JP (two browsers see each other
+online within seconds; closed tab goes offline; assignee mark/drop; unauth
+socket 4403 + authenticated control). Changelogs BE 2.0.0-dev.35 / FE
+2.0.0-dev.44; docs `api/realtime` third-stream section (docs changelog 1.0.7).
+Remaining: V6-5 (reconnect), V6-6 (multi-instance, deferred). See Task Log.
 
 **➡️ Phase: Version 5 — in progress (12/18).** Backlog and workflow: `TODO_V5.md`
 (2026-12-09). The project shifts from demo to an **in-house pilot on an Ubuntu server
@@ -386,6 +407,72 @@ tracked as follow-up work, not a V3-7 regression.
 <!-- Append one entry per completed task, newest first. Format: -->
 <!-- ### YYYY-MM-DD — Task title -->
 <!-- - What was done, files touched, test/verification results. -->
+
+### 2026-12-11 — TODO_V6 #V6-4: presence (who is online) ✅
+- **What:** the owner's "check who is online" landed with the in-process
+  registry — Redis stays deferred to V6-6 (multi-instance). New backend
+  module `backend/src/presence/`: `PresenceRegistry` (pure maps,
+  **reference-counted** — a user is online while they hold ≥1 connection, so
+  two tabs produce one transition per direction; injectable `now` for test
+  clocks; the V6-6 Redis swap seam), `PresenceService` (transitions → the
+  `EventBus`'s new `presence` scope; best-effort publishing — a bus failure
+  is logged, never propagates into the handshake; 30 s sweep over a 45 s
+  stale window, `unref`'d), `presence.ws-hooks.ts` (connection id generated
+  once and stashed on `ctx.extra` — graphql-ws hands the *same* context
+  object to both hooks; register after JWT verification, release on
+  disconnect, `pong` listener refreshes liveness), `PresenceResolver`
+  (**`usersOnline`** → sorted `[ID!]`; **`presenceEvents`** →
+  `{ userId, online, at }`). `ws-auth.ts` grew the hook seams —
+  `createWsOnConnect` takes an optional `onAuthorized` (a throwing hook is
+  logged and the connection still accepted: a presence failure must never
+  lock anyone out), plus `createWsOnDisconnect` and the shared
+  `WsHookContext`; `app.module.ts` wires both into the subscription config.
+  **No DB change, no permission keys** — presence is visible to every
+  signed-in session (documented privacy decision; the JWT handshake is the
+  gate, unauthenticated sockets are closed 4403 before ack). Frontend:
+  membership-only `onlineUserIds` (bootstrap `usersOnline` snapshot + live
+  transitions on the same socket, disposed on logout, mid-flight guard drops
+  a late snapshot), best-effort and silent (never toasts — presence is
+  decoration, not a workflow); User Management summary badge + per-row dot,
+  `● ` text prefix on online agents in the drawer's assignee picker (a
+  native `<option>` cannot hold HTML).
+- **Deviations recorded:** protocol-level keep-alive (graphql-ws 12 s ping,
+  pong hook) instead of a custom ping loop — the sweep is strictly a
+  missed-close backstop and a graceful close releases immediately; the
+  summary counts **every online user**, not just agents (User Management
+  lists all accounts; an agent-only count would hide online admins and
+  requesters from the one screen an admin watches).
+- **Verified:** backend `tsc --noEmit` clean + **512/512** (45 new presence
+  tests — registry 15, service 9, ws-hooks 9, resolver 7, real-socket e2e 5
+  incl. 4403-unauth with no ack and **no presence leak** + abrupt dead-tab
+  release; ws-auth/event-bus specs extended); frontend `tsc -b --force`
+  clean + **330/330** (11 new store tests: snapshot application,
+  post-logout mid-flight guard, transition add/remove, lifecycle);
+  acceptance e2e `frontend/e2e/presence.spec.ts` **3/3 in 2.0 m** under
+  ja-JP in two real browser contexts — badge +1 the moment the agent
+  connects, row dot appears, both drop on tab close, assignee select marks
+  and drops, raw handshake without a token closed 4403 while the same probe
+  with the admin token is acknowledged (positive control); fixture cleanup
+  verified (throwaway ticket + agent deleted). Docs: `api/realtime`
+  third-stream section + privacy note (docs changelog 1.0.7), BE
+  2.0.0-dev.35, FE 2.0.0-dev.44 + in-app entry; Docusaurus build green.
+- **Traps:** (1) **NestJS dynamic-module DI** — a `forRootAsync`
+  `useFactory`'s DI context is the dynamic module: only `global: true`
+  providers resolve there; `PresenceService` (non-global) must be in the
+  module options' `imports` or boot fails with an argument-resolution error.
+  (2) graphql-ws passes the **same** context object to `onConnect` and
+  `onDisconnect` — `ctx.extra` is what makes ref-counting possible without
+  the registry ever seeing a socket. (3) E2E **view anchoring** — the
+  User Management badge unmounts on navigation and the drawer's
+  `.fixed.inset-0` overlay covers the sidebar; per-view assertions must
+  stay in their own view (first draft navigated mid-test and asserted the
+  unmounted badge). (4) Running FE+BE suites **concurrently** starves the
+  bcrypt-heavy specs past 5 s and aborted tests cascade into neighbours
+  (V5-17 trap re-hit) — run suites sequentially on this desktop. (5) The
+  `client.spec` first-test cold Apollo-chain import takes up to ~7 s — its
+  5 s default was the recurring flake; that one test now carries an explicit
+  20 s cap (test-only, disclosed in the PR).
+- **Next:** V6-5 reconnect & resilience.
 
 ### 2026-12-10 — TODO_V6 #V6-3: in-app notifications (bell + history + toasts) ✅
 - **What:** the owner's "notification on the upper right for all events …

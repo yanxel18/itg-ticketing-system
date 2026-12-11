@@ -41,6 +41,10 @@ const bundle = {
   deactivateTitle: 'ユーザーを無効化',
   reactivateTitle: 'ユーザーを再有効化',
   deleteUserTitle: 'ユーザーを削除',
+  // プレセンス（V6-4）
+  onlineNow: 'オンライン中: {{count}}人',
+  online: 'オンライン',
+  offline: 'オフライン',
 };
 
 export default bundle;

@@ -12,7 +12,7 @@ import { Injectable, Logger } from '@nestjs/common';
  * class (used as the DI token) rather than on the concrete implementation.
  */
 
-/** Coarse routing topic. V6-1 only uses `ticket`; `user`/`presence` arrive in V6-3/V6-4. */
+/** Coarse routing topic. `ticket` (V6-1), `user` (V6-3) and `presence` (V6-4) are all in use. */
 export type EventScope = 'ticket' | 'user' | 'presence';
 
 /**
@@ -43,6 +43,14 @@ export const REALTIME_EVENTS = {
    * prepend it without a refetch.
    */
   NOTIFICATION_CREATED: 'notification.created',
+  /**
+   * V6-4: published on the `presence` scope when a user's last WebSocket
+   * connection opens (`presence.online`) or closes (`presence.offline`).
+   * One transition per user, never per connection — a user with two tabs
+   * going offline in one tab produces no event.
+   */
+  PRESENCE_ONLINE: 'presence.online',
+  PRESENCE_OFFLINE: 'presence.offline',
 } as const;
 
 export type RealtimeEventType =
@@ -110,20 +118,32 @@ export interface UserNotificationEvent {
   notification: AppNotificationSnapshot;
 }
 
+/**
+ * A presence-scoped real-time event (V6-4): one per user-level online/offline
+ * transition. `at` is the ISO timestamp of the transition — clients render or
+ * log it; the registry (not the event) is the source of truth for current
+ * state, so a client that misses one reconciles with the `usersOnline` query.
+ */
+export interface PresenceEvent {
+  type: typeof REALTIME_EVENTS.PRESENCE_ONLINE | typeof REALTIME_EVENTS.PRESENCE_OFFLINE;
+  userId: string;
+  /** ISO timestamp of the transition. */
+  at: string;
+}
+
 /** Any event on any scope — the bus's internal storage type. */
-export type AnyRealtimeEvent = RealtimeEvent | UserNotificationEvent;
+export type AnyRealtimeEvent = RealtimeEvent | UserNotificationEvent | PresenceEvent;
 
 /**
  * Scope → event-shape mapping. This is what makes `publish`/`subscribe`
  * type-safe per scope: a publisher cannot accidentally send a
  * `UserNotificationEvent` on the `ticket` scope, and a subscriber's handler is
- * typed for the scope it chose. `presence` keeps the V6-1 placeholder shape
- * until V6-4 defines its events.
+ * typed for the scope it chose.
  */
 export interface ScopeEventMap {
   ticket: RealtimeEvent;
   user: UserNotificationEvent;
-  presence: RealtimeEvent;
+  presence: PresenceEvent;
 }
 
 /**

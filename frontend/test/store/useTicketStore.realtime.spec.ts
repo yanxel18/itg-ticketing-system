@@ -32,10 +32,11 @@ vi.mock('../../src/api/client', async () => {
 });
 vi.mock('../../src/api/realtime', () => ({
   startTicketEventsStream: vi.fn(),
-  // The store imports both streams from this module (V6-2 ticket events,
-  // V6-3 notifications); the factory must export every name it pulls in or
-  // bootstrap throws on the undefined import.
+  // The store imports all three streams from this module (V6-2 ticket
+  // events, V6-3 notifications, V6-4 presence); the factory must export
+  // every name it pulls in or bootstrap throws on the undefined import.
   startUserEventsStream: vi.fn(),
+  startPresenceEventsStream: vi.fn(),
 }));
 
 const mockedStartStream = vi.mocked(startTicketEventsStream);
@@ -127,6 +128,7 @@ beforeEach(async () => {
     nextCursor: null,
     unreadCount: 0,
   });
+  vi.mocked(api.apiFetchUsersOnline).mockResolvedValue([]);
   vi.mocked(api.apiFetchTicket).mockResolvedValue(ticketA());
   useTicketStore.setState({
     tickets: [],

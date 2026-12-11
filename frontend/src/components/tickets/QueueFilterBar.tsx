@@ -117,10 +117,13 @@ export default function QueueFilterBar({ stacked = false }: { stacked?: boolean 
     [state.tickets, state.agents, state.routingRules],
   );
 
-  const assigneeLabel = (id: string) =>
-    id === UNASSIGNED_FILTER
-      ? t('common.unassigned')
-      : state.agents.find((a) => a.id === id)?.name ?? id;
+  const assigneeLabel = (id: string) => {
+    if (id === UNASSIGNED_FILTER) return t('common.unassigned');
+    const name = state.agents.find((a) => a.id === id)?.name ?? id;
+    // V6-4: mark online agents. Native <option> elements cannot hold HTML,
+    // so the dot is a text prefix.
+    return state.onlineUserIds.includes(id) ? `● ${name}` : name;
+  };
 
   const hasActiveFilters =
     Boolean(filters.idSubject.trim()) ||

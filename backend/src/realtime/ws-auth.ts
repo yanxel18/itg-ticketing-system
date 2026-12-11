@@ -28,26 +28,87 @@ export function extractBearerHeader(connectionParams: unknown): string | undefin
 }
 
 /**
+ * The slice of a graphql-ws connection `Context` the hooks below touch. The
+ * real context also carries `connectionInitReceived`, `acknowledged` and
+ * `subscriptions`; `extra` is the mutable `{ socket, request }` object the
+ * ws adapter was given, and graphql-ws hands the *same* context object to
+ * `onConnect` and `onDisconnect` — which is what lets a hook stash per-
+ * connection state (V6-4's presence id) on `extra` between the two.
+ *
+ * `extra` is typed loosely on purpose: graphql-ws declares it as its generic
+ * `E` (defaulting to `unknown`), and a stricter type here would make the
+ * hooks non-assignable to its `ServerOptions` regardless of what runs in it.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export interface WsHookContext {
+  connectionParams?: unknown;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  extra?: any;
+}
+
+/**
  * graphql-ws `onConnect` gate. Runs when the client sends `connection_init`;
  * verifying the JWT here rejects an unauthenticated socket *before* it is
  * acknowledged (`return false` → close 4403), rather than letting it connect and
  * only fail later on `Subscribe`. A valid token is accepted; the resolver-level
  * guards re-verify per operation, so this is the connection-level half of the
  * same check, not a second source of truth.
+ *
+ * `onAuthorized` (V6-4) runs after a successful verification with the
+ * connection context and the caller's user id — the presence registry hooks
+ * in here. It is best-effort like every other real-time side effect: a hook
+ * that throws is logged and the connection is still accepted, because a
+ * presence failure must never lock anyone out of the app.
  */
-export function createWsOnConnect(jwtService: JwtService) {
-  return async (ctx: { connectionParams?: unknown }): Promise<boolean> => {
+export function createWsOnConnect(
+  jwtService: JwtService,
+  onAuthorized?: (ctx: WsHookContext, userId: string) => void,
+) {
+  return async (ctx: WsHookContext): Promise<boolean> => {
     const token = extractBearerToken(ctx.connectionParams);
     if (!token) {
       logger.warn('WebSocket connection rejected: no bearer token in connectionParams');
       return false;
     }
     try {
-      await jwtService.verifyAsync<AuthedUser>(token);
+      const payload = await jwtService.verifyAsync<AuthedUser>(token);
+      if (onAuthorized) {
+        // `sub` is the only identity claim the payload carries (auth.service
+        // signs { sub, email, role }); the type guard keeps a malformed token
+        // from reaching the hook.
+        const userId = payload?.sub;
+        if (typeof userId === 'string' && userId.length > 0) {
+          try {
+            onAuthorized(ctx, userId);
+          } catch (err) {
+            logger.warn(`WebSocket onConnect hook failed: ${(err as Error).message}`);
+          }
+        }
+      }
       return true;
     } catch {
       logger.warn('WebSocket connection rejected: invalid or expired token');
       return false;
+    }
+  };
+}
+
+/**
+ * graphql-ws `onDisconnect` hook (V6-4). Fires only for connections that were
+ * acknowledged, after the client's subscriptions have completed gracefully —
+ * the exact counterpart of a successful `onConnect`. Used to release presence
+ * registrations; exceptions are logged and swallowed for the same
+ * best-effort reason as `onAuthorized`.
+ */
+export function createWsOnDisconnect(
+  onDisconnected?: (ctx: WsHookContext) => void,
+): (ctx: WsHookContext) => void {
+  return (ctx: WsHookContext): void => {
+    if (!onDisconnected) return;
+    try {
+      onDisconnected(ctx);
+    } catch (err) {
+      logger.warn(`WebSocket onDisconnect hook failed: ${(err as Error).message}`);
     }
   };
 }

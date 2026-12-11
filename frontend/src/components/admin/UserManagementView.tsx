@@ -59,6 +59,9 @@ export default function UserManagementView() {
   // Set when a global search result pointed at a user account (V5-17):
   // highlight that row and scroll it into view. Any view change clears it.
   const highlightUserId = useTicketStore((s) => s.highlightUserId);
+  // V6-4: users with a live connection right now (bootstrap snapshot +
+  // presence stream transitions).
+  const onlineUserIds = useTicketStore((s) => s.onlineUserIds);
   const { t } = useTranslation();
 
   useEffect(() => {
@@ -195,6 +198,10 @@ export default function UserManagementView() {
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
               {users.length}
             </span>
+            <span className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+              {t('users.onlineNow', { count: onlineUserIds.length })}
+            </span>
           </div>
           <button type="button" className="btn-secondary !py-1 text-xs" onClick={startNew} disabled={busy}>
             <Plus size={12} /> {t('users.newUser')}
@@ -226,7 +233,17 @@ export default function UserManagementView() {
                   )}
                 >
                   <td className="px-4 py-2.5">
-                    <div className="font-medium text-slate-800">{u.name}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-slate-800">{u.name}</span>
+                      {onlineUserIds.includes(u.id) && (
+                        <span
+                          className="inline-block h-2 w-2 rounded-full bg-emerald-500"
+                          role="img"
+                          aria-label={t('users.online')}
+                          title={t('users.online')}
+                        />
+                      )}
+                    </div>
                     {u.title && <div className="text-[11px] text-slate-400">{u.title}</div>}
                   </td>
                   <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600">{u.username ?? '—'}</td>

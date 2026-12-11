@@ -41,6 +41,10 @@ const bundle = {
   deactivateTitle: 'Deactivate user',
   reactivateTitle: 'Reactivate user',
   deleteUserTitle: 'Delete user',
+  // Presence (V6-4)
+  onlineNow: 'Online now: {{count}}',
+  online: 'Online',
+  offline: 'Offline',
 };
 
 export default bundle;

@@ -42,6 +42,8 @@ import {
   TICKET_EVENTS_SUBSCRIPTION,
   startUserEventsStream,
   USER_EVENTS_SUBSCRIPTION,
+  startPresenceEventsStream,
+  PRESENCE_EVENTS_SUBSCRIPTION,
 } from '../../src/api/realtime';
 
 const mockedCreateClient = vi.mocked(createClient);
@@ -303,6 +305,86 @@ describe('startUserEventsStream', () => {
 
   it('returns an idempotent dispose that ends the subscription and the client', () => {
     const dispose = startUserEventsStream(vi.fn());
+    dispose();
+    dispose();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(client.dispose).toHaveBeenCalledOnce();
+  });
+});
+
+// ---- Presence stream (TODO_V6 #V6-4) ----
+
+describe('PRESENCE_EVENTS_SUBSCRIPTION', () => {
+  it('declares the PresenceEvents subscription with exactly the V6-4 transition fields', () => {
+    const doc = parse(PRESENCE_EVENTS_SUBSCRIPTION);
+    expect(doc.definitions).toHaveLength(1);
+    const op = doc.definitions[0] as OperationDefinitionNode;
+    expect(op.operation).toBe('subscription');
+    expect(op.name?.value).toBe('PresenceEvents');
+    const root = op.selectionSet.selections[0] as FieldNode;
+    expect(root.name.value).toBe('presenceEvents');
+    const fields = (root.selectionSet?.selections ?? []).map(
+      (s) => (s as FieldNode).name.value,
+    );
+    expect(fields).toEqual(['userId', 'online', 'at']);
+  });
+});
+
+describe('startPresenceEventsStream', () => {
+  it('subscribes with the PresenceEvents operation and forwards transitions', () => {
+    const onEvent = vi.fn();
+    startPresenceEventsStream(onEvent);
+
+    const [payload, sink] = client.subscribe.mock.calls[0] as unknown as [
+      { query: string; operationName?: string },
+      FakeSink,
+    ];
+    expect(payload.operationName).toBe('PresenceEvents');
+    expect(payload.query).toBe(PRESENCE_EVENTS_SUBSCRIPTION);
+
+    const transition = {
+      userId: 'u-1',
+      online: true,
+      at: '2026-12-11T00:00:00.000Z',
+    };
+    sink.next({ data: { presenceEvents: transition } });
+    expect(onEvent).toHaveBeenCalledWith(transition);
+  });
+
+  it('drops malformed payloads instead of crashing the stream', () => {
+    const onEvent = vi.fn();
+    startPresenceEventsStream(onEvent);
+    const [, sink] = client.subscribe.mock.calls[0] as unknown as [unknown, FakeSink];
+
+    sink.next({ data: { presenceEvents: null } });
+    sink.next({ data: { presenceEvents: {} } });
+    sink.next(undefined);
+    // userId must be a string and online a boolean — anything else is dropped.
+    sink.next({ data: { presenceEvents: { userId: 42, online: true, at: 'x' } } });
+    sink.next({ data: { presenceEvents: { userId: 'u-1', online: 'yes', at: 'x' } } });
+    expect(onEvent).not.toHaveBeenCalled();
+
+    // A subscription-level error or completion must not throw into graphql-ws.
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    sink.error(new Error('stream error'));
+    sink.complete();
+    expect(onEvent).not.toHaveBeenCalled();
+    debug.mockRestore();
+  });
+
+  it('authenticates every connect and classifies auth rejections like the other streams', () => {
+    startPresenceEventsStream(vi.fn());
+    const options = mockedCreateClient.mock.calls[0][0];
+    expect(options.url).toBe(`ws://${location.host}/graphql`);
+
+    const shouldRetry = options.shouldRetry as unknown as (e: unknown) => boolean;
+    expect(shouldRetry({ code: 4401 })).toBe(false);
+    expect(shouldRetry({ code: 4403 })).toBe(false);
+    expect(shouldRetry({ code: 1006 })).toBe(true);
+  });
+
+  it('returns an idempotent dispose that ends the subscription and the client', () => {
+    const dispose = startPresenceEventsStream(vi.fn());
     dispose();
     dispose();
     expect(unsubscribe).toHaveBeenCalledOnce();

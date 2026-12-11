@@ -19,7 +19,7 @@ notification inbox** (`userEvents`).
 | Transport | GraphQL subscriptions over WebSocket (`graphql-ws`, subprotocol `graphql-transport-ws`) |
 | Endpoint | **the same path as the HTTP GraphQL endpoint** (`/graphql`, or `<API_PREFIX>/graphql` in the subpath layout) |
 | Auth | The session JWT, verified at handshake |
-| Streams | `ticketEvents` (V6-1), `userEvents` (notifications, V6-3). `presenceEvents` (V6-4) arrives later |
+| Streams | `ticketEvents` (V6-1), `userEvents` (notifications, V6-3), `presenceEvents` (presence, V6-4) |
 
 There is no second service, no second port and no new protocol: the WebSocket
 server is started by the existing Apollo driver on the GraphQL path, so any
@@ -202,10 +202,59 @@ recipient who was offline simply finds them at next login — the database is
 the durable half, the stream the instant half. The product side (bell, panel,
 history page) is documented under [Notifications](../ui/notifications).
 
-Still not here: presence (#V6-4), reconnect reconciliation and a connection
-indicator (#V6-5).
+## The third stream: `presenceEvents` (presence, #V6-4)
 
-Two properties are worth knowing for those later tasks:
+Who is online right now. The payload is a third variant: a one-line
+**transition** — `{ userId, online, at }` — against a query that answers the
+current state:
+
+```json
+{ "userId": "…", "online": true, "at": "2026-12-11T09:00:00.000Z" }
+```
+
+- **`usersOnline`** (query) returns the sorted user ids of everyone with at
+  least one live WebSocket connection — the client's initial snapshot.
+- **`presenceEvents`** (subscription) emits one event per **user-level**
+  transition: `online: true` when a user's *first* connection opens,
+  `online: false` when their *last* one closes. A user holding two tabs
+  produces no event for the second tab and no offline event when one of them
+  closes — the registry reference-counts connections, so clients never
+  deduplicate.
+
+The registry (`backend/src/presence/presence-registry.ts`) is a pure
+in-process map — no database, no timers, no bus of its own — which makes it
+the Redis swap seam for multi-instance deployments (#V6-6): the same methods
+would sit behind a Redis set of connection keys without touching a resolver.
+
+**Liveness.** graphql-ws keep-alive pings every 12 s and a live peer answers
+at the protocol level; a `pong` listener on each socket refreshes its
+timestamp. A periodic sweep (every 30 s) drops connections silent for more
+than 45 s — strictly a backstop for a close that was somehow missed, since a
+graceful close releases the connection immediately through `onDisconnect`
+(the acceptance bar, "a closed tab goes offline within the heartbeat
+window", is met by the close path itself, not the sweep).
+
+**Privacy — who can see presence.** Presence is visible to **every signed-in
+session**: no permission key guards `usersOnline` or `presenceEvents` (the
+same reasoning as `systemSettings` and the notification inbox — the only
+fact exposed is "this account has an open session", which nothing else in
+the product hides). The global JWT guard is the gate: an unauthenticated
+socket is closed 4403 at the handshake and can never reach either operation
+— pinned by an e2e test with an authenticated positive control proving the
+4403 is the auth gate and not a broken proxy.
+
+**Client model.** The web app holds presence as membership-only state
+(`onlineUserIds`): a `usersOnline` snapshot during bootstrap, then live
+transitions applied on top. It is deliberately **best-effort and silent** —
+a failed snapshot fetch leaves the dots as they are and never toasts;
+presence is decoration, not a workflow. Surfaces: the online dot and the
+"Online now: N" summary badge in User Management, and a `● ` text prefix on
+online agents in the assignee pickers (a native `<option>` cannot hold HTML,
+so the dot is part of the option text).
+
+Still not here: reconnect reconciliation and a connection indicator (#V6-5).
+
+Two properties are worth knowing for the remaining work:
 
 - **No replay.** Events are delivered to sockets connected at emission time.
   A client that reconnects does not get a backlog; it refetches what it has

@@ -25,7 +25,10 @@ import { SearchModule } from './search/search.module';
 import { SettingsModule } from './settings/settings.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { InAppNotificationsModule } from './in-app-notifications/in-app-notifications.module';
-import { buildGraphqlContext, createWsOnConnect } from './realtime/ws-auth';
+import { PresenceModule } from './presence/presence.module';
+import { PresenceService } from './presence/presence.service';
+import { createPresenceWsHooks } from './presence/presence.ws-hooks';
+import { buildGraphqlContext, createWsOnConnect, createWsOnDisconnect } from './realtime/ws-auth';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './permissions/guards/permissions.guard';
 import { LocaleMiddleware } from './common/locale.middleware';
@@ -46,25 +49,42 @@ import { LocaleMiddleware } from './common/locale.middleware';
     }),
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
-      inject: [ConfigService, JwtService],
-      useFactory: (config: ConfigService, jwtService: JwtService): ApolloDriverConfig => ({
-        autoSchemaFile: true,
-        sortSchema: true,
-        // Subpath deployment (v2 #6): GraphQL lives under API_PREFIX when set.
-        path: graphQlPath(normalizeApiPrefix(config.get<string>('API_PREFIX'))),
-        // One context factory serves both transports; it branches on the
-        // first argument (see buildGraphqlContext). TODO_V6 #V6-1.
-        context: buildGraphqlContext,
-        // Setting `subscriptions` makes the Apollo driver start a graphql-ws
-        // server on the same path as the HTTP endpoint. `onConnect` rejects an
-        // unauthenticated socket before it is acknowledged (close 4403).
-        subscriptions: {
-          'graphql-ws': {
-            onConnect: createWsOnConnect(jwtService),
+      // The factory's DI context is the dynamic GraphQL module itself, so a
+      // non-global provider must be imported here — `ConfigService` and
+      // `JwtService` resolve via their `global` flags, `PresenceService`
+      // (V6-4 WS hooks) does not. No cycle: PresenceModule → RealtimeModule
+      // → PermissionsModule, none of which import GraphQLModule.
+      imports: [PresenceModule],
+      inject: [ConfigService, JwtService, PresenceService],
+      useFactory: (
+        config: ConfigService,
+        jwtService: JwtService,
+        presenceService: PresenceService,
+      ): ApolloDriverConfig => {
+        const presenceHooks = createPresenceWsHooks(presenceService);
+        return {
+          autoSchemaFile: true,
+          sortSchema: true,
+          // Subpath deployment (v2 #6): GraphQL lives under API_PREFIX when set.
+          path: graphQlPath(normalizeApiPrefix(config.get<string>('API_PREFIX'))),
+          // One context factory serves both transports; it branches on the
+          // first argument (see buildGraphqlContext). TODO_V6 #V6-1.
+          context: buildGraphqlContext,
+          // Setting `subscriptions` makes the Apollo driver start a graphql-ws
+          // server on the same path as the HTTP endpoint. `onConnect` rejects an
+          // unauthenticated socket before it is acknowledged (close 4403), and
+          // — since V6-4 — the presence hooks register the connection on success
+          // and release it on disconnect (ref-counted per user; the registry's
+          // pong listener + sweep handle liveness).
+          subscriptions: {
+            'graphql-ws': {
+              onConnect: createWsOnConnect(jwtService, presenceHooks.onAuthorized),
+              onDisconnect: createWsOnDisconnect(presenceHooks.onDisconnected),
+            },
           },
-        },
-        buildSchemaOptions: { dateScalarMode: 'isoDate' },
-      }),
+          buildSchemaOptions: { dateScalarMode: 'isoDate' },
+        };
+      },
     }),
     TerminusModule,
     RateLimitModule,
@@ -82,6 +102,7 @@ import { LocaleMiddleware } from './common/locale.middleware';
     SettingsModule,
     RealtimeModule,
     InAppNotificationsModule,
+    PresenceModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

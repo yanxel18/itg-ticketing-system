@@ -37,3 +37,6 @@ npm-debug.log*
 
 # Database backups + .env copies (TODO_V5 V5-4) — contain real data and secrets
 backups/
+
+# Qwen Code workspace / tooling scratch (session state, temp commit & PR bodies)
+.qwen/
